@@ -1,0 +1,697 @@
+# How the core's public surface reaches Python: the exceptions only.
+#
+# The Rust half is not declared here. The Python correspondence test reads
+# every public item of this crate from rustdoc's JSON output and holds each one
+# to one of three ways into Python:
+#
+#   derived   it crosses under a spelling a rule produces — the same name, or a
+#             type's snake_case constructor, anywhere on the package; a free
+#             function may also cross as a same-named class member. Not
+#             written down.
+#   ruled     it sits under a module an `under` line below covers.
+#   declared  an entry below names it and the kind it crosses under.
+#
+# A public item that is none of these fails the test, naming it. Bind it, add
+# an entry, or narrow it to `pub(crate)`. An entry for an item the core no
+# longer has, or one restating what the rules derive, fails too.
+#
+# Rules: `under module::path kind python  # note`. They cover the module and
+# everything below it; an entry for one item overrides its rule.
+#
+# Entries: `kind name python  # note`, where `python` is the Python spelling
+# (`-` where none). A name public in more than one module is written
+# `name@module::path`. A method may be named by its bare name.
+#
+# Kinds, each checked against its own obligation:
+#
+#   module           crosses under a module address whose leaf the rules do
+#                    not produce (`deposit_calibration_instrument` as `calibration.helpers.deposit`)
+#   method           crosses as a class member under a different name
+#   string_argument  selected by naming it in a string argument to another
+#                    crossing name, written `host:"literal"` or `host:parameter`
+#   forwards_to      a Rust verb whose body is one expression rooted at the
+#                    named target
+#   collapses_into   several Rust concepts reaching Python as one
+#   renamed          a Python spelling no rule produces.
+#   irreducible      no Python expression is possible; reachable under no
+#                    spelling
+#   gap              public vocabulary reaching Python under no kind. The note
+#                    names the promise it breaches
+#   internal         public for cross-module reach inside the crate, or in a
+#                    public signature; not API
+
+under qad                       irreducible      -                 # Rust modes and tapes stay private. helixio.qad exposes formula operations through callback operands.
+under statics::templates        string_argument  templates.get:code # every registered template is reached by its code (`templates.get("USD-SOFR-DEPO")`)
+under statics::indices          string_argument  Index:spelling   # every registered index is reached by its code or display name (`Index("EUR-ESTR")`)
+under statics::calendars::data  string_argument  Calendar:expression # the generated holiday tables, reached by business-centre code (`Calendar("GBLO")`)
+
+internal        ordinal                               -                                                                          # Python uses datetime.date.toordinal for the same day numbers
+internal        from_ordinal                          -                                                                          # the stored day decoder corresponds to datetime.date.fromordinal
+internal        from_ymd                              -                                                                          # Rust integer inputs are checked here while Python supplies a date or ISO text
+module          checked_add_period                    dates.add_period                                                           # an out-of-range result raises ValueError
+module          checked_next_weekday                  dates.next_weekday
+module          checked_cds_standard_maturity_months  dates.cds_standard_maturity       
+
+collapses_into  ConfiguredCds                         Instrument.npv                                                             # the contract and its settings cross as the instrument and the `cds_config` keyword of its valuation verbs
+collapses_into  GapRow                                credit.GapCharge.records                                                      # one default date, crossing inside the rows
+collapses_into  GaussianIntensity                     MarketContext.with_credit_intensity                                        # the three parameters cross as the floats the pin takes
+collapses_into  credit_intensity_mean_reversion_label MarketContext.with_credit_intensity                                        # the canonical label crosses as the string the risk rows use
+collapses_into  credit_intensity_vol_label            MarketContext.with_credit_intensity                                        # the canonical label crosses as the string the risk rows use
+collapses_into  credit_rate_correlation_label         MarketContext.with_credit_intensity                                        # the canonical label crosses as the string the risk rows use
+collapses_into  CrossCurrencyDynamics                 MarketContext.with_fx_rate_correlation                                     # the correlations cross as the floats the three pins take
+collapses_into  fx_rate_correlation_label             MarketContext.with_fx_rate_correlation                                     # the canonical label crosses as the string the risk rows use
+collapses_into  fx_credit_correlation_label           MarketContext.with_fx_credit_correlation                                   # the canonical label crosses as the string the risk rows use
+collapses_into  rate_rate_correlation_label           MarketContext.with_rate_correlation                                        # the canonical label crosses as the string the risk rows use
+collapses_into  GapLegs                               credit.SimulatedGap.legs                                                   # the four legs, crossing as rows of the legs table
+collapses_into  GapProfileRow                         credit.SimulatedGap.profile                                                # one default date, crossing inside the profile
+collapses_into  SimulationSettings                    credit.simulate_repack_gap                                                 # the settings cross as the verbs' keyword arguments
+collapses_into  CrisisParameters                      MarketContext.with_credit_crisis                                           # the three parameters cross as the floats the pin takes
+collapses_into  credit_crisis_rate_label              MarketContext.with_credit_crisis                                           # the canonical label crosses as the string the risk rows use
+collapses_into  credit_crisis_jump_mean_label         MarketContext.with_credit_crisis                                           # the canonical label crosses as the string the risk rows use
+collapses_into  credit_crisis_default_label           MarketContext.with_credit_crisis                                           # the canonical label crosses as the string the risk rows use
+collapses_into  z_spread_with                         bonds.z_spread                                                             # the view-level body the bare verb resolves the market for
+collapses_into  note_z_spread_with                    bonds.note_z_spread                                                        # the view-level body
+collapses_into  ReadOptions                           Book.from_fpml                                                              # how a document is read; its fields are the keywords party, counterparties, credit, reporting and strict
+collapses_into  PartySelector                         Book.from_fpml                                                              # which party the book faces; None is the first party, a string its id or LEI
+collapses_into  Counterparties                        MarketContext.with_counterparties                                          # Python hands the market a list; the master is the core's shape of it
+collapses_into  calibrate_recipe                      MarketContext.with_recipe_quotes                                           # the options-taking form that also returns the solves; the method is it under default options
+collapses_into  CalibrationOptions                    MarketContext.with_recipe_quotes                                           # its fields are the calibration verbs' keywords: notional, interpolation (with tension and end slopes), tolerance
+collapses_into  recipe_calibration_instruments_at                       MarketContext.recipe_calibration_instruments                                                 # the notional-taking form; Python passes it as a keyword
+collapses_into  calibration_instruments_for                             MarketContext.recipe_calibration_instruments                                                 # the binder on a recipe in hand; the market resolves the recipe for the verb
+collapses_into  bind_sheet                            MarketContext.recipe_calibration_instruments                                                 # the binder with the dropped quotes beside the kept calibration instruments; the market reports those through dropped_quotes
+collapses_into  Bound                                 MarketContext.recipe_calibration_instruments                                                 # bind_sheet's answer: the kept calibration instruments are recipe_calibration_instruments, the dropped quotes MarketContext.dropped_quotes
+collapses_into  DroppedQuote                          MarketContext.dropped_quotes                                               # one row of the table dropped_quotes returns
+collapses_into  calibrate_curve_helpers               MarketContext.with_curve_helpers                                           # the options-taking form that also returns the solves; the method is it under default options
+collapses_into  HelperSolve                           MarketContext.with_curve_helpers                                           # what the verb solved per curve; the market carries the curves and their ladders
+collapses_into  QuoteSheet                            MarketContext.with_recipe_quotes                                            # the sheet behind the verb: {template: {locator: value}}, built from the dict
+collapses_into  SheetEntry                            MarketContext.with_recipe_quotes                                            # one sheet row — a template, a locator and a value — crossing as a dict entry
+collapses_into  RecipeQuoteError                      ValueError                                                                  # an unresolvable recipe crosses as ValueError naming the pillar
+collapses_into  check_pillars_ascend                  MarketContext.with_curve_helpers                                           # the overlap refusal every ladder runs; crosses as the ValueError naming both calibration instruments
+collapses_into  calibrate_with_on                     calibration.curve                                                          # the two differ only in whether the caller supplies a discount curve
+collapses_into  JointCurve                            calibration.joint_curves                                                   # a (role, calibration instruments) pair of the curves argument
+collapses_into  CapQuote                              vols.caplet_vols                                                           # one pair of that list
+collapses_into  ValuationAdjustments                  ExposureProfile.adjustments                                               # CVA, DVA, FVA and the net adjustment cross as a dictionary of amounts
+collapses_into  ReconciliationRow                     risk.Reconciliation                                                        # one row, crossing inside the reconciliation's rows() table, its fields the columns
+collapses_into  GammaTerms                            risk.PredictedPnl                                                          # the quadratic's split, crossing as own_gamma(), cross_gamma() and gamma_closure() on the prediction
+collapses_into  ExplainLeg                            risk.ExplainReport                                                         # the leg's label, crossing as the `axis` cell of legs() and of the reconciliation's rows(): `resets`, the axis, or empty
+collapses_into  ResetRow                              risk.ResetPnl                                                              # one row, crossing inside the report's rows() table, its fields the columns
+collapses_into  Published                             risk.reset_pnl                                                             # a print the diff lifted out; the verb's rows are already its reading
+collapses_into  strip_overnight_caplet_vols           vols.caplet_vols                                                           # one stripper in Python; the index kind picks the arm, as for the cap itself
+module          deposit_calibration_instrument                          calibration.helpers.deposit                                                # a helper is a calibration instrument: the deposit's, dated by its template
+module          fra_calibration_instrument                              calibration.helpers.fra
+module          future_calibration_instrument                           calibration.helpers.future
+module          tenor_basis_calibration_instrument                      calibration.helpers.tenor_basis
+collapses_into  FutureContract                        calibration.helpers.future                                                 # an IMM code, a YYYY-MM month or a (start, end) pair on the helper's `contract` argument
+module          fx_swap_calibration_instrument                          calibration.helpers.fx_swap
+collapses_into  FxSwapQuote                           calibration.helpers.fx_swap                                                # outright= or points= on the helper
+module          meeting_calibration_instrument                          calibration.helpers.meeting                                                # a meeting-dated swap's par calibration instrument, its pillar carrying the deciding meeting
+module          turn_calibration_instrument                             calibration.helpers.turn                                                   # a turn window's par calibration instrument at the segment forward, its pillar carrying the turn
+module          meeting_overnight_swap                products.meeting_ois                                                       # an overnight indexed swap over one meeting window
+collapses_into  MeetingLocator                        products.meeting_ois                                                       # a (start, end) pair, an ordinal or a meeting date on the function's locator argument
+collapses_into  meeting_window                        products.meeting_ois                                                       # the window the locator resolves to is read off the built swap's contract dates
+collapses_into  MeetingId                             curves.DiscountCurve.knot_tags                                             # a meeting crosses as its knot tag, "meeting:FED", and as the risk row's label
+internal        swap_index_code                       -                                                                          # the index a swap template projects on, for the builders; a caller reads the template
+collapses_into  callable_oas_with                     bonds.callable_oas                                                         # the view-level body
+collapses_into  clean_price_at_oas_with               bonds.clean_price_at_oas                                                   # the view-level body
+collapses_into  bond_option_diagnostics               Instrument.diagnostics                                                         # a bond option's yield-vol decomposition, over an instrument and a market
+collapses_into  NotTheProduct                         ValueError                                                                 # a product-specific reading given another product: the verb, the product it takes and the one given
+collapses_into  NoSingleBasis                         ValueError                                                                 # a convention with no single compounding basis asked for a moment: a caller input
+collapses_into  BondReadingError                      PricingError                                                               # the bond readings' refusals: each variant raises as its cause does — a solve at SolveError, a product or basis refusal as ValueError
+collapses_into  MarketBondError                       PricingError                                                               # a bond handle's refusals: a fetch's gaps as SnapshotError, a market refusal in its layer, a yield solve as SolveError, no call, no reference swap or an unknown swap template as ValueError, an undated market as PricingError
+collapses_into  quoted_yield_basis                    MarketContext.with_bond_quote                                              # the basis a yield quote and a bond handle's yield readings are read on; Python reads it through them
+collapses_into  fair_margin_with                      bonds.trs_fair_margin                                                          # the view-level body
+collapses_into  forward_price_on_curves               bonds.forward_price                                                        # the curve-level forward calculation with the selected coupon discounting
+collapses_into  forward_price_with_coupon_discounting bonds.forward_price                                                        # the coupon_discounting keyword selects the repo or CSA curve
+collapses_into  FinancingMargin                       Book.financing_risk                                                        # margin, trade_margin, variation_margin and pending_margin on Book and RiskFrame
+collapses_into  RepoVariationMargin                   bonds.repo_margin_call                                                     # the balance, pending, threshold and minimum_transfer keywords
+collapses_into  ScenarioPool                          BookCache                                                                  # the persistent worker pool configured by the workers keyword
+collapses_into  forward_price_with                    bonds.forward_price                                                        # the curve-level body the bare verb resolves the discount and the carry for
+collapses_into  accumulated_fixed_leg_by_period       legs.accumulated_fixed_leg                                                  # the accumulated fixed leg measured period by period; Python states the period as a keyword of the one builder
+collapses_into  OpenRepo                              Template.repo                                                              # an open repo is a repo drafted with end="open"
+collapses_into  TriPartyAllocation                    Template.tri_party_repo                                                    # an allocation crosses as a (bond, nominal, haircut) tuple
+collapses_into  RepoTerms                             Template.repo                                                              # the shared terms cross as the verb's keyword arguments
+collapses_into  RepoRate                              Template.repo                                                              # rate= for a fixed repo, spread= for one on the template's overnight index
+collapses_into  RepoAmount                            Template.repo                                                              # nominal= or cash=, exactly one
+collapses_into  RepoError                             PricingError                                                               # the package raises its layer classes rather than one per product family
+collapses_into  BondBasket                            products.bond_basket_total_return_swap                                          # the basket is the constructor's list of (bond, weight, initial_price) triples
+collapses_into  SwapIndex                             rates.cms_rate                                                             # a swap index crosses as the (template, tenor) pair every CMS entry point takes
+collapses_into  Collar                                Leg.with_collar                                                            # a cap and a floor on a leg's IBOR and overnight rates cross as the two keyword arguments of the leg's own collar
+collapses_into  Digital                               Leg.with_digital                                                           # digital options on a leg's IBOR and overnight rates cross as the leg's own digital, its sides as (strike, payoff, long) tuples
+collapses_into  DigitalStrike                         Leg.with_digital                                                           # one side of a digital crosses as a (strike, payoff, long) tuple argument
+collapses_into  RatePayoff                            Leg.with_collar                                                            # the option on a coupon's rate crosses as the leg verb that sets it: with_collar or with_digital
+collapses_into  BasketConstituent                     products.bond_basket_total_return_swap                                          # one triple of that list
+method          CreditIndexTemplate                   credit.on_the_run credit.series_roll credit.series_maturity                # the template's series readings cross as functions of the family code
+collapses_into  CreditEvent                           credit.after_credit_event                                                  # the event crosses as the function's entity, weight, recovery and date
+collapses_into  DensitySurvival                       curves.SurvivalCurve.default_density                                       # the density family crosses as the constructor that builds it
+collapses_into  CalibratedDensity                     calibration.CalibratedSurvival                                             # both credit families' solved ladders cross as one result class
+collapses_into  StructuredNoteError                   ValueError                                                                  # a leg that is no note's is refused where the constructor builds it, as the construction refusals do
+string_argument RecoveryModel                         products.cdo_tranche:recovery_floor                                        # a tranche's recovery is constant, or Amraoui-Hitier stochastic recovery named by its floor (Rust with_recovery_floor)
+string_argument Copula                                products.cdo_tranche:factor_dof                                            # a tranche or basket prices under the Gaussian copula, or the double-t named by its two degrees of freedom (Rust with_student_t; factor_dof= with idiosyncratic_dof=)
+string_argument BasketCorrelation                     products.nth_to_default_swap:correlation_key                               # a basket reads its correlation from the contract (correlation=) or the market under a key (correlation_key=)
+string_argument CmsSpreadCorrelation                  legs.cms_spread_coupon:correlation                                         # a spread coupon's correlation is a number (the contract's) or "Market" (the market's mark for the pair of swap indices)
+string_argument TrancheRecovery                       products.cdo_tranche:recovery_floor                                        # a tranche's recovery model is a floor (the contract's) or "Market" (the market's floor for its index)
+string_argument TrancheCopula                         products.cdo_tranche:factor_dof                                            # a tranche's copula is two degrees of freedom (the contract's) or two "Market" (the market's for its index)
+string_argument TrancheMark                           products.cdo_tranche:recovery_floor                                        # a tranche model input is spelled as a number or "Market"
+collapses_into  instrument_cashflow_records           Instrument.cashflow_records                                                 # the view-level producer beneath the market-level `cashflow_records` method, which pairs each declared projection key with its resolved curve
+collapses_into  leg_cashflow_records                  Leg.cashflow_records                                                       # the leg arm of the one record writer, beneath the core `Leg::cashflow_records` method the leg method that takes a market calls
+irreducible     npv_with                              -                                                                           # the book's value on a view the caller holds; Python holds no view
+collapses_into  npv_under                             Book.under                                                                  # a scenario value is a book under the scenario, valued
+collapses_into  correlation_sensitivities             Book.credit_bumps                                                           # kind "correlation": one row per credit index under a parallel base-correlation bump
+collapses_into  recovery_sensitivities                Book.credit_bumps                                                           # kind "recovery": one row per entity under a market-recovery bump, curve held
+collapses_into  quote_held_recovery_sensitivities     Book.credit_bumps                                                           # kind "recovery-quote-held": one row per calibrated entity, quotes held and the curve re-solved
+collapses_into  quoted_clean_price                    products.FixedRateBond.price                                               # the kernel dispatch the price dispatcher forwards to
+collapses_into  quoted_yield                          products.FixedRateBond.yield_                                              # the kernel dispatch the yield dispatcher forwards to
+collapses_into  treasury_bill_price                   products.FixedRateBond.price                                               # the calc-type-5 kernel the price dispatcher forwards to by default
+collapses_into  treasury_bill_yield                   products.FixedRateBond.yield_                                              # the calc-type-5 kernel the yield dispatcher forwards to by default
+collapses_into  refuses_a_cashflow_table              Instrument.cashflow_records                                                 # the precondition the core's `cashflow_records` method applies before the market is asked: whether a table exists at all is the product's property
+string_argument BondStrike                            products.bond_option:strike_kind                                           # how a bond option's strike is quoted, named
+string_argument CurrencyPair                          MarketContext.with_fx_rates:quotes                                          # a pair crosses as the two codes of a quote triple
+string_argument CurveId                               MarketContext.with_discount:currency                                            # a curve's key in the store, named
+module          sensitivity                           risk.delta                                                                 # `Measure::sensitivity`, the full constructor, is the typed spelling of `delta:<axis>...`
+collapses_into  ProductFamily                         products.vanilla_swap                                                       # which swap a builder assembles is chosen by the index given (a term index a vanilla swap, an overnight one an OIS), and a CDS by products.credit_default_swap; Lens.product takes a product name as Instrument.product() reports it, not a family
+module          RiskAxis                              risk.Axis                                                                  # an axis as a value, spelled `Axis` where the module already says risk; accepted beside the string
+collapses_into  FxMode                                Scenario                                                                   # what an FX leg holds on an FX-implied curve; Scenario.holding_outrights sets the non-default
+string_argument SmileComponent                        Scenario.shift:selector                                                    # the smile part a leg moves is named in its selector, fx_rr(PAIR) or fx_bf(PAIR)
+string_argument TrancheInput                          Scenario.shift:selector                                                    # the tranche mark a leg moves is named in its selector, recovery_floor(INDEX), factor_dof(INDEX) or idiosyncratic_dof(INDEX)
+string_argument Selector                              Scenario.shift:selector                                                     # a scenario's target, named
+string_argument VolSurfaceId                          Scenario.shift:selector                                                     # a vol surface a scenario targets, named as fx_vol(EUR/USD), swaption_vol(USD), yoy_inflation_vol(US-CPI-U) or cpi_inflation_vol(US-CPI-U)
+string_argument ise_simple_yield                      products.FixedRateBond.yield_:"ise"                                        # the kernel is chosen by naming it
+string_argument japanese_simple_price                 products.FixedRateBond.price:"jgb"                                         # the kernel is chosen by naming it
+string_argument japanese_simple_yield                 products.FixedRateBond.yield_:"jgb"                                        # the kernel is chosen by naming it
+method          index_codes                           Index.codes                                                                # the registered indices, listed from the class that resolves them
+string_argument lookup@statics::indices::registry    products.vanilla_swap:"EUR-ESTR"                                           # an index is resolved by naming its code
+string_argument lookup@statics::templates::registry  Template.cross_currency_swap:"EUR-USD-ESTR-SOFR-BASIS"                     # a template is resolved by naming its registered code
+collapses_into  YieldBasis                            products.FixedRateBond.price                                               # the resolved compounding basis a convention names; the kernel layer a typed Rust caller reaches
+module          YieldQuoteConvention                  bonds.YieldConvention                                                      # the one name a quoted yield is stated under; spelled `YieldConvention` in Python for the parameter it types, the core's `StreetYieldConvention` staying internal
+forwards_to     convexity                             yield_moments
+forwards_to     dv01                                  yield_moments
+forwards_to     g_spread                              spread_over_curve                                                           # differs from its kernel only by which curve it is handed
+forwards_to     i_spread                              spread_over_curve                                                           # differs from its kernel only by which curve it is handed
+forwards_to     modified_duration                     yield_moments
+collapses_into  Accretion                             products.payment_in_kind_bond                                              # folded into the constructor's arguments
+collapses_into  Accumulation                          legs.accumulated_float_leg                                                        # how a leg combines its coupons; a caller chooses it by which leg builder they call, never by naming the rule
+collapses_into  AnyInstrument                         Instrument                                                                  # the product enum crosses as the opaque class whose product() names the family
+collapses_into  AssetSwapError                        PricingError                                                                # the package raises its layer classes rather than one per product family
+collapses_into  RepackError                           PricingError                                                               # the note raises its layer classes rather than one per product family
+collapses_into  BaseCorrelationError                  MarketDataError                                                             # a market lookup that was never supplied
+collapses_into  BondFutureError                       PricingError                                                                # the package raises its layer classes rather than one per product family
+collapses_into  BondOptionError                       PricingError                                                                # the package raises its layer classes rather than one per product family
+collapses_into  BondCalibrationInstrumentError                         ValueError                                                                  # as the calibration-input failures do
+collapses_into  ConfiguredCds                         Instrument                                                                  # the cds_config argument binds valuation settings to a single-name CDS
+collapses_into  CreditDefaultSwapOptionError          ValueError                                                                  # an option that is no contract is refused where products.credit_default_swap_option builds it
+collapses_into  Callability                           products.callable_bond                                                     # the exercise schedule is built inside the constructor from its arguments
+collapses_into  FloatSwitch                           bonds.BondSpec                                                             # a bond's switch to floating is stated as BondSpec(switch=(date, index, margin)) and read back by BondSpec.switch
+collapses_into  CouponStep                            bonds.BondSpec                                                             # a step-up coupon's step is stated as BondSpec(coupon_steps=[(date, rate)]) and read back by BondSpec.coupon_steps
+collapses_into  SinkingPayment                        bonds.BondSpec                                                             # a sinking fund's payment is stated as BondSpec(sinking=[(date, amount)]) and read back by BondSpec.sinking
+collapses_into  CallPrice                             products.callable_bond                                                     # every arm crosses: a schedule entry's price is clean, or clean or dirty as its fourth element says; make_whole books the make-whole arm
+collapses_into  CallYieldError                        PricingError                                                                # its solve arm raises the SolveError subclass; make-whole and past calls the layer class
+collapses_into  Capitalisation                        products.payment_in_kind_bond                                              # folded into the constructor; no argument selects it
+collapses_into  CASHFLOW_COLUMNS                      Instrument.cashflow_records                                                 # the column vocabulary itself; the thirteen names cross as the mapping's keys, never as a sequence of their own
+collapses_into  CollateralSpec                        MarketContext.with_discount                                                 # what a trade is collateralised against, given as the pin's arguments
+collapses_into  Column                                Instrument.cashflow_records                                                 # one column of the mapping the single records marshaller builds; Date crosses as datetime.date, absent as None
+collapses_into  ContractualAccretion                  products.payment_in_kind_bond                                              # built from constructor arguments rather than handed across
+collapses_into  CreditError                           PricingError                                                                # the package raises its layer classes rather than one per product family
+collapses_into  CrossCurrencyError                    PricingError                                                                # the package raises its layer classes rather than one per product family
+collapses_into  CalibrationInstrumentBuildError                        PricingError                                                                # the package raises its layer classes rather than one per product family
+collapses_into  CrossCurrencyLeg                      Template.cross_currency_swap                                               # built inside the constructor from its template
+collapses_into  Deliverable                           bonds.DeliverableAnalysis                                                  # one basket row, crossing inside the analysis class
+collapses_into  DeltaError                            PricingError                                                                # the package raises its layer classes rather than one per product family
+collapses_into  FinancingError                        PricingError                                                                # the package raises its layer classes rather than one per product family
+collapses_into  FixingKey                             MarketContext.with_fixings                                                  # a fixing key is either a checked code string or an index already in hand, and Python passes either as an observation's key
+collapses_into  FixingStore                           MarketContext.with_fixings                                                  # the store crosses as the call that fills it, never as a value
+collapses_into  FlatHazard                            curves.SurvivalCurve.flat_hazard                                           # the flat arm crosses as the constructor that builds it
+collapses_into  FxError                               PricingError                                                                # the package raises its layer classes rather than one per product family
+collapses_into  SwapLegsError                         PricingError                                                                # the package raises its layer classes rather than one per product family
+collapses_into  RateFutureError                       PricingError                                                                # the package raises its layer classes rather than one per product family
+collapses_into  CreditBumpError                       RiskError                                                                   # a risk pass that could not be taken
+internal        SelectorParseError                    -                                                                           # the pricing seam's internals
+internal        VolSurfaceIdParseError                -                                                                           # the pricing seam's internals
+internal        CurrencyPairParseError                -                                                                           # the pricing seam's internals
+collapses_into  FxRates                               MarketContext.with_fx_rates                                                 # the rate table crosses as the call that fills it, never as a value
+collapses_into  FxVolError                            MarketDataError                                                             # a market lookup that was never supplied
+collapses_into  hull_white_mean_reversion_label       MarketContext.with_hull_white                                               # the canonical label crosses as the string the risk rows use
+collapses_into  hull_white_sigma_label                MarketContext.with_hull_white                                               # the canonical label crosses as the string the risk rows use
+collapses_into  hull_white_sigma_piece_label          MarketContext.with_hull_white                                              # a dated piece label crosses as the string the risk rows and the listing use
+collapses_into  parse_hull_white_sigma_piece_label    MarketContext.with_hull_white                                              # the dated label is read back as the string the listing prints
+collapses_into  SigmaPin                              MarketContext.with_hull_white                                              # a float or (date, sigma) pieces: the pin's own sigma argument
+collapses_into  HullWhiteParameters                   MarketContext.with_hull_white                                              # mean reversion and the sigma cross as the float and the float-or-pieces the pin takes
+collapses_into  InstrumentFit                         calibration.HullWhiteFit.fits                                              # one instrument's contribution, crossing inside the rows
+collapses_into  LayoutMismatch                        ValueError                                                                  # what PnlError carries; crosses inside the message rather than as a type
+collapses_into  market_diff                           risk.predicted_pnl                                                         # reached through the verb the package exports
+collapses_into  MarketDiff                            risk.predicted_pnl                                                         # the per-input moves are already the verb's rows
+collapses_into  MarketInputId                         Instrument.market_data_needs                                                # crosses as the (field, spelling) pairs the method returns
+collapses_into  Observation                           legs.overnight_coupon                                                      # one day of an overnight strip; the strip is built inside the constructor and never named
+collapses_into  Reset                                 legs.multi_reset_coupon                                                    # one sub-period of a multi-reset coupon; built inside the constructor and never named
+collapses_into  overnight_observations                legs.overnight_coupon                                                      # the strip builder an overnight leg runs, reached through the coupon constructor
+collapses_into  OvernightIndexedSwap                  products.vanilla_swap                                                      # the family follows from the index, not from the constructor's name
+collapses_into  PikError                              PricingError                                                                # the package raises its layer classes rather than one per product family
+collapses_into  PayoffError                           ValueError                                                                  # a collar or digital that is no payoff is refused where the leg verb builds it, as the construction refusals do
+collapses_into  PnlError                              ValueError                                                                  # the attribution failures cross as ValueError
+collapses_into  PricingRiskFactors                    Instrument.market_data_needs                                                # the pricing-time form; the same crossing
+collapses_into  TerminationParseError                 ValueError                                                                  # a spelling that is neither a date nor a forward tenor is a malformed caller input
+collapses_into  ForwardTenor                          dates.parse_forward_tenor                                                  # the forward start and the tenor cross as the pair of periods the function returns
+collapses_into  Termination                           products.ProductBuilder.with_termination                                   # a date or a forward tenor, the `end` argument; parses from the string Python passes
+collapses_into  terms                                 products.ProductBuilder                                                    # the draft's own rows, read by its repr
+collapses_into  ProjectionKey                         MarketContext.with_projection                                               # a projection key is either a checked code string or an index already in hand, and Python passes either to one argument
+collapses_into  RateVolError                          MarketDataError                                                             # a market lookup that was never supplied
+collapses_into  CreditVolError                        MarketDataError                                                             # a market lookup that was never supplied
+collapses_into  RepoTier                              MarketContext.with_repo_curve                                               # folded into the repo key the market pins
+collapses_into  RiskEntry                             Book.risk                                                                   # one row of a risk vector, crossing as the (label, value) tuples
+collapses_into  RiskFactors                           Instrument.market_data_needs                                                # a product's declared dependencies cross as the pairs the method returns
+collapses_into  ScenarioError                         ValueError                                                                  # an unparseable selector is refused with the known set named
+collapses_into  DegenerateHub                         ValueError                                                                  # a triangulated discount declared through its key's collateral currency, which reads the key through itself
+collapses_into  ScenarioLeg                           Scenario.shift                                                             # the selector-and-shift pair a scenario builder method makes, never named on either surface
+collapses_into  Settlement                            products.fx_option                                                         # folded into the constructor; the delivery date is what crosses
+collapses_into  SolvedParameter                       calibration.Calibration.solves                                             # one solved pillar, crossing inside the rows
+collapses_into  SpreadSolveError                      PricingError                                                                # its unbracketed and unconverged arms raise the SolveError subclass; a curve failure the layer class
+collapses_into  StripPoint                            models.strip_from_callable                                                 # one co-terminal point, crossing inside the rows returned
+collapses_into  Survival                              curves.SurvivalCurve                                                       # the family and its arms reach Python as one curve class
+collapses_into  swap_builder_on_index                templates.swap_conventions                                                   # the builder crosses twice: its conventions as templates.swap_conventions, its build as products.vanilla_swap
+collapses_into  swap_builder_on_overnight_template             templates.swap_conventions                                                   # the template arm of the same builder: its conventions read, its build through vanilla_swap
+collapses_into  swap_builder_on_template            Template.vanilla_swap                                                       # the template-valued seam; an overridden template reaches a product through the Template method
+collapses_into  swaption_normal_vol_label             MarketContext.with_flat_swaption_vol                                       # the canonical label crosses as the string the risk rows use
+collapses_into  CapFloorError                         PricingError                                                                # the package raises its layer classes rather than one per product family
+collapses_into  SwaptionError                         PricingError                                                                # the package raises its layer classes rather than one per product family
+collapses_into  Trade                                 Book.trades                                                                 # a booked line crossing as the rows the method returns
+collapses_into  VocabularyParseError                  ValueError                                                                  # every closed-vocabulary rejection is a malformed caller input, raised as ValueError rather than a statics-layer class
+collapses_into  UnsupportedExercise                   ValueError                                                                  # an exercise style a product does not price is a malformed caller input, naming the styles it does
+collapses_into  NotAPriceBasis                        ValueError                                                                  # a yield or spread asked for a clean-or-dirty basis; the conversion is core-side, and a Python caller is refused by the parameter
+collapses_into  NoFrequency                           ValueError                                                                  # a period no frequency names; Python states a frequency by its class or spelling and is refused by the parser
+collapses_into  YieldSolveError                       SolveError                                                                  # every variant is a solve that found no yield
+collapses_into  z_spread_on_curve                     bonds.z_spread                                                             # the curve-level body; the market form resolves the curve and the view form takes a resolved one
+renamed         Calibrated                            calibration.Calibration                                                    # the result of a solve, under a different class name
+renamed         CalibratedSigma                       calibration.HullWhiteFit                                                   # a fitted volatility, under a different class name
+renamed         PiecewiseDiscount                     curves.DiscountCurve                                                       # the stored piecewise curve, under the wrapper's name
+renamed         PiecewiseInflation                    curves.InflationCurve                                                      # the stored piecewise inflation curve, under the wrapper's name
+collapses_into  clean_price                           products.FixedRateBond.price                                               # the mode-generic body the dispatcher calls at basis=clean
+collapses_into  dirty_price                           products.FixedRateBond.price                                               # the mode-generic body the dispatcher calls at basis=dirty
+collapses_into  report_records                        Book.report                                                                 # the report's column-oriented shape; Book.report calls this and hands its Records back, so the producer and the report are one crossing
+renamed         version                               __version__                                                                 # Python's module-version convention; not debt to retire
+collapses_into  yield_from_dirty_price                products.FixedRateBond.yield_                                              # the solve the dispatcher calls once the quote is normalised to dirty
+irreducible     DiscretizedAsset                      -                                                                           # an asset rolled back on the lattice, with no value-level identity to marshal
+irreducible     Family                                -                                                                           # the curve-family dispatch a lift matches on, over generic views
+irreducible     Inflation                             -                                                                           # the inflation-curve evaluation trait
+irreducible     Lift                                  -                                                                           # the seam turning stored passives into a view for one AD mode
+irreducible     LiftedMarket                          -                                                                           # the lifted form of the market store, parameterised by mode
+irreducible     MarketView                            -                                                                           # a market lifted into one mode; the Python MarketContext is always the f64 view
+irreducible     Priceable                             -                                                                           # the trait a product implements to be priced
+irreducible     TradeSide                             -                                                                           # the trait every side enum carries its sign and reverse through; Python reads the member
+irreducible     PricingView                           -                                                                           # the trait a pricer prices against, generic over the mode
+irreducible     RateVolView                           -                                                                           # a rate-vol surface lifted for evaluation; the view is generic over the scalar and Python is one instantiation of that bound — its f64 reading crosses as RateVolSurface.vol, the view itself cannot
+irreducible     CmsSpreadCorrelationView              -                                                                          # a CMS spread correlation lifted for evaluation; its f64 reading crosses as CmsSpreadCorrelationCurve.correlation, the view itself cannot
+irreducible     CreditVolView                         -                                                                           # a credit-vol surface lifted for evaluation; its f64 reading crosses as CreditVolSurface.vol, the view itself cannot
+irreducible     InflationVolView                      -                                                                          # an inflation vol surface (YoY or zero-coupon CPI) lifted for evaluation; its f64 reading crosses as YoyVolSurface.vol / CpiVolSurface.vol, the view itself cannot
+irreducible     risk_with                             -                                                                           # the _with form reuses a caller's tape, and a tape is an AD-mode resource with no Python representation
+irreducible     RiskVector                            -                                                                           # the adjoint read-back of one tape pass, already collapsed to pairs by the binding
+irreducible     Scalar                                -                                                                           # the house bound every pricing body is generic over; the package is one instantiation of it
+collapses_into  ExerciseRegion                        models.BermudanPortfolio                                                  # exercise_regions returns each date and its short-rate intervals
+collapses_into  TimeGrid                              models.HullWhiteLattice                                                    # its dates and times are the lattice's readers, its constructor's arguments the lattice constructor's
+irreducible     YieldCurve                            -                                                                           # the curve-evaluation trait, generic over the scalar
+collapses_into  BusinessCenter                        Calendar                                                                    # a bare centre code is a one-token lookup expression
+irreducible     CalendarAmendError                    -                                                                           # as CalendarParseError; a date named as both closing and opening is a caller input and raises ValueError carrying this message
+irreducible     CalendarParseError                    -                                                                           # a statics error takes no class of its own; a bad expression is a caller input and raises ValueError carrying this message
+collapses_into  DataCalendar                          Calendar                                                                    # every registry code resolves to one, and Calendar.from_holidays builds one directly; a caller reaches it under no other name
+collapses_into  DeltaQuote                            FxVolSmile                                                                  # a node is named by the market's own spelling of its quote, 25P / ATM / 25C; Python never names the type
+collapses_into  SigmaTerm                             models.HullWhite                                                           # a float or (t_end, sigma) pieces: the sigma the model takes and reads back
+collapses_into  JointCalendar                         Calendar                                                                    # a comma-join in the expression builds one, Calendar.join another; Python never names the type
+collapses_into  lookup@statics::calendars::lookup    Calendar                                                                    # the expression is the constructor's only argument, so the DSL crosses as the act of naming a calendar
+string_argument NullCalendar                          Calendar:"EVERYDAY"
+internal        protection_kernel                     -                                                                          # one step of an integration whose public function performs the whole of it
+collapses_into  quote_delta                           RiskFrame.read                                                              # the zero-basis total on an axis
+collapses_into  QuoteKind                             calibration.CalibrationInstrument                                                           # a kind is which constructor built the calibration instrument: par, spread, priced, upfront
+collapses_into  reading_records                       RiskFrame.read                                                              # a reading comes back as its records
+string_argument Factor                                RiskFrame.read:scale                                                        # a custom scale's multiplier, spelled x<factor>
+collapses_into  QuantityKind                          risk.Scales                                                                 # the keyword names Scales takes: rate, spread, vol, recovery, correlation, fx, price
+collapses_into  BumpedKind                            risk.Preset                                                                 # the four bumped presets, catalogued beside their risk-pass siblings
+collapses_into  Request                               Book.report                                                                 # each element of the measure list: a preset, or a spelling
+collapses_into  AxisSet                               Book.available_measures                                                     # the axes a book's trades declare, which the listing is read from
+collapses_into  catalogue_records                     risk.catalogue                                                              # the catalogue's column shape; Book.available_measures returns the same columns
+irreducible     ScheduleError                         -                                                                           # a statics error takes no class of its own; a stated date list that is not a schedule is a caller input and raises ValueError carrying this message
+collapses_into  SettlementLag                         Calendar.settle                                                             # the lag's fields are the method's arguments, the calendar in hand its business axis
+collapses_into  SwaptionUnderlying                    Instrument.underlying                                                       # the swap a swaption is written on reads back as an instrument of its own
+string_argument WeekendsOnly                          Calendar:"WEEKDAYS"
+collapses_into  cashflow_records                      Instrument.cashflow_records                                                 # the leg-list walk beneath the producer; it resolves no curve of its own, taking the key-to-curve pairing already built
+internal        Caplet                                -                                                                           # the pricing seam's internals
+collapses_into  AnbimaParcel                          linker.AnbimaQuote                                                         # a parcel is one `(date, du, pv)` row of the quote's `parcels`
+internal        axis_of                               -                                                                           # the axis lookup every delta filter applies
+internal        BondKind                              -                                                                           # the static conventions layer's own types
+internal        BondMeasure                           -                                                                           # the static conventions layer's own types
+internal        BondQuote                             -                                                                           # the static conventions layer's own types
+collapses_into  BondStatic                            bonds.BondSpec                                                              # a bond's static crosses as the specification: Python's reference-data records are named *Spec, as RecipeSpec and CalendarSpec are
+internal        CalcConventions                       -                                                                           # the static conventions layer's own types
+internal        ConventionStatus                      -                                                                           # the static conventions layer's own types
+internal        CalcMethodError                       -                                                                           # the static conventions layer's own types
+internal        Cashflow                              -                                                                           # the coupon and leg types a product constructor assembles
+internal        CashflowError                         -                                                                           # the coupon and leg types a product constructor assembles
+internal        center                                -                                                                           # panicking centre resolution for wiring, not a caller entry point
+internal        collaterals                           -                                                                           # the registered base collateral keys, read during pinning
+collapses_into  Compounding                           curves.DiscountCurve.flat                                                  # the compounding a flat curve states; Python's flat curve is continuously compounded
+internal        CouponType                            -                                                                           # the static conventions layer's own types
+string_argument CreditCurveId                         MarketContext.with_credit_curve:reference                                         # what the market keys a credit curve by, spelled ENTITY/SENIORITY/DOCCLAUSE/CCY for a name or FAMILY.SERIESvVERSION for an index
+internal        CreditIdParseError                    -                                                                           # the static conventions layer's own types
+string_argument CreditIndexId                         MarketContext.with_base_correlation:credit_index                            # an index by family, series and version, spelled FAMILY.SERIESvVERSION
+string_argument ReferenceEntity                       products.credit_default_swap:reference                                         # what a single-name contract references, spelled ENTITY/SENIORITY/DOCCLAUSE
+internal        CrossRecipeError                      -                                                                           # the recipe crosses as a table, not as bound types
+internal        CrossRecipeProjectionError            -                                                                           # the recipe crosses as a table, not as bound types
+internal        CrossRecipeStepError                  -                                                                           # the recipe crosses as a table, not as bound types
+internal        curve_npv                             -                                                                           # the curve-valuation kernel the spread measures price against
+internal        CurveIdParseError                     -                                                                           # the pricing seam's internals
+internal        CurveProvenance                       -                                                                           # the solver's internal bookkeeping
+collapses_into  CurveRecipes                          MarketContext                                                              # the recipe registry a market carries; read row by row through MarketContext.recipes and one key at a time through recipe
+internal        CurveView                             -                                                                           # curve storage and the per-mode views a lift produces
+internal        dirty_price_of_flows                  -                                                                           # the flow-snapshot form the solver reprices on
+internal        dirty_price_of_flows_overlaid         -                                                                           # the overlaid flow-snapshot form the moments seed through
+collapses_into  ExDivRule                             products.FixedRateBond.with_ex_div                                          # the rule's two fields are with_ex_div's two arguments
+internal        ExponentialSplines                    -                                                                           # curve storage and the per-mode views a lift produces
+internal        ExponentialSplinesView                -                                                                           # curve storage and the per-mode views a lift produces
+internal        FitError                              -                                                                           # curve storage and the per-mode views a lift produces
+internal        FittedBondCurve                       -                                                                           # curve storage and the per-mode views a lift produces
+string_argument FittedForm                            curves.fit_bond_curve:form                                                 # "nelson_siegel", "svensson" or an exponential-spline basis, named in a string
+collapses_into  fixed_rate_leg                        legs.fixed_rate_leg                                                        # a fixed leg over a schedule and terms; Python composes the same coupons from a schedule and its payment dates
+internal        FixingsView                           -                                                                           # the market-data layer's storage, below the market store
+internal        FixingWindow                          -                                                                           # the coupon and leg types a product constructor assembles
+module          FlatForward                           curves.DiscountCurve.flat                                                  # one continuously compounded zero rate; the first curve a notebook builds
+internal        FlatHazardView                        -                                                                           # curve storage and the per-mode views a lift produces
+collapses_into  FlatSpread                            curves.SpreadCurve.flat                                                    # the flat arm crosses as the constructor that builds it
+internal        FlatSpreadView                        -                                                                           # curve storage and the per-mode views a lift produces
+internal        FlatView                              -                                                                           # curve storage and the per-mode views a lift produces
+collapses_into  FxImplied                             curves.DiscountCurve                                                       # a curve implied by FX forwards is a DiscountCurve built by DiscountCurve.fx_implied
+internal        FxImpliedView                         -                                                                           # curve storage and the per-mode views a lift produces
+internal        FxView                                -                                                                           # the market-data layer's storage, below the market store
+internal        FxVolView                             -                                                                           # the market-data layer's storage, below the market store
+collapses_into  ibor_leg                              legs.ibor_leg                                                              # a floating leg by index name, fixing on the accrual start; the strip keeps that rule for an unregistered name
+collapses_into  ibor_leg_on_index                     legs.ibor_leg                                                              # the term leg on a registered index; the strip builds each coupon through the same IborCoupon::on_index
+internal        ImmCodeError                          -                                                                           # the static conventions layer's own types
+internal        in_final_coupon_period                -                                                                           # the predicate the ISE kernel branches on
+internal        InflationView                         -                                                                           # curve storage and the per-mode views a lift produces
+internal        IsdaSurvival                          -                                                                           # curve storage and the per-mode views a lift produces
+internal        IsdaSurvivalView                      -                                                                           # curve storage and the per-mode views a lift produces
+string_argument KnotKind                              curves.DiscountCurve.step_forward:knots                                    # a knot crosses as its tag, "meeting:FED" / "turn" / "anon", which knot_tags reads back
+internal        KnottedDate                           -                                                                           # the static conventions layer's own types
+collapses_into  LagAdjustment                         Template.with_payment_lag                                                   # a business-day payment lag crosses as the days the template takes
+collapses_into  LegTerms                              legs.fixed_rate_leg                                                        # a leg's notional, day count, currency, direction and payment rule cross as the strip's own arguments
+internal        LiftParams                            -                                                                           # the numeric substrate's internals
+internal        LinkerQuoteError                      -                                                                           # a product's internal parts; the product crosses as its constructor
+internal        MarketCalendar                        -                                                                           # calendar data and the lookup that compiles it
+internal        MeasureParseError                     -                                                                           # the trading container's internal parts
+internal        MeetingId                             -                                                                           # the static conventions layer's own types
+internal        ModelError                            -                                                                           # a model's internal state, held across a valuation
+internal        Move                                  -                                                                           # the attribution walk's internals
+internal        NelsonSiegel                          -                                                                           # curve storage and the per-mode views a lift produces
+internal        NelsonSiegelView                      -                                                                           # curve storage and the per-mode views a lift produces
+internal        on_axis                               -                                                                           # the filter every delta measure applies
+collapses_into  CmsRate                               rates.cms_rate                                                             # the (forward, rate) pair crosses as the function's tuple
+collapses_into  hull_white_convexity_exponent         rates.hull_white_convexity_bias                                            # the exponent crosses inside the bias; a future reads it through with_hull_white_convexity
+collapses_into  hull_white_compounded_convexity_exponent Instrument.with_hull_white_convexity                                  # an overnight contract's in-arrears exponent; the future reads it through the builder
+collapses_into  cms_spread_option                     rates.cms_spread_coupon_rate                                               # an option on the spread crosses as the coupon rate with a collar: caplet = plain - capped
+collapses_into  CmsSpreadLeg                          legs.cms_spread_coupon                                                     # the subtracted index and the correlation cross as the coupon's minus_tenor and correlation
+collapses_into  ibor_leg_with_stubs                   legs.ibor_leg                                                              # the term leg electing a stub rule; the strip's stub=
+collapses_into  StubRule                              legs.ibor_leg                                                              # how a stub reads the index crosses as the strip's stub= argument, and as multi_reset_coupon's stub
+collapses_into  overnight_leg                         legs.overnight_leg                                                         # an overnight leg over a schedule and terms
+collapses_into  multi_reset_leg                       legs.multi_reset_leg                                                       # a multi-reset leg over a schedule and terms
+internal        OvernightCouponError                  -                                                                           # the coupon and leg types a product constructor assembles
+internal        ParameterLabel                        -                                                                           # curve storage and the per-mode views a lift produces
+collapses_into  PaymentRule                           legs.fixed_rate_leg                                                        # the payment rule crosses as the payment dates a strip takes, computed by Schedule.paying
+collapses_into  CanadianReference                     dates.DayCountFraction.canadian_year_fraction                               # checked reference dates cross as explicit arguments
+collapses_into  DayCountError                         ValueError                                                                  # invalid reference periods and non-invertible targets
+collapses_into  PeriodContext                         dates.DayCountFraction.year_fraction_with_context                           # a scheduled period's context crosses as the method's keyword arguments
+internal        PeriodError                           -                                                                           # the date arithmetic the schedule builder runs on
+internal        PiecewiseInflationView                -                                                                           # curve storage and the per-mode views a lift produces
+collapses_into  PiecewiseSpread                       curves.SpreadCurve                                                         # the dated arm crosses as the class; its pillars are the security_spread axis
+internal        PiecewiseSpreadView                   -                                                                           # curve storage and the per-mode views a lift produces
+collapses_into  PiecewiseSurvival                     curves.SurvivalCurve                                                       # the pillar family crosses as the one survival curve class
+internal        PiecewiseSurvivalView                 -                                                                           # curve storage and the per-mode views a lift produces
+internal        PiecewiseView                         -                                                                           # curve storage and the per-mode views a lift produces
+collapses_into  Locator                               MarketContext.with_recipe_quotes                                            # a sheet locator crosses as the dict key: a tenor, date or code string, a date, or a (start, end) pair
+collapses_into  WindowEnd                             calibration.helpers.swap                                                    # one end of a window: a date or a contract code, crossing as the pair's element
+collapses_into  window_calibration_instrument                           calibration.helpers.swap                                                    # a forward window on an OIS template is the swap helper given a window locator
+internal        PillarSolve                           -                                                                           # the solver's internal bookkeeping
+collapses_into  PinnedCurve                           MarketContext.curve                                                        # a curve with its ladder; Python reads it back on the market and re-attaches nothing by hand
+internal        PinnedSurvival                        -                                                                           # the credit twin of PinnedCurve: a pin is a market-side act, not a Python one
+internal        PinnedInflation                       -                                                                           # the inflation twin of PinnedCurve: a pin is a market-side act, not a Python one
+internal        CurveByIndex                          -                                                                           # projection curves by the index that names them; a view, a record pairing and a single curve all answer it, and a leg asks it per coupon
+internal        OneCurve                              -                                                                           # the single-curve source: one curve for every index
+internal        NoCurve                               -                                                                           # the source that holds no projection curve: a leg of fixed coupons
+internal        Provenance                            -                                                                           # the solver's internal bookkeeping
+internal        ProvenanceEntry                       -                                                                           # the solver's internal bookkeeping
+internal        ProvenanceMismatch                    -                                                                           # the pricing seam's internals
+internal        ProvenanceShape                       -                                                                           # the solver's internal bookkeeping
+internal        quotes_real_yield                     -                                                                           # the predicate real_price_from_yield dispatches on
+internal        QuoteUnits                            -                                                                           # the static conventions layer's own types
+collapses_into  RateConvention                        curves.DiscountCurve.flat                                                  # a flat curve's rate convention; Python takes the rate on a day count, continuously compounded
+internal        real_yield_basis                      -                                                                           # the fixed semiannual basis every real-yield market quotes on
+internal        recipe_for                            -                                                                           # MarketContext::recipe resolves the base through CurveRecipes
+internal        Role                                  -                                                                           # the recipe crosses as a table of roles and templates
+internal        Segment                               -                                                                           # the recipe crosses as a table of roles and templates
+internal        Projection                            -                                                                           # the recipe crosses as a table of roles and templates
+internal        ExplicitWindow                        -                                                                           # a window the recipe fixes crosses as a table row
+internal        RecipeError                           -                                                                           # a recipe builder's refusal; no Python caller authors a recipe
+internal        BasisLegsReason                       -                                                                           # what a RecipeError::BasisLegs refusal names; it reaches Python as the ValueError's message
+internal        canonical                             -                                                                           # the registered spelling of a template code, read while binding a sheet
+internal        RECOVERY_GRID_DAYS                    -                                                                           # a fixed constant of the credit kernels, not a caller input on either surface
+internal        ReferenceDateMismatch                 -                                                                           # a curve bound to a market as of another date; the typed half of market-as-of
+collapses_into  RepoSpread                            curves.RepoSpreadCurve                                                     # a desk's simple repo spreads; pinned over a base, its pillars are the repo axis
+internal        RepoSpreadView                        -                                                                           # curve storage and the per-mode views a lift produces
+internal        ResolvedCredit                        -                                                                           # the pricing seam's internals
+internal        ResolvedCurve                         -                                                                           # the pricing seam's internals
+internal        ResolvedInflation                     -                                                                           # the pricing seam's internals
+internal        round_dp                              -                                                                           # rounding primitive behind the market rounding chains
+internal        RoundingChain                         -                                                                           # a product's internal parts; the product crosses as its constructor
+internal        RoundingStep                          -                                                                           # a product's internal parts; the product crosses as its constructor
+internal        Row                                   -                                                                           # the trading container's internal parts
+internal        ScheduleConventions                   -                                                                           # the product-construction layer's internals
+collapses_into  Securities                            MarketContext                                                               # the security master a market holds; bound with MarketContext.with_securities and read one identifier at a time through security
+internal        Seedable                              -                                                                           # curve storage and the per-mode views a lift produces
+internal        Shocked                               -                                                                           # curve storage and the per-mode views a lift produces
+internal        ShockedSurvival                       -                                                                           # curve storage and the per-mode views a lift produces
+internal        ShockedSurvivalView                   -                                                                           # curve storage and the per-mode views a lift produces
+collapses_into  ScaledSurvival                        credit.IndexSkew.adjust                                                    # a scaled curve is what a skew's adjustment returns
+internal        ShockedInflation                      -                                                                           # curve storage and the per-mode views a lift produces
+internal        ShockedInflationView                  -                                                                           # curve storage and the per-mode views a lift produces
+internal        ShockedView                           -                                                                           # curve storage and the per-mode views a lift produces
+internal        UltimateForward                       -                                                                           # curve storage and the per-mode views a lift produces
+internal        UltimateForwardView                   -                                                                           # curve storage and the per-mode views a lift produces
+internal        sigma_from_price                      -                                                                           # the per-instrument sigma solve inside the Hull-White strip
+collapses_into  StepForward                           curves.DiscountCurve                                                       # a step curve is a DiscountCurve built by DiscountCurve.step_forward
+internal        StepView                              -                                                                           # curve storage and the per-mode views a lift produces
+internal        street_rule                           -                                                                           # resolves a market's observation and rounding chain; the chain itself is data
+collapses_into  SurvivalProbability                   curves.SurvivalCurve                                                       # the survival evaluation trait; its reads are the class's own methods
+internal        SurvivalView                          -                                                                           # curve storage and the per-mode views a lift produces
+internal        Svensson                              -                                                                           # curve storage and the per-mode views a lift produces
+internal        SvenssonView                          -                                                                           # curve storage and the per-mode views a lift produces
+internal        TriangulatedRecipeError               -                                                                           # the recipe crosses as a table, not as bound types
+internal        trunc_dp                              -                                                                           # rounding primitive behind the market rounding chains
+collapses_into  TurnSchedule                          dates.turn_dates                                                           # the turn schedule crosses as the dates it holds
+internal        UnknownBusinessCenter                 -                                                                           # calendar data and the lookup that compiles it
+internal        UnknownFixingIndexError               -                                                                           # the refusal's detail; it crosses as the MarketDataError message naming the row and the registered set
+internal        UnknownIndexError                     -                                                                           # curve storage and the per-mode views a lift produces
+internal        VendorCalcMethod                      -                                                                           # the static conventions layer's own types
+internal        year_fraction                         -                                                                           # the crate's shared ACT/365 measure, at 149 call sites
+internal        rate_basis_points                     -                                                                           # the comparable form of a rate strike, used inside the cap vol node key
+internal        yield_solve                           -                                                                           # the solver behind yield_from_dirty_price, which carries the step count
+internal        StreetYieldConvention                       -                                                                           # the static conventions layer's own types
+collapses_into  YieldKernel                           products.FixedRateBond.price                                               # the kernel a convention resolves to through kernel_on; the dispatch the method forwards through
+internal        YieldQuoteMethod                      -                                                                           # the static conventions layer's own types
+internal        YieldSolve                            -                                                                           # a product's internal parts; the product crosses as its constructor
+string_argument ListedFutureId                        MarketContext.with_future_price:contract                                   # a listed future, spelled EXCHANGE-ROOT-YYYY-MM; keys the quoted price and the option vol surface
+internal        ListedFutureIdError                   -                                                                           # the static conventions layer's own types; a refusal reaches Python as the ValueError the verb raises
+collapses_into  BondFutureOptionError                 ValueError                                                                  # a construction or template refusal is a caller input
+collapses_into  bond_future_option_diagnostics        Instrument.diagnostics                                                         # a bond future option's decomposition, over an instrument and a market
+collapses_into  SabrSliceFit                          vols.SabrFit.diagnostics                                                    # one slice's fit, crossing as a row of the diagnostics table
+collapses_into  SabrParams                            vols.sabr_implied_vol                                                       # the parameters, crossing as sabr_implied_vol's arguments
+collapses_into  SabrCalibrationError                  ValueError                                                                  # a grid or spec the fit cannot read is a caller input
+collapses_into  SabrError                             ValueError                                                                  # parameters the formula refuses are a caller input
+collapses_into  SabrParameter                         Book.risk                                                                   # a SABR node parameter — atm_vol, rho, nu — printed in its risk label
+collapses_into  SabrRegistry                          Book.risk                                                                   # the registry a SABR surface is pinned in, printed in its risk label
+collapses_into  RateSmile                             MarketContext.with_swaption_vols                                            # a grid or a SABR surface, as the binder takes either
+irreducible     SabrVolView                           -                                                                           # a SABR surface lifted for evaluation, generic over the scalar; its f64 reading crosses as SabrVolSurface.vol
+irreducible     RateSmileView                         -                                                                           # either rate smile lifted for evaluation, generic over the scalar; the surfaces' own vol readings cross
+collapses_into  ingest_calendar                       dates.ingest_calendars                                                       # one spec is a list of one
+irreducible     CalendarIngestError                   -                                                                            # a malformed or reserved code is a caller input and raises ValueError carrying this message
+collapses_into  ProjectionSpec                        RecipeSpec                                                                   # a projection's source is the string "telescoping" or its strip's template in RecipeSpec's projection mapping
+collapses_into  WindowSpec                            RecipeSpec                                                                   # a window is a (template, start, end) tuple in RecipeSpec's windows
+irreducible     RecipeSpecError                       -                                                                            # RecipeSpec.to_recipe raises ValueError carrying this message; in a snapshot it is a SnapshotError
+collapses_into  StripKey                              Demand                                                                       # a demanded strip is a row of Demand.strips
+collapses_into  Unresolved                            Demand                                                                       # an unresolved curve is a row of Demand.unresolved
+collapses_into  StripQuotes                           MarketData                                                                   # a strip is a (template, observed, entries) tuple in MarketData's strips
+collapses_into  FxSpot                                MarketData                                                                   # a spot is a (pair, rate, observed) tuple in MarketData's fx
+collapses_into  Gap                                   SnapshotError                                                                # a gap is a row of SnapshotError.gaps
+collapses_into  EquitySpotMark                        MarketData                                                                   # an equity spot is a (name, price, observed) tuple in MarketData's equity_spots
+collapses_into  FuturePriceMark                       MarketData                                                                   # a future price is a (contract, price, observed) tuple in MarketData's future_prices
+collapses_into  BondQuoteMark                         MarketData                                                                   # a bond quote is an (id, value, measure, observed) tuple in MarketData's and SecurityAnswer's bond_quotes
+collapses_into  CreditQuotes                          MarketData                                                                   # a credit ladder is an (identity, observed, recovery, coupon, entries) tuple in MarketData's credit
+collapses_into  CreditQuoteKind                       MarketData                                                                   # a quote's kind is the string "spread", "quoted" or "upfront" in a credit ladder's (tenor, quote, kind) entries
+collapses_into  FxVolQuotes                           MarketData                                                                   # an FX vol surface is a (pair, observed, entries) tuple in MarketData's fx_vols
+collapses_into  FxVolQuote                            MarketData                                                                   # a quote's name is the string "ATM", "25RR", "25BF", "10RR" or "10BF" in an FX vol surface's (tenor, quote, value) entries
+collapses_into  smile_from_market_quotes              MarketData                                                                   # a fetch builds each smile from the fx_vols quotes MarketData carries, under the pair's FX vol template
+collapses_into  MarketKey                             MarketContext.fetch                                                          # a key is a (kind, key) pair of strings, as contents() lists it, in fetch's and demand_of's list
+collapses_into  MarketKeyError                        ValueError                                                                   # a kind no source serves, or a key its kind does not spell, raises ValueError carrying this message
+method          fetch_keys                            MarketContext.fetch                                                          # one Python verb takes a Book or the list of (kind, key) pairs
+irreducible     MarketDataSource                      -                                                                            # a structural port; any Python object with fetch(demand, as_of) is one, so no class crosses
+irreducible     RecipeSource                          -                                                                            # a structural port; any Python object with recipes(ask) is one
+irreducible     SecuritySource                        -                                                                            # a structural port; any Python object with securities(ask) is one
+collapses_into  SecurityFillError                     SnapshotError                                                                # unanswered identifiers are rows of SnapshotError.gaps under the family security; a source's failure is SourceError and a refused specification ValueError
+collapses_into  SecurityConflict                      ValueError                                                                   # an identifier two securities claim crosses as ValueError naming both
+collapses_into  StaticError                           ValueError                                                                   # BondSpec.to_bond and BondSpec.of raise ValueError carrying this message, which names the identifier
+collapses_into  StaticRefusal                         ValueError                                                                   # the reason inside StaticError; it crosses as that error's message
+irreducible     CalendarSource                        -                                                                            # a structural port; any Python object with calendars() is one
+irreducible     DataSource                            -                                                                           # Python passes the source object itself to set_data_source and with_data_source; the pairing of its two ports needs no value
+collapses_into  FetchReport                           Book.last_fetch                                                           # the report crosses as the records last_fetch returns
+collapses_into  FixingHistory                         MarketContext.fixing_history                                                # every version of every print with the date it was known on, crossing as the records fixing_history returns
+collapses_into  BookPnlError                          ValueError                                                                  # across days a ValueError naming the missing legs; a fetch's refusal as SnapshotError; the attribution's as PnlError's
+collapses_into  SizingError                           ValueError                                                                  # a DV01 target that cannot be solved: no market, a zero target, no rate DV01; a failed risk pass as RiskError
+collapses_into  LinkerTerms                           bonds.BondSpec.linker                                                       # the indexation crossing as the (index, base_index, lag_months, interpolation, redemption_floor) tuple BondSpec takes and reads
+collapses_into  add_by_dv01                           Book.add                                                                    # Book.add(id, instrument, dv01=...): a position sized by its DV01 rather than its quantity
+collapses_into  quantity_for_dv01                     Book.add                                                                    # the quantity add(dv01=...) books, solved on one unit without copying the book
+collapses_into  needs_no_fetch                        Book.npv                                                                    # how a reading verb decides to borrow the book shared: nothing to attach or fetch at the date
+collapses_into  nds_calibration_instrument                              calibration.helpers.swap                                                    # an NDS par-rate calibration instrument is the swap helper handed an NDS template
+collapses_into  CurveRefit                            curves.DiscountCurve                                                       # the inputs a calibrated curve re-solves from, carried inside it
+collapses_into  Upstream                              curves.DiscountCurve                                                       # what a curve was solved against, carried inside it
+collapses_into  LadderDependency                      curves.DiscountCurve                                                       # one curve a ladder was solved against, carried inside the curve
+collapses_into  RefitForm                             curves.DiscountCurve                                                       # the form a ladder was solved in, carried inside the curve
+collapses_into  SurvivalRefit                         calibration.CalibratedSurvival                                             # the inputs a survival curve re-solves from, carried inside it
+collapses_into  SurvivalFamily                        calibration.survival_density                                               # hazard or density form, chosen by calling calibration.survival or calibration.survival_density
+collapses_into  SabrFitRecord                         vols.SabrFit                                                               # what a fitted surface keeps of its calibration
+collapses_into  CmsSpreadCorrelationParseError        ValueError
+collapses_into  CmsUnderlying                         legs.cms_coupon                                                            # the swap a CMS rate observes, built from the coupon's arguments
+collapses_into  InterpolatedStub                      legs.ibor_leg                                                              # elected through the leg's stub arguments
+collapses_into  StubTenor                             legs.ibor_leg                                                              # elected through the leg's stub arguments
+collapses_into  RangeObservation                      legs.range_accrual_coupon                                                  # one observed fixing, inside the coupon
+collapses_into  Conversion                            templates.cross_currency                                                   # how a non-deliverable leg's payments convert, set on the template
+collapses_into  NonDeliverable                        templates.cross_currency                                                   # a non-deliverable leg, set on the template
+collapses_into  NonDeliverableError                   ValueError
+collapses_into  ObservationConventions                legs.overnight_coupon                                                      # lookback, shift and cut-off as keyword arguments
+collapses_into  StubInterpolationError                ValueError
+collapses_into  overnight_leg_with                    legs.overnight_leg                                                         # the observation conventions as keyword arguments
+collapses_into  par_fixing_window                     legs.ibor_leg                                                              # the window every term coupon projects over
+string_argument CubicBSplines                         curves.fit_bond_curve:form                                                 # one of the fitted forms, named by string
+internal        CubicBSplinesView                     -                                                                          # the pricing seam's internals
+internal        DensitySurvivalView                   -                                                                          # the pricing seam's internals
+internal        ScaledSurvivalView                    -                                                                          # the pricing seam's internals
+internal        RebasedView                           -                                                                          # the pricing seam's internals
+internal        BaseCorrelationView                   -                                                                          # the pricing seam's internals
+internal        FutureOptionVolView                   -                                                                          # the pricing seam's internals
+internal        RateSmileRef                          -                                                                          # the pricing seam's internals
+collapses_into  Refusal                               fpml.read_all                                                              # a refusal, returned as a value
+collapses_into  Component                             fpml.read_all                                                              # one booked component, inside the trades read
+collapses_into  PartyRef                              fpml.read                                                                  # the party read as, chosen by keyword
+collapses_into  StatedExchange                        fpml.StatedCashflow                                                        # a principal exchange, as a stated row
+collapses_into  CreditReferences                      Book.from_fpml                                                             # the credit identities, passed as a mapping
+collapses_into  FpmlError                             ValueError
+internal        NAMESPACE                             -                                                                          # the namespace the reader checks
+internal        resolve@fpml::index                   -                                                                          # the reader's index lookup
+collapses_into  CrossCurrencyAssetSwap                products.asset_swap                                                        # a floating currency other than the bond's builds the cross-currency form
+collapses_into  CrossCurrencyAssetSwapError           ValueError
+internal        AccrualAdjustment                     -                                                                          # a bond's schedule bookkeeping
+collapses_into  DMO_ASSUMED_INFLATION                 linker.uk_money_yield_from_real_yield                                                      # the default of its assumed inflation
+collapses_into  CreditLinkedSwapError                 ValueError
+collapses_into  RoleLeg                               products.credit_linked_swap                                                # one leg, built from the swap's arguments
+collapses_into  Barrier                               products.equity_option                                                     # the barrier terms as keyword arguments
+collapses_into  FxBarrier                             Instrument.with_fx_barrier                                                 # the barrier levels as keyword arguments
+collapses_into  EquityOptionError                     ValueError
+collapses_into  OvernightFunding                      products.equity_total_return_swap                                          # the funding leg's terms as keyword arguments
+collapses_into  SimpleTerms                           products.money_market                                                      # the simple-rate terms as keyword arguments
+internal        StatedDates                           -                                                                          # the unadjusted dates a swap was generated from
+collapses_into  CrossCurrencyTerms                    products.repack_note                                                       # the cross-currency swap's terms as keyword arguments
+collapses_into  WindowCoupon                          Template.repo                                                              # a coupon the lender is entitled to, inside the repo
+collapses_into  StraddleError                         ValueError
+collapses_into  CmsPeriod                             products.cms_swap                                                          # one period of the CMS leg, inside the swap
+collapses_into  CmsSwapError                          ValueError
+collapses_into  SwapIndexError                        ValueError
+internal        CreditDynamics                        -                                                                          # the credit model a pricer reads, chosen inside it
+collapses_into  MissingCurveDetail                    MissingMarketInputError                                                    # the detail is in the message
+string_argument FixingSource                          products.fx_forward:settlement_index                                       # one FX series by name, or a pair crossed through USD
+collapses_into  FixingSourceError                     ValueError
+collapses_into  barrier_option                        products.equity_option                                                     # the closed form a barrier equity option prices under
+collapses_into  finite_pool_tranche_loss              credit.expected_tranche_loss                                               # the finite-pool form of the tranche loss
+collapses_into  DEFAULT_STEPS_PER_YEAR                models.HullWhiteLattice                                                    # the default of its steps per year
+internal        StepCredit                            -                                                                          # a lattice's per-step credit, built inside the callable pricers
+collapses_into  NdfError                              ValueError
+collapses_into  NdoError                              ValueError
+collapses_into  NdsError                              ValueError
+internal        SwapTemplateArg                       -                                                                          # the argument trait par_calibration_instruments takes; Python passes a code or a Template
+internal        XccyTemplateArg                       -                                                                          # the argument trait cross_currency_calibration_instruments takes; Python passes a code or a Template
+internal        ndf_calibration_instrument                              -                                                                          # the NDF calibration instrument builder the offshore recipes use
+collapses_into  swap_builder_on_tenor                 Template.vanilla_swap                                                      # a swap on a template from a forward tenor
+collapses_into  swap_dates_from_tenor                 Template.vanilla_swap                                                      # the dates such a swap is generated from
+collapses_into  RegisteredCalendar                    dates.registered_calendars                                                 # one row of the catalogue
+collapses_into  NotACollateralCurrency                ValueError
+internal        TURN                                  -                                                                          # a recipe's quote-family tag, read by the recipe solver
+internal        XCCY                                  -                                                                          # a recipe's quote-family tag, read by the recipe solver
+module          calibrate_on                          calibration.curve
+module          calibrate_hull_white_and_pin                     calibration.hull_white_pinned                                             
+module          calibrate_hull_white                  calibration.hull_white                                                    
+module          calibrate_hull_white_joint            calibration.hull_white_joint                                              
+module          calibrate_hull_white_to_strip         calibration.hull_white_strip                                              
+module          calibrate_jointly_on                  calibration.joint_curves                                                   # several curves solved together; each (role, calibration instruments) pair is one JointCurve
+module          calibrate_base_correlation            calibration.base_correlation                                              
+module          strip_caplet_vols                     vols.caplet_vols                                                          
+module          strip_caplet_smile                    vols.caplet_smile                                                         
+module          calibrate_cross_currency_on           calibration.cross_currency
+module          calibrate_survival_on                 calibration.survival
+module          calibrate_smoothed_on                 calibration.smoothed_curve
+method          parallel_correlation_risk             credit.tranche_correlation_risk                                            # parallel base correlation derivatives on a tranche
+method          CdoTranche                            credit.after_credit_event                                                  # the erosion crosses as the same function as the index's; after_credit_events is a loop over it
+method          IndexCreditDefaultSwap                credit.after_credit_event                                                  # the re-versioning crosses as a function of the index; after_credit_events is a loop over it
+module          calibrate_survival_density_on         calibration.survival_density                                               # a CDS ladder solved in default density
+collapses_into  MortgageConventions                   products.mortgage_pool                                                      # schedule and accrual keywords
+collapses_into  MortgageTerms                         products.mortgage_pool                                                      # named pool terms on the constructor
+collapses_into  Prepayment                            products.mortgage_pool                                                      # cpr or psa keyword on the constructor and scenario
+method          StructuredNote                        bonds.note_dirty_price                                                     # the note's dirty price per 100, reached as the bare verb over the instrument
+module          template                              templates.get                                                          # the client verb: a template by code, refusing an unknown code naming the registered ones
+module          calibrate_inflation_on                calibration.inflation
+module          curve_yield_at                        curves.yield_at                                                     
+method          RateFuture                            Instrument.with_hull_white_convexity                                       # the builder crosses as a function of the future, under its own name
+collapses_into  TemplateError                         ValueError                                                                  # an unknown template code is a caller input; its text names the registered codes
+collapses_into  AnyIndex                              Index                                                                       # the resolved union reaches Python as the one Index class, which reports its kind
+collapses_into  AnyTemplate                           Template                                                                    # every template family reaches Python as one resolved template
+collapses_into  FxIndex                               Index                                                                       # an FX index is an Index whose kind is Fx
+collapses_into  IborIndex                             Index                                                                       # a term index is an Index whose kind is Ibor
+collapses_into  OvernightIndex                        Index                                                                       # an overnight index is an Index whose kind is Overnight
+collapses_into  PriceIndex                            Index                                                                       # a price index is an Index whose kind is Price
+collapses_into  codes@statics::templates::registry   templates.catalogue                                                         # the registered set crosses as the package-level enumeration, one row per template
+collapses_into  cds_standard                          products.credit_default_swap                                               # the standard single-name template; the Python constructor books on it
+collapses_into  CdsTemplate                           products.credit_default_swap                                               # a single-name template's terms, applied by the constructor that books on it
+collapses_into  cdx_na_hy                             products.index_credit_default_swap                                         # a credit index template; the Python constructor names it by code
+collapses_into  cdx_na_ig                             products.index_credit_default_swap                                         # a credit index template; the Python constructor names it by code
+collapses_into  CreditIndexFamily                     products.index_credit_default_swap                                         # the index family a template belongs to, read from its code
+collapses_into  CreditIndexTemplate                   products.index_credit_default_swap                                         # an index template's terms, applied by the constructor that names it by code
+collapses_into  CsaSpec                               Template.with_csa                                                           # a CSA is named by its overnight index or its currency
+collapses_into  FutureTemplate                        templates.get                                                           # a futures template crosses as its registered code
+collapses_into  itraxx_europe                         products.index_credit_default_swap                                         # a credit index template; the Python constructor names it by code
+collapses_into  itraxx_xover                          products.index_credit_default_swap                                         # a credit index template; the Python constructor names it by code
+collapses_into  spot_effective_date                   Template.spot_date                                                          # the seam plus the template's own calendar, spot lag and convention reach Python as one date a caller can check their arithmetic against
+collapses_into  XccyLegSide                           Template.with_leg_fx                                                        # which leg of a cross-currency template; Python names it by `"leg1"`, `"leg2"` or its currency on every with_leg_* setter
+collapses_into  IborProjection                        Template.with_leg_conventions                                              # the `projection` word on a term leg: "index_tenor" or "accrual_period"
+collapses_into  XccySwapTemplate                      templates.cross_currency                                                    # crosses as a Template: a registered code, or one templates.cross_currency builds and the with_* overrides refine
+internal        Error                                 -                                                                          # the one error a Rust `main` returns; Python raises each domain error as its own exception
+internal        Result                                -                                                                          # the alias over the crate error; Python has exceptions
+collapses_into  FloatingRateNoteError                 ValueError                                                                 # a note whose index currency or dates give no schedule
+collapses_into  FxOptionError                         ValueError                                                                 # an FX option term the contract cannot carry, one message per cause
+collapses_into  MortgageError                         ValueError                                                                 # a pool or scenario term out of range, one message per cause
+collapses_into  MortgageModelError                    ValueError                                                                 # an option-adjusted mortgage reading refused, one message per cause
+collapses_into  FxPathError                           ValueError                                                                 # an FX path reading refused, one message per cause
+collapses_into  ScheduleBuilder                       dates.schedule                                                             # the builder's clauses are the verb's keyword arguments
+collapses_into  CdsBuilder                            products.credit_default_swap                                               # the builder's clauses are the verb's keyword arguments: coupon, side, accrual_on_default
+collapses_into  CdsTerm                               products.credit_default_swap                                               # a whole-year tenor or a maturity: the verb's `tenor` and `maturity` arguments
+collapses_into  CdsReference                          products.credit_default_swap                                               # an entity name or a full identity: the verb's `reference` argument
+collapses_into  OvernightCouponTerms                  legs.overnight_coupon                                                      # the terms cross as the verb's own arguments
+collapses_into  YoyInflationCapFloorTerms             products.yoy_inflation_cap_floor                                           # the terms cross as the verb's own arguments
+collapses_into  ZeroCouponInflationCapFloorTerms      products.zero_coupon_inflation_cap_floor                                   # the terms cross as the verb's own arguments
+collapses_into  CmsSwapTerms                          products.cms_swap                                                          # the terms cross as the verb's own arguments
+collapses_into  SabrVolSurfaceTerms                   vols.SabrVolSurface                                                        # the terms cross as the constructor's own arguments
+collapses_into  BondStaticTerms                       bonds.BondSpec                                                             # the core reference terms cross as the constructor's own arguments
+collapses_into  IborIndexTerms                        Index.ibor                                                                 # the conventions cross as the constructor's own arguments
+internal        ForwardRateAgreementTerms             -                                                                          # a FRA's terms by name; Python drafts one from its template
+internal        RateFutureTerms                       -                                                                          # a rate future's terms by name; Python drafts one from its template
+collapses_into  OwnedRiskFrame                        RiskFrame                                                                  # the owned pass Book.risk returns; Python's RiskFrame holds its parts
+collapses_into  ScheduledProductError                 ValueError                                                                 # why scheduled legs do not make the product asked for, one message per cause
+collapses_into  OvernightSettingsError                ValueError                                                                 # an overnight spread, compounding or rounding setting out of range
+collapses_into  RatchetError                          ValueError                                                                 # ratchet limits or resets that give no bounds
+collapses_into  MoneyMarketError                      ValueError                                                                 # a money-market term the trade cannot take, one message per cause
+collapses_into  IndexRegistryError                    ValueError                                                                 # a code already registered, without replace=True
+collapses_into  HorizonParseError                     ValueError                                                                 # a horizon that is neither an ISO date nor a tenor
+collapses_into  ConvertibleRight          products.lattice_convertible        # calls and puts are separate dated price lists
+collapses_into  FxExotic                  products.fx_digital                # also fx_geometric_asian and fx_quanto
+collapses_into  FxPayoff                  products.fx_quanto                 # the constructor selects the payoff
+collapses_into  Refinancing               bonds.mortgage_oas                 # volatility, margin and response also cross through mortgage_price_at_oas

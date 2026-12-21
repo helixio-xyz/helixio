@@ -1,0 +1,29 @@
+name: New product
+description: Describe a contract and how to validate it.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use synthetic inputs only. For example, use a made-up flat 4% curve.
+        Omit vendor exports, screenshots, proprietary quotes and credentials.
+        Follow [SECURITY.md](https://github.com/helixio-xyz/helixio/blob/main/SECURITY.md) for private reports.
+  - type: textarea
+    attributes:
+      label: "Instrument and use case"
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: "Contract terms and conventions"
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: "Required market inputs and risk factors"
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: "Synthetic example and independent validation"
+    validations:
+      required: true

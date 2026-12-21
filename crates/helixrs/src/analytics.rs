@@ -1,0 +1,17 @@
+//! Measures and attribution: what a book's value is made of, and why it moved.
+//!
+//! Nothing here is a container — trades, books, lenses and scenarios live in
+//! [`trading`](crate::trading), and this layer only *reads* them. That is the
+//! division between the two modules: `analytics` answers questions about a
+//! book against markets; it never holds one.
+//!
+//! Every quantity here is built from things the market seam already
+//! produces — parameter vectors, risk vectors, lifted views in a chosen mode.
+//! A predicted P&L seeds a second-order mode along the actual move rather
+//! than bumping; the sequential explain revalues the book as each axis group
+//! moves.
+
+pub mod exposure;
+/// Discretely monitored currency option analytics.
+pub mod fx_paths;
+pub mod pnl;

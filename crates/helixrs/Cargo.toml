@@ -1,0 +1,42 @@
+[package]
+name = "helixrs"
+description = "Mode-generic fixed-income substrate: calendars, day counts, conventions, curves, cashflows, instruments, pricing models, and risk — differentiable in whichever AD mode the caller selects."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+readme = "../../README.md"
+keywords = ["fixed-income", "quant", "pricing", "autodiff", "risk"]
+categories = ["finance", "mathematics", "science"]
+# One test target: tests/main.rs declares every file under tests/ as a module,
+# so the library is linked once rather than once per file.
+autotests = false
+
+[[test]]
+name = "suite"
+path = "tests/main.rs"
+
+# Tests that rebind a shipped calendar process-wide. In the suite's process an
+# override of USNY lands under every concurrently running test that schedules
+# on it, so they run in a process of their own.
+[[test]]
+name = "calendar_ingestion"
+path = "tests/isolated/calendar_ingestion.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+num-traits = { workspace = true }
+jiff = { workspace = true }
+roxmltree = { workspace = true }
+serde = { workspace = true, optional = true }
+postcard = { workspace = true, optional = true }
+
+[features]
+# Engine state as bytes: markets, instruments and books saved and read back
+# whole, shared handles still shared. What a Python pickle is built on.
+serde = ["dep:serde", "dep:postcard", "jiff/serde"]

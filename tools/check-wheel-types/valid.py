@@ -1,0 +1,162 @@
+"""A typed client of the installed package, using synthetic inputs."""
+
+from datetime import date
+from pathlib import Path
+import sys
+from typing import assert_type
+
+import helixio as hlx
+
+
+def bond_trs(bond: hlx.products.FixedRateBond, resets: list[date | str]) -> None:
+    trade = hlx.products.bond_total_return_swap(
+        bond, notional=1e6, initial_price=100., reset_schedule=resets, repo_key="GC",
+        coupon_treatment="reinvested", reinvestment_horizon=hlx.products.ReinvestmentHorizon.Maturity,
+        funding_valuation=hlx.products.FundingValuation.Accrual, funding_rate=.036,
+    )
+    assert_type(trade, hlx.Instrument)
+    full = hlx.products.bond_total_return_swap(
+        bond, notional=1e6, initial_price=100., reset_schedule=resets,
+        subproduct=hlx.products.TrsFunding.FullyFunded,
+    )
+    assert_type(hlx.bonds.trs_funding(full), dict[str, float])
+
+
+def repo_with_haircut(bond: hlx.products.FixedRateBond, start: date) -> None:
+    trade = hlx.templates.get("USD-GC-REPO").repo(
+        start, "3M", side="reverse", collateral=bond, price=101., face=1e6,
+        rate=.035, haircut=.10,
+    )
+    assert_type(trade, hlx.Instrument)
+
+
+def repo_readings(repo: hlx.Instrument, market: hlx.MarketContext) -> None:
+    assert_type(hlx.bonds.package_par_rate(repo, market), float)
+
+
+def dataframe_exports(report: hlx.Records) -> None:
+    # These conversions are available when their respective extras are installed.
+    report.to_pandas()
+    report.to_polars()
+
+
+package = Path(hlx.__file__).resolve().parent
+assert package.is_relative_to(Path(sys.prefix).resolve()), package
+for filename in ("py.typed", "_core.pyi"):
+    assert (package / filename).is_file(), filename
+
+as_of = date(2026, 1, 2)
+curve = hlx.curves.DiscountCurve.flat(as_of, 0.03)
+market = hlx.MarketContext(as_of).with_discount("USD", curve).with_projection("USD-SOFR", curve)
+assert_type(market.as_of(), date | None)
+assert_type(market.refresh(), hlx.MarketContext)
+assert_type(curve.discount("2027-01-04"), float)
+
+swap = hlx.products.vanilla_swap(
+    "USD", date(2026, 1, 6), "2028-01-06",
+    fixed_rate=0.032, index="USD-SOFR", notional=1_000_000,
+    side="receiver",
+)
+assert_type(swap, hlx.Instrument)
+book = hlx.Book().add("swap", swap).attach_market(market)
+assert_type(book.npv(), float)
+report = book.report([hlx.risk.NPV, hlx.risk.rates.DV01])
+assert_type(report, hlx.Records)
+assert len(report) > 0
+
+try:
+    swap.npv(hlx.MarketContext(as_of))
+except hlx.MissingMarketInputError as exc:
+    assert_type(exc.key, str)
+    assert_type(exc.trade, str | None)
+else:
+    raise AssertionError("an empty market must report missing inputs")
+
+two_factor = hlx.models.Gaussian2(0.03, 0.20, 0.010, 0.006, -0.4)
+assert_type(two_factor.ratchet_swap(
+    hlx.curves.DiscountCurve.flat(as_of, 0.03),
+    [date(2027, 1, 4), date(2028, 1, 4)],
+    [(1., 1000., 0.03, None)], (0.03, 0.005, 0.004), paths=128,
+), tuple[float, float])
+
+credit_market = market.with_credit_curve(
+    "ACME/SeniorUnSec/XR14/USD", hlx.curves.SurvivalCurve.flat_hazard(as_of, 0.02), 0.40
+)
+spot_cds = hlx.products.credit_default_swap(as_of, "ACME", "USD", "5Y", notional=1e6, coupon=0.01)
+assert_type(hlx.credit.cds_jump_to_default(spot_cds, credit_market), float)
+expiry = date(2026, 11, 20)
+forward_cds = hlx.products.credit_default_swap(expiry, "ACME", "USD", "5Y", notional=1e6, coupon=0.01)
+premium = hlx.credit.cds_option_value(
+    forward_cds, expiry, strike=0.012, vol=0.45, side="payer", market=credit_market
+).npv
+assert_type(hlx.credit.cds_option_implied_vol(
+    forward_cds, expiry, strike=0.012, premium=premium, side="payer", market=credit_market
+), float)
+
+index_id = "CDX.NA.IG.46v1"
+index_market = market.with_credit_curve(
+    index_id, hlx.curves.SurvivalCurve.flat_hazard(as_of, 0.012), 0.40
+).with_base_correlation(index_id, hlx.curves.BaseCorrelation([(0.03, 0.28), (0.07, 0.42)]))
+mezz = hlx.products.cdo_tranche(
+    "CDX.NA.IG", as_of, 46, "5Y", pool_notional=1e6, attach=0.03, detach=0.07, coupon=0.01
+)
+assert_type(hlx.credit.tranche_correlation_risk(mezz, index_market), tuple[float, float])
+
+note = hlx.products.fixed_rate_bond(
+    "USD", as_of, "2029-01-02", coupon=0.025, frequency="6M", day_count="30/360",
+)
+assert_type(hlx.products.lattice_convertible(
+    note, equity="SYN", conversion_ratio=1.5, conversion_start=as_of,
+    credit_spread=0.012, calls=[("2028-01-02", 105.0)],
+), hlx.Instrument)
+assert_type(hlx.products.fx_quanto(
+    "EUR", "USD", base_amount=1000.0, kind="call", strike=1.1, expiry="2027-01-02",
+    settlement="GBP", conversion=0.75, cross_vol=0.1, correlation=-0.2,
+), hlx.Instrument)
+mortgage = hlx.products.mortgage_pool(
+    "USD", as_of, original_months=60, remaining_months=60,
+    original_balance=100_000., wac=0.05, pass_through=0.046, psa=100.,
+)
+assert_type(hlx.bonds.mortgage_oas_risk(mortgage, curve, 0.006, keys=[5.0]), hlx.Records)
+assert_type(hlx.bonds.mortgage_oas(mortgage, curve, 101.0, response=5.0), float)
+assert_type(hlx.bonds.mortgage_burnout(
+    mortgage, curve, slow_share=0.3, slow_response=0.5, response=5.0, spread=0.006,
+), hlx.Records)
+assert_type(hlx.models.fx_path_risk("arithmetic", 1.1, 1.1, [1.0], 0.04, 0.02, 0.1), hlx.Records)
+lattice = hlx.products.lattice_convertible(
+    note, equity="SYN", conversion_ratio=1.5, conversion_start=as_of,
+)
+assert_type(hlx.bonds.convertible_risk(lattice, curve, 60., 0.2, grids=[64]), hlx.Records)
+
+
+def mortgage_conventions(start: date) -> None:
+    pool = hlx.products.mortgage_pool(
+        "USD", start, original_months=36, remaining_months=24, original_balance=250000.,
+        wac=.05, pass_through=.044, cpr=.08, frequency="Quarterly", day_count="ACT/360",
+        payment_calendar="USNY", payment_convention="Following", same_month=False,
+    )
+    bey = hlx.bonds.mortgage_bond_equivalent_yield(.04)
+    clean = hlx.bonds.mortgage_sifma_price(pool, start, bey)
+    assert_type(hlx.bonds.mortgage_sifma_yield(pool, start, clean), float)
+    assert_type(hlx.bonds.mortgage_monthly_yield(bey), float)
+
+
+def rate_vol_conventions(grid: hlx.vols.RateVolSurface) -> None:
+    linear = grid.with_linear_volatility(True)
+    assert_type(linear.linear_volatility(), bool)
+    spec = hlx.vols.SabrSpec("hagan_normal", .5, 0., vega_weighted=False)
+    assert_type(spec.vega_weighted, bool)
+
+
+def sabr_interpolation(surface: hlx.vols.SabrVolSurface, forwards: list[list[float]]) -> None:
+    spec = hlx.vols.SabrSpec("hagan_normal", .5, 0., interpolate_alpha=True)
+    assert_type(spec.interpolate_alpha, bool)
+    assert_type(surface.with_alpha_interpolation(forwards).interpolates_alpha(), bool)
+
+
+def convertible_terms(bond: hlx.products.FixedRateBond, curve: hlx.curves.DiscountCurve, start: date) -> None:
+    note = hlx.products.lattice_convertible(
+        bond, equity="SYN", conversion_ratio=2., conversion_start=start,
+        spreads=[(1.2, 0.013), (3., 0.018)], trigger=55., protection=0.7,
+    )
+    hlx.bonds.convertible_risk(note, curve, 49., 0.24, trigger=None, spreads=[])

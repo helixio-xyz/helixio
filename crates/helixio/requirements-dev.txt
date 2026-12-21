@@ -1,0 +1,17 @@
+# Build and test tools for contributors and the Python CI job.
+# Keep pandas and Polars optional in the installed package.
+maturin==1.16.0
+pytest==9.2.0
+pandas==3.1.2
+polars==2.2.0
+
+# Transitive dependencies for Python 3.12+.
+colorama==0.4.6 ; sys_platform == "win32"
+iniconfig==2.3.1
+numpy==2.5.5
+packaging==26.4
+pluggy==1.7.0
+polars-runtime-32==2.2.0
+pygments==2.21.0
+python-dateutil==4.0.0
+tzdata==2026.6

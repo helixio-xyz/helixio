@@ -1,0 +1,18 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      # pyo3 0.30 converts only jiff 0.2 dates; lift this once a pyo3 release has the jiff 1 feature.
+      - dependency-name: jiff
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: pip
+    directory: /crates/helixio
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

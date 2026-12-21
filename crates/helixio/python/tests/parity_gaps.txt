@@ -1,0 +1,103 @@
+# Python methods whose core type has no member of that name — on the type, on a
+# variant of it, or on the type its view() returns.
+# `Class.method  kind  reason` — kind is gap (the core would carry the member the
+# reason names), translated (the core carries the concept under the spelling or
+# shape the reason names), python-only, or field. Every row states its reason.
+
+
+AnbimaQuote.unit_price  translated  the core quote's `price` field, Anbima's unit price per 1,000; Python names it for the convention
+BookCache.prices  translated  ScenarioPool::prices takes the cache and the market snapshots. Python keeps the pool on the cache.
+BondSpec.calls  translated  the static's `call_put_schedule` field (FpML embedded options), its issuer calls at a fixed clean price as `(date, price)` pairs
+BondSpec.coupon  translated  the static's `coupon_rate` field (FpML `couponRate`); Python names it as `fixed_rate_bond` names the term
+BondSpec.face  translated  the static's `face_amount` field (FpML `faceAmount`); Python names it as `fixed_rate_bond` names the term
+BondSpec.frequency  translated  the static's `payment_frequency` field (FpML `paymentFrequency`); Python names it as `fixed_rate_bond` names the term
+BondSpec.identifier  translated  the static's `instrument_id` field (FpML `instrumentId`); Python names the canonical identifier beside its `aliases`
+Book.market_vega  translated  the free function `market_vega` takes the book; a Python caller has it as the receiver
+Calendar.amended  translated  the free function `amended` takes the base calendar; a Python caller has it as the receiver
+Calendar.expression  python-only  the lookup expression the binding resolved the calendar from; the core calendar carries its name only
+Calendar.from_holidays  translated  `DataCalendar::new(name, holidays, weekmask)`; Python builds every calendar kind through the one `Calendar` class
+Calendar.join  translated  `JointCalendar::new(members, rule)`; Python builds every calendar kind through the one `Calendar` class
+Calendar.settle  translated  a `SettlementLag` built on the calendar and applied; Python spells the lag as the method's arguments
+CalibratedInflation.jacobian  translated  `CurveProvenance::jacobian` on the calibration's provenance; Python reads it through the result
+CalibratedInflation.calibration_instruments  translated  `CurveProvenance::entries` on the calibration's provenance, each calibration instrument's pillar and quote as a table
+CalibratedSurvival.jacobian  translated  `CurveProvenance::jacobian` on the calibration's provenance; Python reads it through the result
+CalibratedSurvival.calibration_instruments  translated  `CurveProvenance::entries` on the calibration's provenance, each calibration instrument's pillar and quote as a table
+Calibration.interpolation  translated  the solved curve's `interpolation()`; Python reads it through the calibration rather than the curve
+DiscountCurve.nodes  python-only  the core reads pillars one at a time (pillar_dates, discount, zero_rate); the table is their assembly
+Calibration.jacobian  translated  `CurveProvenance::jacobian` on the calibration's provenance; Python reads it through the result
+Calibration.calibration_instruments  translated  `CurveProvenance::entries` on the calibration's provenance, each calibration instrument's pillar and quote as a table
+CpiVolSurface.vol_convention  translated  the core member is `convention`, a `VolConvention`; Python reads its code
+FixedRateBond.cashflow_records  python-only  the bond tables through its instrument, `bond.instrument().cashflow_records`
+FixedRateBond.npv  python-only  the bond values through its instrument, `bond.instrument().npv`
+MarketContext.try_equity_spot  translated  the core's `equity_spot` returns an `Option`; Python's `equity_spot` raises on `None` and this hands the `Option` back
+MarketContext.try_future_price  translated  the core's `future_price` returns an `Option`; Python's `future_price` raises on `None` and this hands the `Option` back
+MarketContext.try_fx_rate  translated  the core's `fx_rate` returns an `Option`; Python's `fx_rate` raises on `None` and this hands the `Option` back
+MarketContext.vols  translated  the core's typed readers (`fx_vols`, `swaption_smile`, `cap_smile`, `credit_vols`, ...), one per `VolSurfaceId` variant; Python dispatches on the parsed id and hands back that kind's class
+MarketContext.with_vols  translated  the core's typed binders (`with_fx_vols`, `with_swaption_vols`, ...), one per `VolSurfaceId` variant; Python dispatches on the parsed id
+Selector.fx_butterfly  translated  the `FxSmile` variant with `SmileComponent::Butterfly`; Python names the constructor for the quote
+Selector.fx_risk_reversal  translated  the `FxSmile` variant with `SmileComponent::RiskReversal`; Python names the constructor for the quote
+Template.conventions  python-only  assembled from each family's public convention fields; the core carries no one reader
+SabrVolSurface.vol  translated  `vol_at` on the view the surface's `view::<f64>()` returns
+SabrVolSurface.vol_convention  translated  the core member is `convention`, a `VolConvention`; Python reads its code
+FutureOptionVolSurface.vol_convention  translated  the core member is `convention`, a `VolConvention`; Python reads its code
+BondFutureOptionDiagnostics.vol_convention  translated  the core field is `convention`, a `VolConvention`; Python reads its code
+CurveRecipe.discount_segments  translated  assembled from the recipe's `discount()` segments and `windows()`; the core carries no one table
+DiscountCurve.knot_tags  translated  `StepForward::knot_kinds`, each `KnotKind` printed by its `tag`
+HullWhiteFit.quote_sensitivities  translated  assembled from the fit's `fits`, one `InstrumentFit` per quote, with the surface's own points left out
+HullWhiteLattice.dates  translated  the `dates` field of the lattice's `grid()`, a `TimeGrid`
+HullWhiteLattice.discount_bond  translated  the free function `models::discount_bond_affine` over the lattice's fit
+HullWhiteLattice.n_steps  translated  `TimeGrid::n_steps` on the lattice's `grid()`
+HullWhiteLattice.step_of  translated  `TimeGrid::step_of` on the lattice's `grid()`
+HullWhiteLattice.times  translated  the `times` field of the lattice's `grid()`, a `TimeGrid`
+Index.codes  translated  the index registry's `codes()`, a free function the crate root exports; Python files it on the class
+Index.inflation  translated  `PriceIndex::new`; Python names the family by its use and the core by what it indexes
+Index.pair  translated  `FxIndex::pair_code`; Python reads it as the pair
+Instrument.market_data_needs  translated  the free function `products::market_data_needs` takes the instrument; a Python caller has it as the receiver
+Instrument.npv_currency  translated  the core member is `currency`, a `Currency`; Python reads its code
+Instrument.product  translated  `AnyInstrument::product_name`, the label the union reports for its product
+JointCalibration.curve  translated  the solved curves are held by `CurveId`; Python reads one by its role string
+Leg.market_data_needs  translated  `PricingRiskFactors::needs` on the leg's factors; a Python caller has the leg as the receiver
+Leg.pays  translated  `Accumulation::pays` on the leg's accumulation
+Lens.and_  python-only  Python reserves `and`; the core spells it `Lens::and`
+Lens.or_  python-only  Python reserves `or`; the core spells it `Lens::or`
+Measure.aggregation  translated  a field of the `Measure::Sensitivity` variant; Python reads it as a part of the measure
+Measure.basis  translated  a field of the `Measure::Sensitivity` variant; Python reads it as a part of the measure
+Measure.code  translated  the measure's `Display`, the delta grammar's spelling
+RateVolSurface.vol_convention  translated  the core member is `convention`, a `VolConvention`; Python reads its code
+Records.column_kinds  translated  each column's `Column` variant, printed by its kind
+Records.one  translated  `column(name)` and the typed cell at row 0; the core reads a cell by its column's variant, Python by one verb
+Records.to_csv  python-only  writing a file is the Python container's concern; the core table does no I/O
+Records.to_dict  python-only  a dict of lists is a Python container
+Records.to_pandas  python-only  a pandas DataFrame is a Python container
+Records.to_polars  python-only  a polars DataFrame is a Python container
+Records.to_map  python-only  a dict of one column keyed by another is a Python container
+Records.to_records  python-only  a list of dicts is a Python container
+Records.to_rows  python-only  a list of tuples is a Python container
+Records.where  translated  `rows_where(keep)`, the mask a closure states; `where` is a Rust keyword, and Python states the mask as column equalities
+RollConvention.day  translated  `RollConvention::DayOfMonth(n)`; Python names the constructor `day`
+SurvivalCurve.density_at  translated  the core's `default_density` through `view::<f64>()`; Python's name holds the constructor
+SurvivalCurve.survival  translated  `survival_probability` on the view the curve's `view::<f64>()` returns
+Template.code  translated  the registry key the binding carries; the core template carries `name`, and `template_registry::codes` lists the code
+Template.cross_currency_legs  translated  `XccySwapTemplate::leg` on both `XccyLegSide`s: each leg's currency, index and role
+Template.cross_currency_swap  translated  `CrossCurrencySwap` built on the template's two legs, `on_own_curves` when asked; Python drafts it from the template
+Template.forward_rate_agreement  translated  `MoneyMarket::over(..).valued_on_index(..)` on the template's index; Python names the product on the template
+Template.money_market  translated  `MoneyMarket::over(..)` or `MoneyMarket::fixed(..)` on the template's conventions; Python names the product on the template
+Template.rate_future  translated  `FutureTemplate::future` on the template's `reference_period`; Python drafts it from the template
+Template.rate_future_contract  translated  `FutureTemplate::future` on stated `reference_period` and `last_trading_day`; Python drafts it from the template
+Template.tenor_basis_swap  translated  the tenor basis swap built on the template's two indices; Python drafts it from the template
+Template.vanilla_swap  translated  `swap_builder_on_template` and `swap_builder_on_tenor`; the template is the builder's argument
+Template.vol_dates  translated  `FxVolTemplate::check_tenor` then `FxVolTemplate::dates` on the FX vol template
+Template.vol_locator  translated  `FxVolTemplate::read_locator` on the FX vol template, spelled back as tenor and quote
+Template.vol_quotes  translated  the FX vol template's `quotes`, each spelled as the market spells it
+Template.with_leg_conventions  translated  `XccySwapTemplate::with_leg` on a side; Python names the leg by `"leg1"`, `"leg2"` or its currency
+Template.with_leg_index  translated  `XccySwapTemplate::with_leg` with the index on a side; Python names the leg by `"leg1"`, `"leg2"` or its currency
+Template.with_meeting_node  translated  the `MeetingOisTemplate`'s node, replaced; Python spells it as a setter
+Template.with_quoted_leg  translated  `XccySwapTemplate::with_quoted_spread_leg(side)`; Python names the leg by `"leg1"`, `"leg2"` or its currency
+Template.zero_coupon_swap  translated  the zero-coupon builder and the template's `nds` and `ndf` drafts; Python names the product on the template
+Trade.lifecycle  translated  Trade::unwind, Trade::at and Trade::events are grouped under a lifecycle property to preserve tuple unpacking.
+YieldMoments.dirty_price  translated  the core moments' `price` field, the dirty price the moments were taken at
+LatticeMoments.clean_price  translated  the core moments' `price` field, the clean price the lattice returned
+CdsOptionValue.npv  translated  the core result's `value` field; `value` is not a Python reading, the verb is `npv`
+IndexIntrinsic.npv  translated  the core result's `value` field; `value` is not a Python reading, the verb is `npv`
+YoyVolSurface.vol_convention  translated  the core member is `convention`, a `VolConvention`; Python reads its code
+Calibration.jacobian_engine  translated  `CurveProvenance::jacobian_engine`, a `JacobianEngine` value; Python reads it as a `(name, sweeps)` pair

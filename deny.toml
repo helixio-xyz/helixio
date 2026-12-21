@@ -1,0 +1,18 @@
+# Policy for the locked crates, checked by
+# `cargo deny check advisories bans sources` in CI. Licenses are not checked.
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

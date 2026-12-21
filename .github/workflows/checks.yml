@@ -1,0 +1,97 @@
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # The examples link a separate binary for each Rust twin.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  RUSTFLAGS: -D warnings
+  RUSTDOCFLAGS: -D warnings
+
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check advisories bans sources
+          arguments: --locked --all-features
+
+  rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --locked --workspace --all-targets
+      - name: Docs
+        run: cargo doc --locked --no-deps --workspace
+      - name: Test the workspace (helixrs with serde)
+        run: cargo test --locked --workspace
+        env:
+          PYO3_PYTHON: python3
+      - name: Test helixrs without serde
+        run: cargo test --locked -p helixrs
+
+  python:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: crates/helixio
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build the extension
+        run: |
+          uv venv --python 3.13 .venv
+          source .venv/bin/activate
+          uv pip install -r requirements-dev.txt
+          export PYO3_PYTHON="$VIRTUAL_ENV/bin/python"
+          rustc --version
+          python --version
+          maturin --version
+          maturin develop --uv --release --locked
+      - name: Test
+        env:
+          HELIXIO_REQUIRE_TWINS: "1"
+        run: .venv/bin/python -m pytest python/tests -q -ra
+      - name: Check Python client types against the wheel
+        run: |
+          source .venv/bin/activate
+          export PYO3_PYTHON="$VIRTUAL_ENV/bin/python"
+          wheels=$(mktemp -d)
+          maturin build --release --locked --interpreter python --out "$wheels"
+          shasum -a 256 "$wheels"/*.whl
+          python ../../tools/check-wheel-types/check.py "$wheels"/*.whl

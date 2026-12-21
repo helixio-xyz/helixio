@@ -1,0 +1,43 @@
+[build-system]
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
+
+[project]
+name = "helixio"
+description = "A fixed-income pricing and risk library, in Rust with Python bindings."
+keywords = ["fixed-income", "derivatives", "pricing", "risk", "quantitative-finance"]
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE.md", "NOTICE.txt", "THIRD_PARTY_LICENSES.txt"]
+authors = [{ name = "helixio-xyz" }]
+requires-python = ">=3.12"
+dynamic = ["version"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Office/Business :: Financial",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://helixio.xyz"
+Repository = "https://github.com/helixio-xyz/helixio"
+
+[project.optional-dependencies]
+polars = ["polars>=1.0"]
+pandas = ["pandas>=2.0"]
+
+[tool.maturin]
+python-source = "python"
+module-name = "helixio._core"
+features = ["pyo3/extension-module"]

@@ -1,0 +1,479 @@
+[package]
+name = "helixio-examples"
+description = "The Rust twins of the Python examples under ../python: cargo run -p helixio-examples --example <group>-<stem>."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+helixrs = { path = "../../crates/helixrs" }
+jiff = { workspace = true }
+
+# Each example lives in a group folder, which Cargo does not search, so every
+# one is registered here by path; the examples gate checks the list is whole.
+[[example]]
+name = "workflows-sofr_desk_day"
+path = "examples/workflows/sofr_desk_day.rs"
+
+[[example]]
+name = "foundations-dates_and_periods"
+path = "examples/foundations/dates_and_periods.rs"
+
+[[example]]
+name = "bonds-zero_coupon_bond"
+path = "examples/bonds/zero_coupon_bond.rs"
+
+[[example]]
+name = "rates-forward_starting_swap"
+path = "examples/rates/forward_starting_swap.rs"
+
+[[example]]
+name = "rates-swap_carry_roll"
+path = "examples/rates/swap_carry_roll.rs"
+
+[[example]]
+name = "rates-zero_coupon_swap"
+path = "examples/rates/zero_coupon_swap.rs"
+
+[[example]]
+name = "cashflows-legs_and_coupons"
+path = "examples/cashflows/legs_and_coupons.rs"
+
+[[example]]
+name = "curves-recipe_helpers"
+path = "examples/curves/recipe_helpers.rs"
+
+[[example]]
+name = "curves-fx_and_basis_recipes"
+path = "examples/curves/fx_and_basis_recipes.rs"
+
+[[example]]
+name = "curves-discount_curves"
+path = "examples/curves/discount_curves.rs"
+
+[[example]]
+name = "foundations-calendars"
+path = "examples/foundations/calendars.rs"
+
+[[example]]
+name = "credit-cds"
+path = "examples/credit/cds.rs"
+
+[[example]]
+name = "foundations-templates_and_builders"
+path = "examples/foundations/templates_and_builders.rs"
+
+[[example]]
+name = "cashflows-multi_reset_coupons"
+path = "examples/cashflows/multi_reset_coupons.rs"
+
+[[example]]
+name = "rates-cap_floor"
+path = "examples/rates/cap_floor.rs"
+
+[[example]]
+name = "bonds-pik_bond"
+path = "examples/bonds/pik_bond.rs"
+
+[[example]]
+name = "bonds-callable_bond"
+path = "examples/bonds/callable_bond.rs"
+
+[[example]]
+name = "calibration-bootstrapping"
+path = "examples/calibration/bootstrapping.rs"
+
+[[example]]
+name = "fx-fx_forward"
+path = "examples/fx/fx_forward.rs"
+
+[[example]]
+name = "cashflows-coupon_options"
+path = "examples/cashflows/coupon_options.rs"
+
+[[example]]
+name = "bonds-fixed_rate_bond"
+path = "examples/bonds/fixed_rate_bond.rs"
+
+[[example]]
+name = "foundations-schedules"
+path = "examples/foundations/schedules.rs"
+
+[[example]]
+name = "rates-interest_rate_swap"
+path = "examples/rates/interest_rate_swap.rs"
+
+[[example]]
+name = "foundations-errors_and_vocabularies"
+path = "examples/foundations/errors_and_vocabularies.rs"
+
+[[example]]
+name = "foundations-day_counts"
+path = "examples/foundations/day_counts.rs"
+
+[[example]]
+name = "curves-parametric_and_step_curves"
+path = "examples/curves/parametric_and_step_curves.rs"
+
+[[example]]
+name = "bonds-floating_rate_note"
+path = "examples/bonds/floating_rate_note.rs"
+
+[[example]]
+name = "rates-european_swaption"
+path = "examples/rates/european_swaption.rs"
+
+[[example]]
+name = "bonds-asset_swap"
+path = "examples/bonds/asset_swap.rs"
+
+[[example]]
+name = "cashflows-cms_coupons"
+path = "examples/cashflows/cms_coupons.rs"
+
+[[example]]
+name = "fx-fx_swap"
+path = "examples/fx/fx_swap.rs"
+
+[[example]]
+name = "foundations-the_dated_market"
+path = "examples/foundations/the_dated_market.rs"
+
+[[example]]
+name = "bonds-spread_measures"
+path = "examples/bonds/spread_measures.rs"
+
+[[example]]
+name = "bonds-bond_quote"
+path = "examples/bonds/bond_quote.rs"
+
+[[example]]
+name = "bonds-bond_handle"
+path = "examples/bonds/bond_handle.rs"
+
+[[example]]
+name = "calibration-the_jacobian"
+path = "examples/calibration/the_jacobian.rs"
+
+[[example]]
+name = "rates-overnight_indexed_swap"
+path = "examples/rates/overnight_indexed_swap.rs"
+
+[[example]]
+name = "credit-index_cds"
+path = "examples/credit/index_cds.rs"
+
+[[example]]
+name = "curves-spread_and_repo_curves"
+path = "examples/curves/spread_and_repo_curves.rs"
+
+[[example]]
+name = "bonds-bond_future"
+path = "examples/bonds/bond_future.rs"
+
+[[example]]
+name = "bonds-repack_note"
+path = "examples/bonds/repack_note.rs"
+
+[[example]]
+name = "foundations-indices_and_fixings"
+path = "examples/foundations/indices_and_fixings.rs"
+
+[[example]]
+name = "rates-bermudan_swaption"
+path = "examples/rates/bermudan_swaption.rs"
+
+[[example]]
+name = "fx-ndf"
+path = "examples/fx/ndf.rs"
+
+[[example]]
+name = "rates-tenor_basis_swap"
+path = "examples/rates/tenor_basis_swap.rs"
+
+[[example]]
+name = "cashflows-inflation_coupons"
+path = "examples/cashflows/inflation_coupons.rs"
+
+[[example]]
+name = "curves-curve_helpers"
+path = "examples/curves/curve_helpers.rs"
+
+[[example]]
+name = "bonds-inflation_linked_bond"
+path = "examples/bonds/inflation_linked_bond.rs"
+
+[[example]]
+name = "curves-survival_curves"
+path = "examples/curves/survival_curves.rs"
+
+[[example]]
+name = "bonds-structured_note"
+path = "examples/bonds/structured_note.rs"
+
+[[example]]
+name = "calibration-joint_and_cross_currency"
+path = "examples/calibration/joint_and_cross_currency.rs"
+
+[[example]]
+name = "credit-cds_option"
+path = "examples/credit/cds_option.rs"
+
+[[example]]
+name = "rates-callable_swap"
+path = "examples/rates/callable_swap.rs"
+
+[[example]]
+name = "bonds-bond_option"
+path = "examples/bonds/bond_option.rs"
+
+[[example]]
+name = "rates-fra"
+path = "examples/rates/fra.rs"
+
+[[example]]
+name = "cashflows-cashflow_records_and_pricing_seam"
+path = "examples/cashflows/cashflow_records_and_pricing_seam.rs"
+
+[[example]]
+name = "collateral-csa_discounting"
+path = "examples/collateral/csa_discounting.rs"
+
+[[example]]
+name = "credit-credit_linked_note"
+path = "examples/credit/credit_linked_note.rs"
+
+[[example]]
+name = "calibration-hull_white"
+path = "examples/calibration/hull_white.rs"
+
+[[example]]
+name = "curves-inflation_curves"
+path = "examples/curves/inflation_curves.rs"
+
+[[example]]
+name = "fx-fx_option"
+path = "examples/fx/fx_option.rs"
+
+[[example]]
+name = "bonds-bond_future_option"
+path = "examples/bonds/bond_future_option.rs"
+
+[[example]]
+name = "collateral-basket_stress"
+path = "examples/collateral/basket_stress.rs"
+
+[[example]]
+name = "collateral-counterparty_csa"
+path = "examples/collateral/counterparty_csa.rs"
+
+[[example]]
+name = "collateral-cross_currency_csa"
+path = "examples/collateral/cross_currency_csa.rs"
+
+[[example]]
+name = "rates-money_market_deposit"
+path = "examples/rates/money_market_deposit.rs"
+
+[[example]]
+name = "rates-cms_swap"
+path = "examples/rates/cms_swap.rs"
+
+[[example]]
+name = "inflation-zero_coupon_inflation_swap"
+path = "examples/inflation/zero_coupon_inflation_swap.rs"
+
+[[example]]
+name = "calibration-sabr"
+path = "examples/calibration/sabr.rs"
+
+[[example]]
+name = "curves-curve_pin"
+path = "examples/curves/curve_pin.rs"
+
+[[example]]
+name = "credit-credit_linked_swap"
+path = "examples/credit/credit_linked_swap.rs"
+
+[[example]]
+name = "fx-ndo"
+path = "examples/fx/ndo.rs"
+
+[[example]]
+name = "rates-rate_futures"
+path = "examples/rates/rate_futures.rs"
+
+[[example]]
+name = "rates-rate_vol_surface"
+path = "examples/rates/rate_vol_surface.rs"
+
+[[example]]
+name = "inflation-yoy_inflation_swap"
+path = "examples/inflation/yoy_inflation_swap.rs"
+
+[[example]]
+name = "calibration-credit_and_inflation"
+path = "examples/calibration/credit_and_inflation.rs"
+
+[[example]]
+name = "fx-straddle_and_strangle"
+path = "examples/fx/straddle_and_strangle.rs"
+
+[[example]]
+name = "rates-cross_currency_swap"
+path = "examples/rates/cross_currency_swap.rs"
+
+[[example]]
+name = "credit-cdo_tranche"
+path = "examples/credit/cdo_tranche.rs"
+
+[[example]]
+name = "inflation-inflation_caps_and_floors"
+path = "examples/inflation/inflation_caps_and_floors.rs"
+
+[[example]]
+name = "rates-conventions"
+path = "examples/rates/conventions.rs"
+
+[[example]]
+name = "fx-fx_vol_surface"
+path = "examples/fx/fx_vol_surface.rs"
+
+[[example]]
+name = "rates-non_deliverable_swaps"
+path = "examples/rates/non_deliverable_swaps.rs"
+
+[[example]]
+name = "credit-nth_to_default"
+path = "examples/credit/nth_to_default.rs"
+
+[[example]]
+name = "workflows-book_trades_from_fpml"
+path = "examples/workflows/book_trades_from_fpml.rs"
+
+[[example]]
+name = "equity-equity_option"
+path = "examples/equity/equity_option.rs"
+
+[[example]]
+name = "financing-repo"
+path = "examples/financing/repo.rs"
+
+[[example]]
+name = "workflows-mark_a_daily_close"
+path = "examples/workflows/mark_a_daily_close.rs"
+
+[[example]]
+name = "equity-equity_total_return_swap"
+path = "examples/equity/equity_total_return_swap.rs"
+
+[[example]]
+name = "workflows-report_a_books_risk"
+path = "examples/workflows/report_a_books_risk.rs"
+
+[[example]]
+name = "financing-bond_forward"
+path = "examples/financing/bond_forward.rs"
+
+[[example]]
+name = "workflows-book_with_a_csa_counterparty"
+path = "examples/workflows/book_with_a_csa_counterparty.rs"
+
+[[example]]
+name = "financing-bond_trs"
+path = "examples/financing/bond_trs.rs"
+
+[[example]]
+name = "financing-loan"
+path = "examples/financing/loan.rs"
+
+[[example]]
+name = "financing-fee"
+path = "examples/financing/fee.rs"
+
+[[example]]
+name = "workflows-slice_a_portfolio_by_desk"
+path = "examples/workflows/slice_a_portfolio_by_desk.rs"
+
+[[example]]
+name = "bonds-mortgage_pool"
+path = "examples/bonds/mortgage_pool.rs"
+
+[[example]]
+name = "rates-scheduled_products"
+path = "examples/rates/scheduled_products.rs"
+
+[[example]]
+name = "rates-overnight_settlement"
+path = "examples/rates/overnight_settlement.rs"
+
+[[example]]
+name = "rates-float_float_swaption"
+path = "examples/rates/float_float_swaption.rs"
+
+[[example]]
+name = "bonds-convertible_bond"
+path = "examples/bonds/convertible_bond.rs"
+
+[[example]]
+name = "bonds-catastrophe_bond"
+path = "examples/bonds/catastrophe_bond.rs"
+
+[[example]]
+name = "financing-securities_loan"
+path = "examples/financing/securities_loan.rs"
+
+[[example]]
+name = "financing-tri_party_repo"
+path = "examples/financing/tri_party_repo.rs"
+
+[[example]]
+name = "fx-fx_barrier_option"
+path = "examples/fx/fx_barrier_option.rs"
+
+[[example]]
+name = "rates-range_accrual"
+path = "examples/rates/range_accrual.rs"
+
+[[example]]
+name = "rates-cms_spread"
+path = "examples/rates/cms_spread.rs"
+
+[[example]]
+name = "bonds-amortising_bond"
+path = "examples/bonds/amortising_bond.rs"
+
+[[example]]
+name = "bonds-linker_street_conventions"
+path = "examples/bonds/linker_street_conventions.rs"
+
+[[example]]
+name = "financing-bond_basket_trs"
+path = "examples/financing/bond_basket_trs.rs"
+
+[[example]]
+name = "credit-base_correlation"
+path = "examples/credit/base_correlation.rs"
+
+[[example]]
+name = "workflows-refresh_a_moved_market"
+path = "examples/workflows/refresh_a_moved_market.rs"
+
+[[example]]
+name = "workflows-predict_and_reconcile_pnl"
+path = "examples/workflows/predict_and_reconcile_pnl.rs"
+
+[[example]]
+name = "calibration-hull_white_joint"
+path = "examples/calibration/hull_white_joint.rs"
+
+[[example]]
+name = "workflows-qad_cash_flow"
+path = "examples/workflows/qad_cash_flow.rs"

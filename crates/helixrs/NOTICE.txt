@@ -1,0 +1,17 @@
+Helixio
+Copyright 2026 helixio.xyz
+
+Licensed under the Apache License, Version 2.0 (Apache-2.0).
+See LICENSE.md for the full terms.
+
+Calendar tables use QuantLib 1.43 and holidays 0.106. The single-name CDS
+valuation options and their small-interval numerics follow QuantLib 1.43.
+The error function is derived from fdlibm, copyright 1993 Sun Microsystems,
+Inc. The QuantLib license is at https://www.quantlib.org/license.shtml.
+The Python distribution includes all of these notices in
+THIRD_PARTY_LICENSES.txt.
+
+Policy decision dates come from the Board of Governors of the Federal
+Reserve System, the European Central Bank and the Bank of England.
+Helixio calculates effective dates from those decisions. The ECB provides
+its calendar free of charge at https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html

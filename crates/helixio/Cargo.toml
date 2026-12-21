@@ -1,0 +1,32 @@
+[package]
+name = "helixio"
+description = "Python bindings for helixrs, built as an extension module via maturin."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+exclude = [
+    # Maturin packages python/helixio at the archive root. Only this
+    # test helper is embedded by the Rust binding tests.
+    "python/**",
+    "!python/tests/rust_sources.py",
+    "requirements-dev.txt",
+    ".venv",
+    ".pytest_cache",
+]
+
+[lib]
+name = "helixio_core"
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+helixrs = { path = "../helixrs", features = ["serde"] }
+serde = { workspace = true }
+jiff = { workspace = true }
+pyo3 = { workspace = true, features = ["macros", "abi3-py312", "jiff-02"] }

@@ -1,0 +1,44 @@
+name: Numerical discrepancy
+description: Compare a result with an independent calculation.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use synthetic inputs only. For example, use a made-up flat 4% curve.
+        Omit vendor exports, screenshots, proprietary quotes and credentials.
+        Follow [SECURITY.md](https://github.com/helixio-xyz/helixio/blob/main/SECURITY.md) for private reports.
+  - type: textarea
+    attributes:
+      label: "Version and platform"
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: "Instrument and synthetic reproduction"
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: "Dates, conventions and units"
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: "Expected result"
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: "Actual result"
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: "Independent reference and assumptions"
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: "Tolerance and rationale"
+    validations:
+      required: true

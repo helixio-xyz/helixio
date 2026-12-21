@@ -1,0 +1,29 @@
+name: Bug report
+description: Report a reproducible failure in the library.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use synthetic inputs only. For example, use a made-up flat 4% curve.
+        Omit vendor exports, screenshots, proprietary quotes and credentials.
+        Follow [SECURITY.md](https://github.com/helixio-xyz/helixio/blob/main/SECURITY.md) for private reports.
+  - type: textarea
+    attributes:
+      label: "Version and platform"
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: "Minimal synthetic reproduction"
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: "Expected behavior"
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: "Actual behavior and sanitized error"
+    validations:
+      required: true
