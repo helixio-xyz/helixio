@@ -247,7 +247,8 @@ reuse, so keep both.
   guides, so a change to those is not exempt. Add `[skip ci]` to a commit
   message only when no test reads the files it touches.
 - To rehearse a release, run the release gates manually from the Actions tab.
-  Do not push a tag to rehearse: every pushed tag is treated as a release.
+  Do not push a tag to rehearse: every pushed tag is treated as a release,
+  and a tag starting with `v` publishes to PyPI.
 
 ## Release checks
 
@@ -261,3 +262,7 @@ Python 3.12, 3.13 and 3.14. Publishing requires a pushed tag matching
 `v` plus the workspace version on a commit in `main`. Check the
 [release notes](.github/release-notes.md) against the
 [saved state format](crates/helixrs/src/persist.rs) before tagging.
+
+The same tag runs [publish](.github/workflows/publish.yml). It builds one ABI3
+wheel each for Linux, macOS and Windows and a source archive, then uploads them
+to PyPI. A published version cannot be replaced.
