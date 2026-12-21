@@ -4,8 +4,8 @@ build-backend = "maturin"
 
 [project]
 name = "helixio"
-description = "A fixed-income pricing and risk library, in Rust with Python bindings."
-keywords = ["fixed-income", "derivatives", "pricing", "risk", "quantitative-finance"]
+description = "AI-driven fixed income analytics. One pass turns market quotes into curves, prices and risk."
+keywords = ["fixed-income", "derivatives", "pricing", "risk", "quantitative-finance", "interest-rate-curves", "automatic-differentiation", "bonds", "fx", "swaps", "options", "credit"]
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE.md", "NOTICE.txt", "THIRD_PARTY_LICENSES.txt"]
@@ -16,22 +16,29 @@ classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "Intended Audience :: Financial and Insurance Industry",
+    "Intended Audience :: Science/Research",
+    "Natural Language :: English",
     "Operating System :: Microsoft :: Windows",
     "Operating System :: MacOS",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Rust",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Topic :: Office/Business :: Financial",
+    "Topic :: Office/Business :: Financial :: Investment",
     "Topic :: Scientific/Engineering :: Mathematics",
     "Typing :: Typed",
 ]
 
 [project.urls]
 Homepage = "https://helixio.xyz"
+Documentation = "https://helixio.xyz/docs/"
 Repository = "https://github.com/helixio-xyz/helixio"
+Issues = "https://github.com/helixio-xyz/helixio/issues"
+Changelog = "https://github.com/helixio-xyz/helixio/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 polars = ["polars>=1.0"]
