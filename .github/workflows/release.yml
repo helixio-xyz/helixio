@@ -1,18 +1,25 @@
-name: publish
+name: release
 
 on:
   push:
     tags: ["v*"]
+  # Publish an existing tag again, for example after a failed upload.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The version tag to build and publish, such as v0.2.0
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: publish-${{ github.ref }}
+  group: release-${{ inputs.tag || github.ref }}
   cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
   version:
@@ -20,10 +27,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
       - run: |
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
-          echo "the workspace is $version; the tag is $GITHUB_REF_NAME"
-          test "v$version" = "$GITHUB_REF_NAME"
+          echo "the workspace is $version; the tag is $TAG"
+          test "v$version" = "$TAG"
 
   wheels:
     name: wheel (${{ matrix.name }})
@@ -40,6 +49,8 @@ jobs:
           - { name: windows x86-64, os: windows-latest, target: x86_64-pc-windows-msvc }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -63,6 +74,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           maturin-version: "1.16.0"

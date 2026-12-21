@@ -263,6 +263,6 @@ Python 3.12, 3.13 and 3.14. Publishing requires a pushed tag matching
 [release notes](.github/release-notes.md) against the
 [saved state format](crates/helixrs/src/persist.rs) before tagging.
 
-The same tag runs [publish](.github/workflows/publish.yml). It builds one ABI3
+The same tag runs [release](.github/workflows/release.yml). It builds one ABI3
 wheel each for Linux, macOS and Windows and a source archive, then uploads them
 to PyPI. A published version cannot be replaced.
