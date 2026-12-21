@@ -247,8 +247,7 @@ reuse, so keep both.
   guides, so a change to those is not exempt. Add `[skip ci]` to a commit
   message only when no test reads the files it touches.
 - To rehearse a release, run the release gates manually from the Actions tab.
-  Do not push a tag to rehearse: every pushed tag is treated as a release,
-  and a tag starting with `v` publishes to PyPI.
+  Do not push a tag to rehearse: a tag starting with `v` publishes to PyPI.
 
 ## Release checks
 
@@ -258,11 +257,12 @@ Set `HELIXIO_REQUIRE_TWINS=1` to fail if the Rust examples cannot run.
 
 Maintainers can run [release gates](.github/workflows/release-gates.yml)
 manually to build a Windows x86-64 ABI3 wheel and test clean installs on
-Python 3.12, 3.13 and 3.14. Publishing requires a pushed tag matching
-`v` plus the workspace version on a commit in `main`. Check the
-[release notes](.github/release-notes.md) against the
-[saved state format](crates/helixrs/src/persist.rs) before tagging.
+Python 3.12, 3.13 and 3.14.
 
-The same tag runs [release](.github/workflows/release.yml). It builds one ABI3
-wheel each for Linux, macOS and Windows and a source archive, then uploads them
-to PyPI. A published version cannot be replaced.
+A pushed tag matching `v` plus the workspace version runs
+[release](.github/workflows/release.yml). It runs the checks and the release
+gates, builds one ABI3 wheel each for Linux, macOS and Windows and a source
+archive, uploads them to PyPI and then creates the GitHub release from the
+[release notes](.github/release-notes.md). Nothing is uploaded unless the
+gates pass. A published version cannot be replaced. Check the release notes
+against the [saved state format](crates/helixrs/src/persist.rs) before tagging.
