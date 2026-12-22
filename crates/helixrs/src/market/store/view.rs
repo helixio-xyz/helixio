@@ -317,7 +317,11 @@ impl<'a, R: Scalar> MarketView<'a, R> {
             Some(_) => Some(self.recovery_value(credit).ok_or_else(missing)?),
             None => None,
         };
-        ResolvedCredit::substituted(&entry.curve, params, recovery)
+        let id = match &self.market.state.terms.entries[at].0 {
+            CurveId::Credit(id) => id,
+            id => unreachable!("{key:?} is stored under {id:?}"),
+        };
+        Ok(ResolvedCredit::substituted(&entry.curve, params, recovery)?.under(id))
     }
 
     /// The inflation curve under `index`, lifted with this market at this mode.

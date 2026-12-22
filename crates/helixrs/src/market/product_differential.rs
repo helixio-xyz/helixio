@@ -248,7 +248,7 @@ fn spread_shape() -> Vec<(Date, f64)> {
 /// a lifted parameter, so a CDO tranche's correlation sensitivity is checked
 /// against a central difference at every detachment, and every other family
 /// against the zero it must report.
-pub(super) fn market() -> MarketContext {
+pub(crate) fn market() -> MarketContext {
     MarketContext::new(r())
         .with_discount(
             CollateralSpec::Currency(usd()),

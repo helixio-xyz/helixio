@@ -178,9 +178,7 @@ impl CreditDefaultSwap {
         let credit = credit.ok_or_else(|| missing("npv without a resolved credit curve"))?;
         let recovery = match self.fixed_recovery {
             Some(r) => R::from(r),
-            None => credit
-                .recovery()
-                .ok_or_else(|| missing("npv without a market recovery"))?,
+            None => credit.stated_recovery("CreditDefaultSwap")?,
         };
         let day = jiff::Span::new().days(1);
         let observed_from = self.protection_observed_from(as_of);
@@ -1289,9 +1287,7 @@ impl crate::instruments::credit::CreditDefaultSwapOption {
             .ok_or_else(|| missing("a CDS option without a credit curve"))?;
         let recovery = match self.underlying.fixed_recovery {
             Some(r) => R::from(r),
-            None => credit
-                .recovery()
-                .ok_or_else(|| missing("a CDS option without a market recovery"))?,
+            None => credit.stated_recovery("CreditDefaultSwapOption")?,
         };
         Ok((
             recovery,
@@ -1525,9 +1521,7 @@ impl CreditLinkedNote {
             .ok_or_else(|| missing("npv without a resolved credit curve"))?;
         let recovery = match self.cds.fixed_recovery {
             Some(r) => R::from(r),
-            None => credit
-                .recovery()
-                .ok_or_else(|| missing("npv without a market recovery"))?,
+            None => credit.stated_recovery("CreditLinkedNote")?,
         };
         let maturity = self.cds.maturity();
         let as_of = view.as_of;
@@ -1708,9 +1702,7 @@ impl CreditLinkedSwap {
             .ok_or_else(|| Self::unsupported("npv without a resolved credit curve"))?;
         let recovery: R = match self.fixed_recovery {
             Some(r) => R::from(r),
-            None => primary
-                .recovery()
-                .ok_or_else(|| Self::unsupported("npv without a market recovery"))?,
+            None => primary.stated_recovery("CreditLinkedSwap")?,
         };
         let act365 = crate::statics::daycounts::DayCountFraction::Act365Fixed;
         let mut out = CreditLinkedComponents {
@@ -2101,9 +2093,7 @@ impl CdoTranche {
         let credit = view.credit.as_ref().ok_or_else(|| unsupported("npv"))?;
         let recovery = match self.cds.fixed_recovery {
             Some(r) => R::from(r),
-            None => credit
-                .recovery()
-                .ok_or_else(|| unsupported("npv without a market recovery"))?,
+            None => credit.stated_recovery("CdoTranche")?,
         };
         let recovery_model = self.resolved_recovery(view, recovery)?;
         let (copula, marks) = self.resolved_copula(view)?;
@@ -2321,10 +2311,7 @@ impl NthToDefaultSwap {
             // Floating: the mean of the constituents' market recoveries.
             let mut total = R::additive_identity();
             for credit in &view.basket {
-                total = total
-                    + credit
-                        .recovery()
-                        .ok_or_else(|| unsupported("npv without a market recovery"))?;
+                total = total + credit.stated_recovery("NthToDefaultSwap")?;
             }
             total / u32::try_from(self.entities.len()).map_or(f64::NAN, f64::from)
         };

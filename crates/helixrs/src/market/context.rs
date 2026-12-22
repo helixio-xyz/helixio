@@ -189,6 +189,12 @@ pub enum PricingError {
         /// The credit index asked for.
         index: CreditIndexId,
     },
+    /// A product settling a default at the market recovery found a credit
+    /// curve pinned without one.
+    MissingRecovery {
+        /// The credit curve asked for.
+        credit: CreditCurveId,
+    },
     /// A grid read asked of a registry that holds a SABR surface.
     GridReadOfSabr {
         /// The surface, as its identity prints.
@@ -429,6 +435,7 @@ impl PricingError {
             }
             PricingError::MissingRecoveryFloor { index } => ("recovery_floor", index.to_string()),
             PricingError::MissingCopulaDof { index } => ("copula_dof", index.to_string()),
+            PricingError::MissingRecovery { credit } => ("recovery", credit.to_string()),
             PricingError::MissingFuturePrice { contract } => ("future_price", contract.to_string()),
             PricingError::MissingEquitySpot { name } => ("equity_spot", name.clone()),
             PricingError::MissingEquityVols { name } => ("equity_vol", name.clone()),
@@ -498,6 +505,7 @@ impl PricingError {
             | PricingError::MissingCmsSpreadCorrelation { .. }
             | PricingError::MissingRecoveryFloor { .. }
             | PricingError::MissingCopulaDof { .. }
+            | PricingError::MissingRecovery { .. }
             | PricingError::MissingFuturePrice { .. }
             | PricingError::MissingEquitySpot { .. }
             | PricingError::MissingEquityVols { .. }
@@ -729,6 +737,11 @@ impl fmt::Display for PricingError {
             PricingError::MissingSecurity { id } => write!(
                 f,
                 "no security held under {id}; bind one with with_securities"
+            ),
+            PricingError::MissingRecovery { credit } => write!(
+                f,
+                "no market recovery stated for {credit}; pin its curve with one through \
+                 with_credit_curve"
             ),
             PricingError::MissingBondQuote { id } => write!(
                 f,
@@ -2309,6 +2322,8 @@ impl<R: Scalar> InflationCurve<R> for ResolvedInflation<'_, R> {
 pub struct ResolvedCredit<'a, R: Scalar> {
     inner: Lifted<'a, Survival, SurvivalView<'a, R>>,
     recovery: Option<R>,
+    /// The identity it was resolved under; `None` on a view built by hand.
+    id: Option<&'a CreditCurveId>,
 }
 
 impl<'a, R: Scalar> ResolvedCredit<'a, R> {
@@ -2319,6 +2334,7 @@ impl<'a, R: Scalar> ResolvedCredit<'a, R> {
         Self {
             inner: lift_storage(storage),
             recovery: recovery.map(R::from),
+            id: None,
         }
     }
 
@@ -2336,7 +2352,15 @@ impl<'a, R: Scalar> ResolvedCredit<'a, R> {
         Ok(Self {
             inner: substitute_storage(storage, params)?,
             recovery,
+            id: None,
         })
+    }
+
+    /// These data as resolved under `id`, so a refusal can name it.
+    #[must_use]
+    pub(crate) fn under(mut self, id: &'a CreditCurveId) -> Self {
+        self.id = Some(id);
+        self
     }
 
     /// Rebuild completed hazard integrals for this trial's substituted parameters.
@@ -2364,12 +2388,31 @@ impl<'a, R: Scalar> ResolvedCredit<'a, R> {
         self.recovery
     }
 
+    /// The market recovery `product` settles a default at.
+    ///
+    /// # Errors
+    /// [`PricingError::MissingRecovery`] naming the curve pinned without one;
+    /// on a view built by hand, which knows no identity,
+    /// [`PricingError::UnsupportedForProduct`] naming `product`.
+    pub(crate) fn stated_recovery(&self, product: &'static str) -> Result<R, PricingError> {
+        self.recovery.ok_or_else(|| match self.id {
+            Some(credit) => PricingError::MissingRecovery {
+                credit: credit.clone(),
+            },
+            None => PricingError::UnsupportedForProduct {
+                entry_point: "npv without a market recovery",
+                product,
+            },
+        })
+    }
+
     /// The same credit data, carrying no derivatives.
     #[must_use]
     pub fn passive(&self) -> ResolvedCredit<'a, f64> {
         ResolvedCredit {
             inner: self.inner.passive(),
             recovery: self.recovery.map(|r| r.value()),
+            id: self.id,
         }
     }
 }

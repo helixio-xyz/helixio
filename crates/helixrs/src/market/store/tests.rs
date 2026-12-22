@@ -2464,3 +2464,74 @@ fn incremental_risk_groups_cross_blocks_and_refresh_for_new_levels() {
         );
     }
 }
+
+/// Every product on its fixture market with one input taken away either
+/// prices without it or says which input is missing, by the row that puts it
+/// back: never that the product is unsupported.
+#[test]
+fn a_missing_input_is_named_whatever_the_product() {
+    use crate::market::product_differential as fixture;
+    use crate::{Book, Trade};
+    let full = fixture::market();
+    let price = |market: &MarketContext, product: &AnyInstrument| {
+        let lifted = market.lift::<f64>();
+        let view = market.view(&lifted).expect("layout");
+        Book::new()
+            .with(Trade::new("T", product.clone(), 1.0))
+            .npv_with(&view)
+    };
+    // The full market less one thing each, by what is gone.
+    let mut lacking: Vec<(String, MarketContext)> = Vec::new();
+    for (at, (id, _)) in full.state.terms.entries.iter().enumerate() {
+        let mut less = full.clone();
+        less.layout.take();
+        less.state.terms.entries.remove(at);
+        lacking.push((id.to_string(), less));
+        if matches!(id, CurveId::Credit(_)) {
+            let mut less = full.clone();
+            less.layout.take();
+            if let Term::Survival(entry) = &mut less.state.terms.entries[at].1 {
+                entry.recovery = None;
+            }
+            lacking.push((format!("recovery of {id}"), less));
+        }
+    }
+    for id in full.state.vols.keys() {
+        let mut less = full.clone();
+        less.layout.take();
+        less.state.vols.retain(|held, _| held != id);
+        lacking.push((id.to_string(), less));
+    }
+    for id in full.state.marks.keys() {
+        let mut less = full.clone();
+        less.layout.take();
+        less.state.marks.retain(|held, _| held != id);
+        lacking.push((id.to_string(), less));
+    }
+    lacking.push(("fx".to_owned(), full.clone().with_fx_rates(FxRates::new())));
+    let (mut unnamed, mut named) = (Vec::new(), 0);
+    for (name, product, _) in fixture::families() {
+        if price(&full, &product).is_err() {
+            unnamed.push(format!("{name}: does not price on its own market"));
+        }
+        for (gone, market) in &lacking {
+            // A product with no cashflow table refuses for that, whatever the
+            // market holds.
+            let tabled = product.cashflow_records(&full).is_ok();
+            let table = || product.cashflow_records(market).map(|_| 0.0);
+            let refused = [
+                price(market, &product).err(),
+                tabled.then(table).and_then(Result::err),
+            ];
+            for error in refused.into_iter().flatten() {
+                if error.missing_input().is_some() {
+                    named += 1;
+                } else {
+                    unnamed.push(format!("{name} without {gone}: {error}"));
+                }
+            }
+        }
+    }
+    assert!(named > 100, "only {named} refusals were seen");
+    assert!(unnamed.is_empty(), "{}", unnamed.join("\n"));
+}

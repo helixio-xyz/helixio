@@ -25,5 +25,16 @@ def test_a_key_in_another_currency_is_refused():
 
 def test_a_missing_recovery_is_named():
     market = credit_market("ACME", 0.015, recovery=None)
-    with pytest.raises(Exception, match="market recovery"):
+    with pytest.raises(hlx.MissingMarketInputError, match="with_credit_curve") as caught:
         cds("ACME").npv(market)
+    assert (caught.value.kind, caught.value.key) == ("recovery", "ACME/SeniorUnSec/XR14/USD")
+    with pytest.raises(hlx.MissingMarketInputError) as caught:
+        cds("ACME").cashflow_records(market)
+    assert caught.value.kind == "recovery"
+
+
+def test_a_book_names_the_trade_whose_recovery_is_missing():
+    market = credit_market("ACME", 0.015, recovery=None)
+    with pytest.raises(hlx.MissingMarketInputError, match="CDS-1") as caught:
+        hlx.Book([("CDS-1", cds("ACME"), 1.0)], market=market).npv()
+    assert (caught.value.kind, caught.value.trade) == ("recovery", "CDS-1")

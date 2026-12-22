@@ -413,9 +413,7 @@ pub fn repack_gap<R: Scalar>(
         .credit
         .as_ref()
         .ok_or_else(|| missing("a gap charge without the issuer's credit curve"))?;
-    let recovery = credit
-        .recovery()
-        .ok_or_else(|| missing("a gap charge without the issuer's market recovery"))?;
+    let recovery = credit.stated_recovery("RepackNote")?;
     let intensity = match note.engine {
         RepackEngine::Independent => None,
         RepackEngine::Correlated => Some(view.credit_intensity.as_ref().ok_or_else(|| {

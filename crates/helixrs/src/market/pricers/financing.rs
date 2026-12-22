@@ -1484,13 +1484,7 @@ impl BondTotalReturnSwap {
                             entry_point: "npv without a resolved credit basket",
                             product: "BondTotalReturnSwap",
                         })?;
-                    let recovery =
-                        credit
-                            .recovery()
-                            .ok_or(PricingError::UnsupportedForProduct {
-                                entry_point: "npv without a market recovery",
-                                product: "BondTotalReturnSwap",
-                            })?;
+                    let recovery = credit.stated_recovery("BondTotalReturnSwap")?;
                     Some((credit, recovery))
                 }
                 None => None,

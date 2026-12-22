@@ -207,7 +207,7 @@ fn a_tagged_bond_needs_a_market_recovery() {
     let m = risky_market(0.02, None, None);
     let err = try_npv(&tagged(), &m).expect_err("no recovery");
     assert!(
-        matches!(err, PricingError::UnsupportedForProduct { entry_point, .. } if entry_point.contains("recovery")),
+        matches!(&err, PricingError::MissingRecovery { credit } if *credit == cid(ENTITY)),
         "{err}"
     );
 }

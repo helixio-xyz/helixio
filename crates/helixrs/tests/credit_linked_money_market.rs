@@ -272,8 +272,9 @@ fn a_credit_linked_money_market_names_its_missing_inputs() {
         &market(0.02, None),
     )
     .expect_err("no recovery");
-    assert!(
-        err.to_string().contains("npv without a market recovery"),
+    assert_eq!(
+        err.missing_input(),
+        Some(("recovery", cid().to_string())),
         "{err}"
     );
 

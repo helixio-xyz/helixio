@@ -177,12 +177,7 @@ pub(super) fn risky_on_view<R: Scalar>(
             entry_point: "npv without a resolved credit curve",
             product,
         })?;
-    let recovery = credit
-        .recovery()
-        .ok_or(PricingError::UnsupportedForProduct {
-            entry_point: "npv without a market recovery",
-            product,
-        })?;
+    let recovery = credit.stated_recovery(product)?;
     let as_of = view.as_of;
     Ok(bonds::risky_value(
         flows, face_at, maturity, &view.disc, credit, recovery, as_of,
@@ -204,12 +199,7 @@ pub(super) fn step_credit<R: Scalar>(
             entry_point: "npv without a resolved credit curve",
             product,
         })?;
-    let recovery = credit
-        .recovery()
-        .ok_or(PricingError::UnsupportedForProduct {
-            entry_point: "npv without a market recovery",
-            product,
-        })?;
+    let recovery = credit.stated_recovery(product)?;
     Ok(crate::models::lattice::StepCredit::on_grid(
         grid, credit, recovery, face_at,
     )?)

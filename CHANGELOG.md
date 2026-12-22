@@ -26,6 +26,10 @@
   date. It now settles its spot lag after the horizon, which moves the carry
   and roll of a book converting or trading currencies by a few days' rate
   difference.
+- A credit curve pinned without a recovery raised a plain `PricingError` saying
+  the product does not support `npv`. It now raises `MissingMarketInputError`
+  with `kind` `"recovery"`, the curve as `key` and the trade; in Rust,
+  `PricingError::MissingRecovery`. It is still a `PricingError` in Python.
 
 ## 0.2.0
 

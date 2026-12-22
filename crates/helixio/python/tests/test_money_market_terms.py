@@ -57,7 +57,7 @@ def test_a_credit_linked_money_market_is_worth_less_to_its_lender():
     assert linked.npv(credit_market(0.0)) == pytest.approx(riskless, rel=1e-12)
     borrower = hlx.products.credit_linked_money_market(loan("borrow"), ACME)
     assert borrower.npv(credit_market(0.02)) == pytest.approx(-tagged, rel=1e-12)
-    with pytest.raises(Exception, match="npv without a market recovery"):
+    with pytest.raises(hlx.MissingMarketInputError, match="market recovery"):
         linked.npv(credit_market(0.02, None))
 
 

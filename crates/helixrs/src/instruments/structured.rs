@@ -220,12 +220,7 @@ impl StructuredNote {
                 entry_point: "npv without a resolved credit curve",
                 product: "StructuredNote",
             })?;
-        let recovery = credit
-            .recovery()
-            .ok_or(PricingError::UnsupportedForProduct {
-                entry_point: "npv without a market recovery",
-                product: "StructuredNote",
-            })?;
+        let recovery = credit.stated_recovery("StructuredNote")?;
         let flows = self.projected_flows(curves, as_of)?;
         // The coupon periods' ends: every unpaid coupon's payment date, the
         // redemption excluded — it pays with the last coupon.

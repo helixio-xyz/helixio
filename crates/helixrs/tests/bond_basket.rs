@@ -379,8 +379,8 @@ fn a_tagged_constituent_survives_or_settles() {
         None,
     );
     match on(&no_recovery, &tagged) {
-        Err(PricingError::UnsupportedForProduct { entry_point, .. }) => {
-            assert!(entry_point.contains("recovery"), "{entry_point}");
+        Err(PricingError::MissingRecovery { credit }) => {
+            assert_eq!(credit.to_string(), "ACME/SeniorUnSec/XR14/USD");
         }
         other => panic!("expected a recovery refusal, got {other:?}"),
     }

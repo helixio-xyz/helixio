@@ -511,9 +511,7 @@ impl<'v, 'a> Model<'v, 'a> {
             .credit
             .as_ref()
             .ok_or_else(|| missing("a gap simulation without the issuer's credit curve"))?;
-        let recovery = credit
-            .recovery()
-            .ok_or_else(|| missing("a gap simulation without the issuer's market recovery"))?;
+        let recovery = credit.stated_recovery("RepackNote")?;
         let GaussianIntensity {
             mean_reversion: b,
             vol: eta,

@@ -952,13 +952,7 @@ fn cds_records<R: Scalar>(
         })?;
     let recovery = match cds.fixed_recovery {
         Some(r) => r,
-        None => credit
-            .recovery()
-            .ok_or(PricingError::UnsupportedForProduct {
-                entry_point: "cashflow_records without a market recovery",
-                product: "CreditDefaultSwap",
-            })?
-            .value(),
+        None => credit.stated_recovery("CreditDefaultSwap")?.value(),
     };
     let as_of = view.as_of;
     let effective = cds.protection_observed_from(as_of) + jiff::Span::new().days(1);
