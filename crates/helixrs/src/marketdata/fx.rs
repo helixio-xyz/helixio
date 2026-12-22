@@ -269,6 +269,21 @@ impl FxRates {
         })
     }
 
+    /// The same quotes read on a later day, `reference`: a pair settling at
+    /// its spot date settles at the one off `reference`, and a pair dated any
+    /// other way keeps its date.
+    #[must_use]
+    pub(crate) fn redated(mut self, reference: Date) -> Self {
+        if let Some(was) = self.reference {
+            for (pair, settles) in self.pairs.iter().zip(&mut self.settlements) {
+                if *settles == Self::spot_date(*pair, was) {
+                    *settles = None;
+                }
+            }
+        }
+        self.dated(reference)
+    }
+
     /// The date `pair`'s quote settles on, either way round. A pair quoted
     /// only through a bridge is a cross, and settles on its own spot date
     /// by the rule the store was dated under. `None` for a pair the store

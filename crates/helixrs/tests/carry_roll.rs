@@ -596,3 +596,66 @@ fn a_call_schedule_does_not_lose_the_coupon() {
         "{report:?} against {plain}"
     );
 }
+
+// --- Inputs pinned by hand ---------------------------------------------------------
+
+/// Flat USD and EUR curves with the spot pinned by hand, where `spot` says so.
+fn two_currencies(spot: Option<f64>) -> MarketContext {
+    let euro = QuoteSheet::from_rows(
+        ["1Y", "2Y", "3Y", "5Y", "10Y", "30Y"].map(|t| ("EUR-ESTR-OIS", t, 0.02)),
+    )
+    .unwrap();
+    let market = flat()
+        .with_recipe_quotes(CollateralSpec::Currency("EUR".parse().unwrap()), &euro)
+        .unwrap();
+    match spot {
+        Some(rate) => market.with_fx_rates(
+            helixrs::FxRates::from_quotes(&[("EUR/USD".parse().unwrap(), rate)]).unwrap(),
+        ),
+        None => market,
+    }
+}
+
+fn euro_forward() -> AnyInstrument {
+    AnyInstrument::FxForward(helixrs::FxForward::new(
+        "EUR".parse().unwrap(),
+        "USD".parse().unwrap(),
+        1_000_000.0,
+        1.10,
+        d(2028, 1, 14),
+    ))
+}
+
+/// A hand-pinned spot is held and listed. On flat curves, held at one spot,
+/// a forward accrues and has nothing to roll down.
+#[test]
+fn a_hand_pinned_spot_is_held_and_listed() {
+    let report = book(two_currencies(Some(1.16)), vec![("FWD", euro_forward())])
+        .carry_roll(three_months(), 0.0)
+        .unwrap();
+    assert!(
+        report.held.contains(&"fx(EUR/USD)".to_owned()),
+        "{:?}",
+        report.held
+    );
+    assert_eq!(report.amount(CarryRollLeg::Cash), 0.0);
+    // The rate gap on 1.16m for three months, about 5,700, earned long the
+    // lower-yielding currency.
+    let carry = report.amount(CarryRollLeg::Carry);
+    assert!((-6_500.0..-4_500.0).contains(&carry), "{carry}");
+    assert!(
+        report.amount(CarryRollLeg::Roll).abs() < 25.0,
+        "{:?}",
+        report.legs
+    );
+}
+
+/// A spot nothing holds is still refused.
+#[test]
+fn a_spot_no_one_pinned_is_still_missing() {
+    let refused = book(two_currencies(None), vec![("FWD", euro_forward())])
+        .carry_roll(three_months(), 0.0)
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("EUR"), "{refused}");
+}

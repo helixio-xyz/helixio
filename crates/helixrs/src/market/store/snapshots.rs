@@ -177,6 +177,9 @@ impl MarketContext {
         for (id, term) in &mut market.state.terms.entries {
             match term {
                 Term::Rate(curve) => {
+                    if matches!(id, CurveId::SecuritySpread(_)) {
+                        held.push(id.to_string());
+                    }
                     *curve = Arc::new((**curve).clone().rebased(horizon)?);
                 }
                 Term::RepoSpread { spread, .. } => {
@@ -202,7 +205,11 @@ impl MarketContext {
         }
         held.extend(market.state.vols.keys().map(ToString::to_string));
         held.extend(market.state.marks.keys().map(ToString::to_string));
+        let fx = std::mem::take(&mut market.state.observations.fx);
+        held.extend(fx.parameter_keys().iter().map(|p| format!("fx({p})")));
         market.as_of = Some(horizon);
+        // The same quote, now settling its spot lag after the horizon.
+        market.state.observations.fx = fx.redated(horizon);
         market.asked = None;
         market.others.remove(&horizon);
         Ok((market.refresh_fixings(), held))

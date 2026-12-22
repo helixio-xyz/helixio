@@ -17,6 +17,15 @@
   Bermudan swaption's last exercise date, and the expiry of a CDS option, a
   float-float swaption, an average-rate FX option or a barrier option. An
   explain past an option's expiry asks the data source for that day's fixing.
+- `carry_roll` refused a book reading an FX spot, credit curve, FX vol surface,
+  equity spot, future price or bond spread pinned by hand, as a gap its source
+  left. They are now held at today's values, as documented, and `held()` also
+  lists FX spots and bond spreads. One pinned over a fetched value is the one
+  held. An input nothing provides is still refused.
+- `carry_roll` read a held FX spot at the horizon as settling on today's spot
+  date. It now settles its spot lag after the horizon, which moves the carry
+  and roll of a book converting or trading currencies by a few days' rate
+  difference.
 
 ## 0.2.0
 

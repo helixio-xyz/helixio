@@ -264,6 +264,57 @@ impl Demand {
             keys: self.keys.clone(),
         }
     }
+
+    /// Drops what `held` can answer by being carried over: spots, scalar
+    /// marks, credit curves, FX vols and bond spreads. Rate curves stay
+    /// demanded, since a static curve is rebuilt from quotes, not carried.
+    pub(crate) fn without_held_by(&mut self, held: &MarketContext) {
+        let spots = held.fx().view::<f64>();
+        self.fx.retain(|pair| spots.rate(*pair).is_err());
+        self.equity_spots
+            .retain(|name| held.equity_spot(name).is_none());
+        self.future_prices
+            .retain(|contract| held.future_price(contract).is_none());
+        self.credit
+            .retain(|id| !held.holds_term(&CurveId::Credit(id.clone())));
+        self.bond_quotes
+            .retain(|id| !held.holds_term(&CurveId::SecuritySpread(id.clone())));
+        self.unresolved.retain(|u| {
+            !matches!(u.curve, CurveId::Credit(_) | CurveId::SecuritySpread(_))
+                || !held.holds_term(&u.curve)
+        });
+        self.fx_vols.retain(|pair| {
+            held.fx_vols(*pair)
+                .or_else(|_| held.fx_vols(pair.inverse()))
+                .is_err()
+        });
+    }
+}
+
+impl MarketData {
+    /// Drops every answer `market` no longer reads as it was fetched: a spot
+    /// or mark, which it holds as a number either way, and a credit ladder,
+    /// FX vol surface or bond quote that a hand-pinned one has replaced.
+    pub(crate) fn without_overridden_on(&mut self, market: &MarketContext) {
+        self.fx.clear();
+        self.equity_spots.clear();
+        self.future_prices.clear();
+        self.credit
+            .retain(|q| market.survival_refit(&q.credit).is_some());
+        self.fx_vols.retain(|q| {
+            market
+                .with_fx_vol_quotes(q)
+                .is_ok_and(|fresh| fresh.fx_vols(q.pair).ok() == market.fx_vols(q.pair).ok())
+        });
+        self.bond_quotes.retain(|q| {
+            market
+                .clone()
+                .with_bond_quote(&q.id, q.value, q.measure)
+                .is_ok_and(|fresh| {
+                    fresh.try_security_spread(&q.id) == market.try_security_spread(&q.id)
+                })
+        });
+    }
 }
 
 // --- The answer ------------------------------------------------------------------

@@ -2144,7 +2144,9 @@ impl Book {
     /// forwards-realised market, so nothing is learnt after `before`'s date,
     /// and `only_quoted`: the rebuild asks only for the strips `before` was
     /// built from, as a quote sheet states some of a recipe's segments and
-    /// the recipe solves on those alone.
+    /// the recipe solves on those alone. Its hand-pinned spots, marks, credit
+    /// curves, FX vols and bond spreads are carried from `held`, so they are
+    /// not asked for either: only what neither holds is a gap.
     fn rolled_to(
         &self,
         before: &MarketContext,
@@ -2157,17 +2159,23 @@ impl Book {
                 as_of: before.reference_date(),
             });
         };
-        let base = held
+        let mut base = held
             .clone()
             .emptied_at(horizon)
             .without_fixings_fetched_on(horizon);
+        if only_quoted {
+            // In place before the build, which marks a cross curve over them.
+            base = base.with_fx_rates(held.fx().clone());
+        }
         let mut demand = base.demand(self)?;
+        let mut data = quotes.clone();
         if only_quoted {
             demand
                 .strips
                 .retain(|k| quotes.strips.iter().any(|s| s.template == k.template));
+            demand.without_held_by(held);
+            data.without_overridden_on(before);
         }
-        let mut data = quotes.clone();
         let mut forecast = Vec::new();
         let mut needed = demand.fixings.clone();
         if only_quoted {
