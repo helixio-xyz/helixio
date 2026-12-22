@@ -88,7 +88,7 @@ use crate::statics::time::period::{Period, PeriodUnit};
 /// The market's key for a credit named in a test: a spelling that already
 /// is an identity is kept; a bare entity is the standard North American
 /// contract's tier and clause in USD; a bare index is its first version.
-fn cid(name: &str) -> crate::statics::credit_identity::CreditCurveId {
+pub(crate) fn cid(name: &str) -> crate::statics::credit_identity::CreditCurveId {
     if let Ok(id) = name.parse::<crate::statics::credit_identity::CreditCurveId>() {
         return id;
     }
@@ -100,24 +100,24 @@ fn cid(name: &str) -> crate::statics::credit_identity::CreditCurveId {
     spelled.parse().expect("a credit identity")
 }
 
-const IDX: &str = "USD-SOFR";
-const ENTITY: &str = "ACME";
+pub(crate) const IDX: &str = "USD-SOFR";
+pub(crate) const ENTITY: &str = "ACME";
 const NOTIONAL: f64 = 10_000_000.0;
 /// The repo tier a financing family carries, and an input every other family
 /// must be genuinely zero on.
-const REPO_KEY: &str = "UST";
+pub(crate) const REPO_KEY: &str = "UST";
 /// The security-spread key, likewise.
-const ISSUER: &str = "ACMECORP";
+pub(crate) const ISSUER: &str = "ACMECORP";
 /// The price index the inflation term structure is pinned under.
-const PRICE_INDEX: &str = "USD-CPI";
+pub(crate) const PRICE_INDEX: &str = "USD-CPI";
 /// The credit index the base correlation is pinned under.
-const CREDIT_INDEX: &str = "CDX.NA.IG.45v2";
+pub(crate) const CREDIT_INDEX: &str = "CDX.NA.IG.45v2";
 /// The other basket names the nth-to-default family needs.
-const BETA: &str = "BETACO";
-const GAMMA: &str = "GAMMACO";
+pub(crate) const BETA: &str = "BETACO";
+pub(crate) const GAMMA: &str = "GAMMACO";
 /// The term indices the zero-coupon and tenor-basis templates project off.
-const EUR3M: &str = "EUR-EURIBOR-3M";
-const EUR6M: &str = "EUR-EURIBOR-6M";
+pub(crate) const EUR3M: &str = "EUR-EURIBOR-3M";
+pub(crate) const EUR6M: &str = "EUR-EURIBOR-6M";
 
 /// The bump, in the parameter's own units. The stored parameters are log
 /// discount factors, segment hazards, published rates and a spot — all `O(1)` or
@@ -451,7 +451,7 @@ fn terms(direction: Direction) -> LegTerms {
 /// Grouped only so no one function carries the whole list; the sweep sees one
 /// flat list, and [`every_bookable_product_has_a_family`] holds it to the closed
 /// product set.
-pub(super) fn families() -> Vec<(&'static str, AnyInstrument, Vec<RiskAxis>)> {
+pub(crate) fn families() -> Vec<(&'static str, AnyInstrument, Vec<RiskAxis>)> {
     let mut all = core_families();
     all.extend(linear_families());
     all.extend(fx_families());
@@ -1053,7 +1053,7 @@ fn option_families() -> Vec<(&'static str, AnyInstrument, Vec<RiskAxis>)> {
 }
 
 /// A two-year cap on the EUR term index, struck near the money.
-fn cap_floor() -> InterestRateCapFloor {
+pub(crate) fn cap_floor() -> InterestRateCapFloor {
     let Some(AnyIndex::Ibor(index)) = index_registry::lookup(EUR3M) else {
         panic!("{EUR3M} is a registered term index");
     };
@@ -1126,7 +1126,7 @@ fn swaption_underlying() -> SwaptionUnderlying {
 }
 
 /// Priced off the swaption vol surface — the default engine.
-fn european_swaption() -> EuropeanSwaption {
+pub(crate) fn european_swaption() -> EuropeanSwaption {
     EuropeanSwaption::new(swaption_underlying(), d(2028, 1, 1), 0.0300, Side::Payer)
         .expect("well formed")
 }
@@ -1167,7 +1167,7 @@ fn callable_swap() -> crate::instruments::swaptions::CallableSwap {
 }
 
 /// The listed bond future the futures fixtures quote and the option is on.
-fn future_contract() -> crate::statics::listed_future::ListedFutureId {
+pub(crate) fn future_contract() -> crate::statics::listed_future::ListedFutureId {
     "CBOT-ZN-2026-06".parse().expect("spelled")
 }
 
@@ -1196,7 +1196,7 @@ fn bond_future_option(
 
 /// A call on the 4% bullet struck at a clean 99. The underlying carries no
 /// call schedule and no issuer; the option reads the bond-yield vol surface.
-fn bond_option() -> BondOption {
+pub(crate) fn bond_option() -> BondOption {
     BondOption::new(
         CallableBond::new(bullet(0.0400), Vec::new()),
         d(2028, 1, 1),
@@ -1207,7 +1207,7 @@ fn bond_option() -> BondOption {
 }
 
 /// The bullet every bond-shaped family is built from or around.
-fn bullet(coupon: f64) -> FixedRateBond {
+pub(crate) fn bullet(coupon: f64) -> FixedRateBond {
     FixedRateBond::bullet(
         usd(),
         d(2026, 1, 1),
@@ -1222,7 +1222,7 @@ fn bullet(coupon: f64) -> FixedRateBond {
 
 /// Spread-composed as well as callable, so the family carries security-spread
 /// risk and the spread curve is not an input nothing reads.
-fn callable() -> CallableBond {
+pub(crate) fn callable() -> CallableBond {
     CallableBond::new(
         bullet(0.0400),
         vec![Callability {
@@ -1265,7 +1265,7 @@ fn structured_note() -> crate::instruments::structured::StructuredNote {
     .issued_by(cid(ENTITY))
 }
 
-fn frn() -> FloatingRateNote {
+pub(crate) fn frn() -> FloatingRateNote {
     let Some(AnyIndex::Ibor(index)) = index_registry::lookup(EUR3M) else {
         panic!("a registered term index")
     };
@@ -1273,7 +1273,7 @@ fn frn() -> FloatingRateNote {
         .expect("a well-formed note")
 }
 
-fn linker() -> InflationLinkedBond {
+pub(crate) fn linker() -> InflationLinkedBond {
     InflationLinkedBond::new(
         usd(),
         PRICE_INDEX,
@@ -1357,7 +1357,7 @@ fn cross_currency_asset_swap() -> crate::instruments::asset_swap::CrossCurrencyA
     swap
 }
 
-fn asset_swap() -> AssetSwap {
+pub(crate) fn asset_swap() -> AssetSwap {
     let bond = bullet(0.0450);
     let start = bond.issue();
     AssetSwap::new(
@@ -1372,7 +1372,7 @@ fn asset_swap() -> AssetSwap {
     .expect("well formed")
 }
 
-fn bond_forward() -> BondForward {
+pub(crate) fn bond_forward() -> BondForward {
     BondForward::new(
         bullet(0.0400),
         NOTIONAL,
@@ -1427,7 +1427,7 @@ fn tri_party() -> crate::instruments::repo::TriPartyRepo {
     tri
 }
 
-fn bond_trs() -> BondTotalReturnSwap {
+pub(crate) fn bond_trs() -> BondTotalReturnSwap {
     BondTotalReturnSwap::new(
         bullet(0.0400),
         NOTIONAL,
@@ -1438,7 +1438,7 @@ fn bond_trs() -> BondTotalReturnSwap {
     .expect("well formed")
 }
 
-const EQUITY: &str = "ACME-EQ";
+pub(crate) const EQUITY: &str = "ACME-EQ";
 
 /// A receiver one day into its first period, on fixed funding.
 fn equity_trs() -> EquityTotalReturnSwap {
@@ -1597,7 +1597,7 @@ fn nth_to_default() -> NthToDefaultSwap {
     }
 }
 
-fn fx_forward() -> FxForward {
+pub(crate) fn fx_forward() -> FxForward {
     FxForward::new(eur(), usd(), NOTIONAL, 1.10, d(2027, 1, 1))
 }
 
@@ -1614,7 +1614,7 @@ fn fx_swap() -> FxSwap {
 /// Struck absolutely rather than at a delta: the sweep bumps every smile node,
 /// and a delta-quoted strike would re-resolve against the bumped surface,
 /// which is a different derivative from the one the risk pass reports.
-fn fx_option() -> FxOption {
+pub(crate) fn fx_option() -> FxOption {
     FxOption::new(
         eur(),
         usd(),

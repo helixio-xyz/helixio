@@ -74,6 +74,19 @@ impl BondOption {
         })
     }
 
+    /// What exercising at expiry is worth, in money of the expiry: the
+    /// intrinsic on the forward dirty price, exchanged at the exercise
+    /// settlement, zero out of the money.
+    ///
+    /// # Errors
+    /// Whatever the curves report.
+    pub(crate) fn exercise_value(&self, view: &PricingView<'_, f64>) -> Result<f64, PricingError> {
+        let forward: f64 = self.forward_dirty(view)?;
+        let per_100 = ((forward - self.dirty_strike()) * self.kind.sign()).max(0.0);
+        let carried = view.disc.discount(self.settlement)? / view.disc.discount(self.expiry)?;
+        Ok(per_100 * carried * self.bond.bond.face / 100.0)
+    }
+
     /// The yield-vol engine's premium with the quantities it was built from.
     ///
     /// The forward yield and duration are solved **passively** on the forward

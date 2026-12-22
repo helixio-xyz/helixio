@@ -341,6 +341,15 @@ impl FxOption {
         self.delivery <= as_of
     }
 
+    /// [`resolved_strike`](Self::resolved_strike) on `view`, whose surface is
+    /// read only by a delta-quoted strike.
+    pub(crate) fn strike_on(&self, view: &PricingView<'_, f64>) -> Result<f64, PricingError> {
+        match self.strike {
+            Strike::Absolute(k) => Ok(k),
+            Strike::AtDelta(_) => self.resolved_strike(&fx_option_inputs(view, self)?),
+        }
+    }
+
     /// The absolute strike the option prices at: as stated, or resolved from a
     /// delta label on the derivative-free projection — a delta-quoted trade is
     /// booked at the strike it resolves to, and that strike is then a contract

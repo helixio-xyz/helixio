@@ -1553,38 +1553,49 @@ impl CmsSwap {
         }
     }
 
+    /// The rate the CMS leg pays for period `at`, its payoff applied: read
+    /// off the print once there is one, the convexity-adjusted rate before.
+    pub(crate) fn period_rate<R: Scalar>(
+        &self,
+        at: usize,
+        view: &PricingView<'_, R>,
+    ) -> Result<R, PricingError> {
+        let period = &self.periods[at];
+        // A reset before today reads its print, and must have one; one
+        // today reads it if published and projects otherwise — the rule
+        // every fixing in the crate observes.
+        if let Some(fixed) = view
+            .fixings
+            .observe(&self.index.code(), period.fixing, view.as_of)?
+        {
+            let rate = fixed * self.gearing + self.spread;
+            return Ok(self.payoff.map_or(rate, |payoff| payoff.settle(rate)));
+        }
+        coupon_rate_on(
+            &self.index,
+            &self.index.projection(),
+            self.held_for(at, period.fixing),
+            period.fixing,
+            period.accrual_end,
+            self.mean_reversion,
+            self.gearing,
+            self.spread,
+            self.payoff.as_ref(),
+            view,
+        )
+    }
+
     /// The CMS leg: its value and its annuity (the value of one unit of
     /// spread), each signed by the leg's side.
     fn cms_leg<R: Scalar>(&self, view: &PricingView<'_, R>) -> Result<(R, R), PricingError> {
         let sign = self.direction.sign();
         let mut value = R::additive_identity();
         let mut annuity = R::additive_identity();
-        let key = self.index.code();
-        let projection = self.index.projection();
         for (at, period) in self.periods.iter().enumerate() {
             if period.accrual_end <= view.as_of {
                 continue;
             }
-            // A reset before today reads its print, and must have one; one
-            // today reads it if published and projects otherwise — the rule
-            // every fixing in the crate observes.
-            let paid = if let Some(fixed) = view.fixings.observe(&key, period.fixing, view.as_of)? {
-                let rate = fixed * self.gearing + self.spread;
-                self.payoff.map_or(rate, |payoff| payoff.settle(rate))
-            } else {
-                coupon_rate_on(
-                    &self.index,
-                    &projection,
-                    self.held_for(at, period.fixing),
-                    period.fixing,
-                    period.accrual_end,
-                    self.mean_reversion,
-                    self.gearing,
-                    self.spread,
-                    self.payoff.as_ref(),
-                    view,
-                )?
-            };
+            let paid = self.period_rate(at, view)?;
             let weight = view.disc.discount(period.accrual_end)?
                 * (self.notional * period.year_fraction * sign);
             value = value + weight * paid;

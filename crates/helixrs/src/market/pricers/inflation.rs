@@ -282,6 +282,23 @@ impl PricingRiskFactors for YoyInflationSwap {
 }
 
 impl YoyInflationSwap {
+    /// The net payments still to come, `(date, amount)`, signed by side: what
+    /// [`npv`](Priceable::npv) discounts.
+    ///
+    /// # Errors
+    /// As [`ZeroCouponInflationSwap::index_ratio`].
+    pub(crate) fn projected_payments(
+        &self,
+        view: &PricingView<'_, f64>,
+    ) -> Result<Vec<(jiff::civil::Date, f64)>, PricingError> {
+        let mut out = Vec::new();
+        self.walk(view, |date, ratio, tau, _| {
+            let amount = (ratio - 1.0 - self.fixed_rate) * (self.notional * tau);
+            out.push((date, amount * self.receives.sign()));
+        })?;
+        Ok(out)
+    }
+
     /// One walk over the periods still to pay: each one's annual index ratio,
     /// observed on the unadjusted boundaries, its year fraction and the
     /// discount factor at its rolled payment date.
@@ -294,7 +311,7 @@ impl YoyInflationSwap {
     fn walk<R: Scalar>(
         &self,
         view: &PricingView<'_, R>,
-        mut visit: impl FnMut(R, f64, R),
+        mut visit: impl FnMut(jiff::civil::Date, R, f64, R),
     ) -> Result<(), PricingError> {
         let observe = |date| {
             view.observed_index_level_under(
@@ -321,6 +338,7 @@ impl YoyInflationSwap {
             let closing = observe(end)?;
             previous = Some(closing);
             visit(
+                payment,
                 closing / opening,
                 self.day_count.year_fraction(start, end),
                 view.disc.discount(payment)?,
@@ -351,7 +369,7 @@ impl<R: Scalar> Priceable<R> for YoyInflationSwap {
     fn npv(&self, view: &PricingView<'_, R>) -> Result<R, PricingError> {
         self.checked_terms()?;
         let mut total = R::additive_identity();
-        self.walk(view, |ratio, tau, df| {
+        self.walk(view, |_, ratio, tau, df| {
             let amount = (ratio - 1.0 - self.fixed_rate) * (self.notional * tau);
             total = total + amount * df;
         })?;
@@ -364,7 +382,7 @@ impl<R: Scalar> Priceable<R> for YoyInflationSwap {
         self.checked_terms()?;
         let mut annuity = R::additive_identity();
         let mut floating = R::additive_identity();
-        self.walk(view, |ratio, tau, df| {
+        self.walk(view, |_, ratio, tau, df| {
             annuity = annuity + df * tau;
             floating = floating + (ratio - 1.0) * tau * df;
         })?;

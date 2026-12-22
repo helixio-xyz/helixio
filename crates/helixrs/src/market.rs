@@ -29,7 +29,7 @@ pub mod frame;
 pub mod market_bond;
 pub mod pricers;
 #[cfg(test)]
-mod product_differential;
+pub(crate) mod product_differential;
 pub mod records;
 pub mod risk;
 pub mod security_source;

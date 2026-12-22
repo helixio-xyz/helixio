@@ -539,3 +539,60 @@ fn a_contract_started_by_the_horizon_rolls_on_forecast_prints() {
         .expect("the MAR27 contract, started on 17 March, rolls on forecast prints");
     assert_eq!(report.horizon, d(2027, 3, 20));
 }
+
+// --- Cash from products whose value is not their cashflow table ------------------
+
+/// What `product` returns over three months, cash and in total.
+fn cash_and_total(product: AnyInstrument) -> (f64, f64) {
+    let report = book(flat(), vec![("T", product)])
+        .carry_roll(three_months(), 0.0)
+        .unwrap();
+    (
+        report.amount(CarryRollLeg::Cash),
+        report.amount(CarryRollLeg::Total),
+    )
+}
+
+/// A right nobody would use changes neither what a bond pays nor, by more
+/// than the lattice's own error, what it returns.
+#[test]
+fn a_call_schedule_does_not_lose_the_coupon() {
+    let bullet = || {
+        helixrs::FixedRateBond::bullet(
+            "USD".parse().unwrap(),
+            d(2025, 12, 15),
+            d(2030, 12, 15),
+            0.05,
+            helixrs::Frequency::SemiAnnual,
+            helixrs::DayCountFraction::ActActIcma,
+            1_000_000.0,
+        )
+        .unwrap()
+    };
+    let (coupon, plain) = cash_and_total(bullet().instrument());
+    assert!((coupon - 25_000.0).abs() < 1e-6, "{coupon}");
+    let unused = helixrs::CallableBond::new(
+        bullet(),
+        vec![helixrs::Callability::call(d(2029, 12, 15), 1_000.0)],
+    );
+    let market = flat()
+        .with_pinned_input(
+            helixrs::hull_white_mean_reversion_label("USD".parse().unwrap()),
+            0.03,
+        )
+        .with_pinned_input(
+            helixrs::hull_white_sigma_label("USD".parse().unwrap()),
+            0.005,
+        );
+    let report = book(
+        market,
+        vec![("CALL", AnyInstrument::Callable(Box::new(unused)))],
+    )
+    .carry_roll(three_months(), 0.0)
+    .unwrap();
+    assert!((report.amount(CarryRollLeg::Cash) - coupon).abs() < 1e-6);
+    assert!(
+        (report.amount(CarryRollLeg::Total) - plain).abs() < 50.0,
+        "{report:?} against {plain}"
+    );
+}

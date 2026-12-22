@@ -53,6 +53,7 @@ pub mod presets;
 pub use financing_risk::{FinancingMargin, FinancingRisk};
 mod risk_blocks;
 mod risk_pool;
+mod settlement;
 pub(crate) use incremental::Dependency;
 pub use incremental::{BookCache, ScenarioPool};
 pub use risk_pool::RiskPool;
@@ -2028,6 +2029,11 @@ impl Book {
     /// `start`'s quotes rebuilt at `end`, each print it reads in between
     /// at the forecast `start`'s curves projected, less its value at
     /// `start`. The rest is the same-day ladder from that rolled market.
+    /// An option expiring in the window is paid its exercise value on the
+    /// published fixing, or on `end`'s market where it expires that day; an
+    /// option into a swap or a bond is paid what the delivered position is
+    /// worth, so book that position from the next day.
+    ///
     /// What no source serves — vols, credit curves, model marks — is not
     /// rolled: the rolled market takes it as `end` holds it, so its
     /// day's move lands in the carry.
@@ -2093,17 +2099,11 @@ impl Book {
         let kept = self.market.clone();
         let mut settlements = Vec::new();
         for trade in &self.trades {
-            if let AnyInstrument::BondTotalReturnSwap(swap) = trade.instrument.as_ref()
-                && swap.requires_settlement_fixings()
-            {
-                settlements.extend(
-                    swap.settlement_fixings(start, end)
-                        .into_iter()
-                        .filter(|(key, day)| {
-                            *day >= start && before.try_fixing(key, *day).is_none()
-                        }),
-                );
-            }
+            settlements.extend(
+                settlement::prints(&trade.instrument, start, end)
+                    .into_iter()
+                    .filter(|(key, day)| *day >= start && before.try_fixing(key, *day).is_none()),
+            );
         }
         let result = self
             .fetch_with_settlements(end, &settlements)
@@ -2209,11 +2209,14 @@ impl Book {
     }
 
     /// What the book is paid after `before`'s date and up to `to`, in its
-    /// reporting currency at `before`'s spots: each trade's cashflow rows
-    /// paying in that window, as `before` projects them, signed by side and
-    /// scaled by quantity. A bullet trading ex-dividend has no cashflow
-    /// table, and is paid what its holder is owed over the window instead:
-    /// see [`ex_div_bullet_cash`].
+    /// reporting currency at `before`'s spots: each trade's payments in that
+    /// window, signed by side and scaled by quantity. [`settlement`] says
+    /// what each product pays. `close` is the market at `to` where it is
+    /// known, and settles what `before` can only forecast.
+    ///
+    /// # Errors
+    /// [`BookPnlError`] naming the trade, for a payment that cannot be
+    /// projected or a settlement the two markets do not determine.
     fn cash_paid(
         &self,
         before: &MarketContext,
@@ -2248,69 +2251,30 @@ impl Book {
                         .repo_payments(from, to, |d| tri.cash_leg.cash_through(before, d, false))
                         .map_err(named)?,
                 ),
-                _ => ex_div_bullet_cash(&trade.instrument, from, to)
-                    .map(|cash| cash * trade.quantity),
+                _ => None,
             };
+            let currency = trade.instrument.currency();
+            let collateral =
+                crate::market::store::collateral_currency_of(&trade.instrument, currency);
             if let Some(owed) = owed {
-                let currency = trade.instrument.currency();
-                let collateral =
-                    crate::market::store::collateral_currency_of(&trade.instrument, currency);
                 cash += converted_today(before, owed, currency, reporting, collateral)
                     .map_err(named)?;
                 continue;
             }
-            let records = settlement_records(&trade.instrument, before, close);
-            let table = match records {
-                Ok(table) => table,
-                // Limitation: a product with no cashflow table (an option, a
-                // future) pays no cash here, so an exercise or expiry inside
-                // the window lands in the carry; upgrade with a settlement
-                // flow per product.
-                Err(PricingError::UnsupportedForProduct { .. }) => continue,
-                Err(e) => return Err(named(e).into()),
-            };
-            let (
-                Some(Column::Date(paid)),
-                Some(Column::Number(amounts)),
-                Some(Column::Text(sides)),
-                Some(Column::Text(currencies)),
-            ) = (
-                table.column("payment_date"),
-                table.column("amount"),
-                table.column("direction"),
-                table.column("currency"),
-            )
-            else {
-                continue;
-            };
-            for (((paid, amount), side), currency) in
-                paid.iter().zip(amounts).zip(sides).zip(currencies)
+            for payment in
+                settlement::payments(&trade.instrument, before, to, close).map_err(named)?
             {
-                if paid.is_none_or(|paid| paid > to) || amount.is_nan() {
-                    continue;
-                }
                 // Upfront remains in TRS PV through its opening date.
                 if let AnyInstrument::BondTotalReturnSwap(swap) = trade.instrument.as_ref()
-                    && paid == &Some(to)
+                    && payment.date == to
                     && to == swap.reset_schedule[0]
                 {
                     continue;
                 }
-                let sign = if side == "pay" { -1.0 } else { 1.0 };
-                let currency: Currency = currency.parse().map_err(|_| {
-                    named(PricingError::MalformedDeclaration {
-                        product: trade.instrument.product_name(),
-                        detail: format!("a cashflow row's currency {currency} is not one"),
-                    })
-                })?;
-                let collateral = crate::market::store::collateral_currency_of(
-                    &trade.instrument,
-                    trade.instrument.currency(),
-                );
                 cash += converted_today(
                     before,
-                    sign * amount * trade.quantity_at(paid.unwrap_or(to)),
-                    currency,
+                    payment.amount * trade.quantity_at(payment.date),
+                    payment.currency,
                     reporting,
                     collateral,
                 )
@@ -2330,7 +2294,10 @@ impl Book {
     ///   as [`explain_pnl`](Self::explain_pnl) builds its carry leg's market,
     ///   each print in between at today's forecast.
     ///
-    /// `cash` is what the book is paid after today and up to the horizon,
+    /// `cash` is what the book is paid after today and up to the horizon —
+    /// with no default and no early exercise, as each value is struck, and
+    /// an option expiring by then paid its exercise value at today's spot or
+    /// forward —
     /// and for a bond trading ex-dividend also a coupon it has gone ex by
     /// the horizon and pays after it, which its value there no longer holds;
     /// `carry` is its value on the forwards-realised market less its value
@@ -5868,85 +5835,6 @@ fn is_cash_bond(instrument: &AnyInstrument) -> bool {
             | AnyInstrument::InflationLinkedBond(_)
             | AnyInstrument::PaymentInKindBond(_)
     )
-}
-
-fn settlement_records(
-    instrument: &AnyInstrument,
-    before: &MarketContext,
-    close: Option<&MarketContext>,
-) -> Result<Records, PricingError> {
-    // Settlements use full contractual interest even when the book
-    // reports only the accrued funding balance at each close.
-    let contractual;
-    let instrument = match instrument {
-        AnyInstrument::BondTotalReturnSwap(swap)
-            if swap.funding_valuation == crate::FundingValuation::Accrual =>
-        {
-            let mut full = swap.clone();
-            full.funding_valuation = crate::FundingValuation::Mtm;
-            contractual = AnyInstrument::BondTotalReturnSwap(full);
-            &contractual
-        }
-        other => other,
-    };
-    // Realized resets use published closes when available. Carry and
-    // roll remains a forecast conditional on the starting market.
-    match instrument {
-        AnyInstrument::BondTotalReturnSwap(swap) if close.is_some() && swap.issuers.is_empty() => {
-            if let Some(after) = close
-                && swap.requires_settlement_fixings()
-            {
-                for (key, day) in
-                    swap.settlement_fixings(before.reference_date(), after.reference_date())
-                {
-                    if day < before.reference_date() {
-                        before.fixing(&key, day)?;
-                    } else if before.try_fixing(&key, day).is_none() {
-                        after.fixing(&key, day)?;
-                    }
-                }
-            }
-            instrument.priced(before, |_, view| {
-                crate::market::records::bond_trs_records(swap, view, close)
-            })
-        }
-        _ => instrument.cashflow_records(before),
-    }
-}
-
-/// What a bullet trading ex-dividend pays the holder of one unit from `from`
-/// to `to`, in the bond's currency; `None` for any other instrument, whose
-/// cashflow table states it.
-///
-/// Entitlement, not payment, as a repo counts its window: a coupon and a
-/// principal paydown paid after `from` and by `to`, less a coupon the holder
-/// forwent by buying ex-dividend at `from`; and a coupon paid after `to` that
-/// the bond has gone ex by then, since its value at `to` no longer holds it
-/// and the holder is still owed it. That is the cut the bond's own value
-/// makes at either date, so value and cash together lose no coupon.
-fn ex_div_bullet_cash(instrument: &AnyInstrument, from: Date, to: Date) -> Option<f64> {
-    let AnyInstrument::Callable(callable) = instrument else {
-        return None;
-    };
-    let bond = &callable.bond;
-    if !callable.schedule.is_empty() || callable.issuer.is_some() || bond.ex_div.is_none() {
-        return None;
-    }
-    let gone_ex_by_end = bond.forgone_coupon_date(to);
-    let per_100: f64 = bond
-        .accrued_coupons_and_principal_per_100(from)
-        .into_iter()
-        .map(|(accrual_end, paid, coupon, principal)| {
-            if paid <= to {
-                coupon + principal
-            } else if gone_ex_by_end == Some(accrual_end) {
-                coupon
-            } else {
-                0.0
-            }
-        })
-        .sum();
-    Some(per_100 * bond.face / 100.0)
 }
 
 /// A spread in basis points as a label prints it: `15`, `2.5`.

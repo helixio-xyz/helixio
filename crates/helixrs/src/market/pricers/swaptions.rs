@@ -152,6 +152,22 @@ fn option_kind(kind: crate::statics::conventions::Side) -> crate::models::analyt
 }
 
 impl EuropeanSwaption {
+    /// What exercising at expiry is worth, in money of the expiry: the
+    /// annuity its settlement states times the intrinsic on `view`'s forward
+    /// swap rate, zero out of the money.
+    ///
+    /// # Errors
+    /// Whatever the curves, or the settlement's annuity, report.
+    pub(crate) fn exercise_value(&self, view: &PricingView<'_, f64>) -> Result<f64, PricingError> {
+        let (forward, annuity) = forward_and_annuity(&self.underlying, view, "EuropeanSwaption")?;
+        let annuity = match self.settlement {
+            SwaptionSettlement::Physical => annuity,
+            SwaptionSettlement::Cash => cash_annuity(&self.underlying, self.expiry, forward, view)?,
+        };
+        let intrinsic = ((forward - self.strike) * option_kind(self.kind).sign()).max(0.0);
+        Ok(intrinsic * annuity / view.disc.discount(self.expiry)?)
+    }
+
     /// The option's passive value at a stated flat volatility under the
     /// resolved surface's convention — Bachelier for a normal surface,
     /// Black-76 for a lognormal one — with the surface's own vol replaced.
