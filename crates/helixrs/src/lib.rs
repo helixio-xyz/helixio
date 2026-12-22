@@ -316,13 +316,13 @@ pub use crate::market::bond_readings::{
 };
 pub use crate::market::cms::{CmsSwap, CmsSwapTerms, SwapIndex};
 pub use crate::market::context::{
-    CollateralSpec, CrisisParameters, CrossCurrencyDynamics, GaussianIntensity,
-    HullWhiteParameters, Priceable, PricingError, PricingRiskFactors, PricingView, RiskFactors,
-    SigmaTerm, credit_crisis_default_label, credit_crisis_jump_mean_label,
-    credit_crisis_rate_label, credit_intensity_mean_reversion_label, credit_intensity_vol_label,
-    credit_rate_correlation_label, fx_credit_correlation_label, fx_rate_correlation_label,
-    hull_white_mean_reversion_label, hull_white_sigma_label, hull_white_sigma_piece_label,
-    parse_hull_white_sigma_piece_label, rate_rate_correlation_label, swaption_normal_vol_label,
+    CollateralSpec, CrisisParameters, CrossCurrencyDynamics, GaussianIntensity, Priceable,
+    PricingError, PricingRiskFactors, PricingView, RiskFactors, credit_crisis_default_label,
+    credit_crisis_jump_mean_label, credit_crisis_rate_label, credit_intensity_mean_reversion_label,
+    credit_intensity_vol_label, credit_rate_correlation_label, fx_credit_correlation_label,
+    fx_rate_correlation_label, hull_white_mean_reversion_label, hull_white_sigma_label,
+    hull_white_sigma_piece_label, parse_hull_white_sigma_piece_label, rate_rate_correlation_label,
+    swaption_normal_vol_label,
 };
 pub use crate::market::market_bond::{MarketBond, MarketBondError};
 pub use crate::market::pricers::{
@@ -376,6 +376,7 @@ pub use crate::models::credit::{
 pub use crate::models::fx_option::{
     DeltaError, atm_delta_neutral_strike, delta, strike_from_delta,
 };
+pub use crate::models::hull_white::{HullWhiteParameters, SigmaTerm};
 pub use crate::models::hw_calibration::{
     CalibratedSigma, InstrumentFit, SigmaShape, StripPoint, calibrate_hull_white,
     calibrate_hull_white_and_pin, calibrate_hull_white_joint, calibrate_hull_white_to_strip,

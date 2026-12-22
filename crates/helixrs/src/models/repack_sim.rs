@@ -1683,8 +1683,8 @@ impl Model<'_, '_> {
             self.crisis.rate,
         ];
         let sigma_terms = |key: &mut Vec<f64>, hw: &HullWhiteParameters<f64>| match &hw.sigma {
-            crate::market::context::SigmaTerm::Flat(s) => key.push(*s),
-            crate::market::context::SigmaTerm::Pieces { ends, values } => {
+            crate::models::hull_white::SigmaTerm::Flat(s) => key.push(*s),
+            crate::models::hull_white::SigmaTerm::Pieces { ends, values } => {
                 key.extend(ends);
                 key.extend(values);
             }

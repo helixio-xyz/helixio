@@ -30,7 +30,7 @@ use jiff::civil::Date;
 
 use crate::core::scalar::Scalar;
 use crate::curves::discount::{CurveError, YieldCurve};
-use crate::market::context::{HullWhiteParameters, SigmaTerm};
+use crate::models::hull_white::{HullWhiteParameters, SigmaTerm};
 use crate::statics::daycounts::DayCountFraction;
 
 /// A sensible default lattice resolution: within a few × `10⁻³` of analytic
@@ -830,7 +830,7 @@ mod tests {
 
     fn fitted(grid: &TimeGrid) -> HullWhiteLattice<f64> {
         HullWhiteLattice::<f64>::build(
-            crate::market::context::HullWhiteParameters::flat(0.03, 0.012),
+            crate::models::hull_white::HullWhiteParameters::flat(0.03, 0.012),
             grid.clone(),
             &flat(0.045).view::<f64>(),
         )
@@ -923,7 +923,7 @@ mod tests {
 
         let passive: f64 = {
             let lattice = HullWhiteLattice::<f64>::build(
-                crate::market::context::HullWhiteParameters::flat(0.03, 0.012),
+                crate::models::hull_white::HullWhiteParameters::flat(0.03, 0.012),
                 grid.clone(),
                 &curve.view::<f64>(),
             )
@@ -938,7 +938,7 @@ mod tests {
 
         let forward: f64 = {
             let lattice = HullWhiteLattice::<FirstOrderForward<f64>>::build(
-                crate::market::context::HullWhiteParameters::flat(
+                crate::models::hull_white::HullWhiteParameters::flat(
                     FirstOrderForward::from(0.03),
                     FirstOrderForward::from(0.012),
                 ),
@@ -956,7 +956,7 @@ mod tests {
             let mut tape = Tape::<f64>::empty();
             let _rec = tape.record();
             let lattice = HullWhiteLattice::<Adjoint<f64>>::build(
-                crate::market::context::HullWhiteParameters::flat(
+                crate::models::hull_white::HullWhiteParameters::flat(
                     Adjoint::from(0.03),
                     Adjoint::from(0.012),
                 ),
@@ -980,7 +980,7 @@ mod tests {
         let grid = TimeGrid::build(r(), horizon, 12).expect("forward");
         let mat_step = grid.n_steps();
         let lattice = HullWhiteLattice::<f64>::build(
-            crate::market::context::HullWhiteParameters::flat(0.03, 0.0),
+            crate::models::hull_white::HullWhiteParameters::flat(0.03, 0.0),
             grid,
             &curve.view::<f64>(),
         )
@@ -1008,7 +1008,7 @@ mod tests {
             let grid = TimeGrid::build(r(), horizon, 12).expect("forward");
             let mat_step = grid.n_steps();
             let lattice = HullWhiteLattice::<SecondOrderForward<f64>>::build(
-                crate::market::context::HullWhiteParameters::flat(
+                crate::models::hull_white::HullWhiteParameters::flat(
                     SecondOrderForward::from(0.03),
                     SecondOrderForward::from(sigma),
                 ),

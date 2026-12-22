@@ -18,6 +18,7 @@ pub mod analytic;
 pub mod credit;
 pub mod fx_barrier;
 pub mod fx_option;
+pub mod hull_white;
 pub mod hw_calibration;
 pub mod lattice;
 pub mod repack_gap;

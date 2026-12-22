@@ -8,8 +8,8 @@ use jiff::civil::Date;
 
 use crate::core::scalar::Scalar;
 use crate::curves::discount::{CurveError, YieldCurve};
-use crate::market::context::{HullWhiteParameters, SigmaTerm};
 use crate::models::analytic::OptionKind;
+use crate::models::hull_white::{HullWhiteParameters, SigmaTerm};
 
 /// A validated one-factor Hull-White model, passive.
 ///
@@ -1428,7 +1428,7 @@ mod tests {
     fn the_swaption_carries_sigma_sensitivity() {
         let c = curve();
         let (dates, taus) = schedule();
-        let seeded = crate::market::context::HullWhiteParameters::flat(
+        let seeded = crate::models::hull_white::HullWhiteParameters::flat(
             FirstOrderForward::from(0.03),
             FirstOrderForward::with_derivative(0.010, 1.0),
         );

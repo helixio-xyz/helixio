@@ -38,7 +38,8 @@ use crate::core::scalar::Scalar;
 use crate::curves::discount::{YieldCurve, year_fraction};
 use crate::curves::survival::SurvivalProbability;
 use crate::instruments::repack::{RepackEngine, RepackNote};
-use crate::market::context::{GaussianIntensity, HullWhiteParameters, PricingError, PricingView};
+use crate::market::context::{GaussianIntensity, PricingError, PricingView};
+use crate::models::hull_white::HullWhiteParameters;
 use crate::models::short_rate::phi1;
 
 /// One default date's share of the gap charge.
@@ -487,7 +488,8 @@ mod tests {
     use super::{DefaultTimeMoments, cross_moments, gaussian_bond_call};
     use crate::curves::discount::{PiecewiseDiscount, YieldCurve};
     use crate::curves::family::Curve;
-    use crate::market::context::{GaussianIntensity, HullWhiteParameters, SigmaTerm};
+    use crate::market::context::GaussianIntensity;
+    use crate::models::hull_white::{HullWhiteParameters, SigmaTerm};
     use jiff::civil::Date;
 
     const A: f64 = 0.03;
