@@ -144,7 +144,7 @@ fn the_rejection_text_is_computed() {
         }
     }
     let source = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/trading.rs"),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/trading/measures.rs"),
     )
     .expect("readable");
     // The measure rejection's own source, not the whole file: a scenario
