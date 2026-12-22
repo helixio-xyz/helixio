@@ -26,7 +26,6 @@ jobs:
     name: wheel (windows x86-64)
     needs: checks
     outputs:
-      version: ${{ steps.version.outputs.version }}
       sha256: ${{ steps.digest.outputs.sha256 }}
     runs-on: windows-latest
     defaults:
@@ -41,13 +40,11 @@ jobs:
           architecture: x64
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Check the tag against the workspace version
-        id: version
         run: |
           version=$(python -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
           if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
             test "v$version" = "$GITHUB_REF_NAME"
           fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Check the tagged commit is on main
         if: github.event_name == 'push'
         env:
@@ -92,6 +89,7 @@ jobs:
       run:
         shell: bash
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
@@ -100,60 +98,9 @@ jobs:
         with:
           name: wheel
           path: dist
-      - name: Install the wheel into a clean environment
-        env:
-          EXPECTED_VERSION: ${{ needs.wheel.outputs.version }}
+      - name: Install the wheel into a clean environment and use it
         run: |
           wheels=(dist/*.whl)
           test "${#wheels[@]}" = 1
           echo "${{ needs.wheel.outputs.sha256 }}  ${wheels[0]}" | sha256sum --check
-          python --version
-          python -m venv clean
-          clean/Scripts/python -m pip install --no-index --find-links dist helixio
-          cd clean
-          version=$(Scripts/python -c "import helixio; print(helixio.__version__)")
-          echo "the wheel reports $version; expected $EXPECTED_VERSION"
-          test "$version" = "$EXPECTED_VERSION"
-          test "$(Scripts/python -c 'from importlib.metadata import version; print(version("helixio"))')" = "$EXPECTED_VERSION"
-
-          Scripts/python -I - <<'PYTHON'
-          import math
-          import pickle
-          import helixio as hlx
-
-          curve = hlx.curves.DiscountCurve.flat("2026-01-02", 0.03)
-          factor = curve.discount("2027-01-02")
-          assert math.isclose(factor, math.exp(-0.03), rel_tol=1e-13), factor
-          print("One-year discount factor", factor)
-
-          # Exercise nested shared handles in the actual release artifact.
-          date = "2026-01-02"
-          spline = hlx.curves.DiscountCurve(date, [
-              ("2027-01-02", 0.97), ("2029-01-02", 0.90),
-              ("2031-01-02", 0.84), ("2036-01-02", 0.70),
-          ], "naturalcubic")
-          market = hlx.MarketContext(date).with_discount("USD", spline).with_projection("USD-SOFR", spline)
-          assert pickle.loads(pickle.dumps(market)) == market
-          PYTHON
-      - name: Check each dataframe extra independently
-        if: matrix.python == '3.13'
-        run: |
-          wheel=(dist/*.whl)
-          for extra in pandas polars; do
-            python -m venv "$extra"
-            interpreter="$extra/Scripts/python"
-            "$interpreter" -m pip install "${wheel[0]}[$extra]"
-            "$interpreter" -I - "$extra" <<'PYTHON'
-          from importlib.util import find_spec
-          import sys
-          import helixio as hlx
-
-          extra = sys.argv[1]
-          other = "polars" if extra == "pandas" else "pandas"
-          assert find_spec(other) is None
-          rows = hlx.Records({"value": [1.0, 2.0]})
-          frame = getattr(rows, "to_" + extra)()
-          assert frame["value"].to_list() == [1.0, 2.0]
-          print(extra, "conversion passed")
-          PYTHON
-          done
+          python tools/check-dist/check.py "${wheels[0]}" ${{ matrix.python == '3.13' && '--extras' || '' }}
