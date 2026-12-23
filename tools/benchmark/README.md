@@ -1,7 +1,8 @@
 # Swap book benchmark
 
-The speed figure in the [project README](../../README.md) comes from
-[`swaps.py`](swaps.py). Run it against an installed release build:
+[`swaps.py`](swaps.py) times NPV and DV01 by trade on a synthetic swap book. The
+speed figure in the [project README](../../README.md) was measured separately, before
+this script existed. Run the script against an installed release build:
 
 ```sh
 python -m pip install helixio
@@ -19,7 +20,4 @@ python tools/benchmark/swaps.py
 Measured on 22 December 2026, on an Apple M4 with 10 cores and 32 GB, macOS 27.0.1,
 Python 3.13.16, on battery. Nine runs of the script, three on this checkout alone
 and six alternating it with the 0.2.0 wheel from PyPI, gave medians from 32.3 to
-34.6 ms, with no difference between the two builds. The README states the middle
-one, 34 ms.
-
-Update the README, this page and the website together when the figure changes.
+34.6 ms, with no difference between the two builds.
