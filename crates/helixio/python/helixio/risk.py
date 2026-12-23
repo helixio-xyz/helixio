@@ -17,8 +17,8 @@ what either lacks; across days ``Book.explain_pnl`` also opens with cash and
 carry. They are two readings, not one under two paths.
 
 ``explain_intraday_pnl`` reads between two **UTC times** instead, for perpetual
-positions that trade in between, from marks, fills and funding the caller
-supplies.
+and spot positions that change in between, from marks, fills, transfers and
+funding the caller supplies.
 
 Re-exports from the native extension and defines nothing: a behaviour defined
 here would be a behaviour with no Rust twin.
@@ -35,8 +35,9 @@ from helixio._core import (
     FundingPayment,
     IntradayPnl,
     MarkPrice,
-    PerpetualActivity,
-    PerpetualFill,
+    PositionActivity,
+    PositionFill,
+    PositionTransfer,
     explain_intraday_pnl,
     Measure,
     PortfolioExplain,
@@ -76,8 +77,9 @@ __all__ = [
     "FundingPayment",
     "IntradayPnl",
     "MarkPrice",
-    "PerpetualActivity",
-    "PerpetualFill",
+    "PositionActivity",
+    "PositionFill",
+    "PositionTransfer",
     "explain_intraday_pnl",
     "Measure",
     "PortfolioExplain",

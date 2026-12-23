@@ -5875,15 +5875,29 @@ class LinearPerpetual:
         """The signed notional of `quantity` contracts at `price`, in the
         settlement asset."""
 
+class SpotPair:
+    """An asset owned outright and the asset it is priced in, such as ``"ETH"`` in
+    ``"USDC"``. For currencies settled on a spot date, see the FX products."""
+
+    def __init__(self, base: str, quote: str) -> None: ...
+    @property
+    def base(self) -> str:
+        """The asset held."""
+    @property
+    def quote(self) -> str:
+        """The asset it is priced in."""
+
 class MarkPrice:
     """A price and the time it was observed. The time needs a time zone."""
 
     def __init__(self, time: datetime.datetime, price: float) -> None: ...
 
-class PerpetualFill:
+class PositionFill:
     """One execution. `quantity` is signed, positive for a buy. `fee` is the
-    amount paid, so a rebate is negative. `reference_price` is fair value when
-    it traded; without it the fill's edge is unavailable."""
+    amount paid, so a rebate is negative. `base_fee` is a fee taken out of the
+    asset traded, for spot: it reduces the holding and is charged at `price`.
+    `reference_price` is fair value when it traded; without it the fill's edge
+    is unavailable."""
 
     def __init__(
         self,
@@ -5892,7 +5906,23 @@ class PerpetualFill:
         price: float,
         *,
         fee: float = 0.0,
+        base_fee: float = 0.0,
         reference_price: float | None = None,
+    ) -> None: ...
+
+class PositionTransfer:
+    """A position moved between accounts without a trade. `quantity` is signed,
+    positive when received. Give both accounts the same `price`.
+    `average_entry` comes with a size received; a size sent leaves at the
+    position's own average entry."""
+
+    def __init__(
+        self,
+        time: datetime.datetime,
+        quantity: float,
+        price: float,
+        *,
+        average_entry: float | None = None,
     ) -> None: ...
 
 class FundingPayment:
@@ -5900,26 +5930,29 @@ class FundingPayment:
 
     def __init__(self, time: datetime.datetime, amount: float) -> None: ...
 
-class PerpetualActivity:
+class PositionActivity:
     """One position over a window: the signed size and mark at each end, and the
-    fills and funding in between.
+    fills, transfers and funding in between.
 
-    A mark is needed where the size beside it is not zero.
+    `contract` is a `LinearPerpetual` or a `SpotPair`. A spot holding cannot be
+    negative and takes no funding. A mark is needed where the size beside it is
+    not zero.
     `opening_average_entry` is needed for realised and unrealised P&L unless
-    the position opened flat. Cash from a venue settling unrealised P&L is not
-    P&L and is left out."""
+    the position opened flat. Cash from a venue settling a perpetual's
+    unrealised P&L is not P&L and is left out."""
 
     def __init__(
         self,
         label: str,
-        contract: LinearPerpetual,
+        contract: LinearPerpetual | SpotPair,
         *,
         opening_quantity: float = 0.0,
         closing_quantity: float = 0.0,
         opening_mark: MarkPrice | None = None,
         closing_mark: MarkPrice | None = None,
         opening_average_entry: float | None = None,
-        fills: list[PerpetualFill] | None = None,
+        fills: list[PositionFill] | None = None,
+        transfers: list[PositionTransfer] | None = None,
         funding: list[FundingPayment] | None = None,
     ) -> None: ...
 
@@ -5930,14 +5963,14 @@ class IntradayPnl:
     def settlement(self) -> str | None:
         """The asset every amount is in, or `None` without positions."""
     def records(self) -> Records:
-        """One row per position. `opening_move`, `fills`, `funding`, `fees` and
-        `residual` sum to `total`, and so do `realised`, `unrealised_change`,
-        `funding` and `fees`. Fees are negative when paid. A figure whose input
-        is unknown is `nan`."""
+        """One row per position. `opening_move`, `fills`, `transfers`, `funding`,
+        `fees` and `residual` sum to `total`, and so do `realised`,
+        `unrealised_change`, `unrealised_transferred`, `funding` and `fees`.
+        Fees are negative when paid. A figure whose input is unknown is `nan`."""
     def fill_records(self) -> Records:
         """One row per fill, before its fee: `edge` against fair value and
-        `market_move` since, which sum to `pnl`. `fee` is the amount paid and
-        `time` is RFC 3339 text in UTC."""
+        `market_move` since, which sum to `pnl`. `fee` is the amount paid, any
+        `base_fee` included, and `time` is RFC 3339 text in UTC."""
     def total(self) -> float:
         """The positions' totals summed."""
     def residual(self) -> float:
@@ -9733,7 +9766,7 @@ def calibrate_hull_white_and_pin(
     price the callable it was fitted to.
     """
 def explain_intraday_pnl(
-    positions: list[PerpetualActivity],
+    positions: list[PositionActivity],
     start: datetime.datetime,
     end: datetime.datetime,
     *,
@@ -9744,7 +9777,8 @@ def explain_intraday_pnl(
     and funding.
 
     A mark may be up to `max_mark_age` old at the time it is used and may not
-    come after it. A position that ends flat needs no closing mark.
+    come after it. A position that ends flat needs no closing mark. A transfer
+    adds no P&L when it happens.
 
     Raises `ValueError` for an invalid input, for sizes that do not reconcile
     and for marks that cannot be used, naming each. Times need a time zone.

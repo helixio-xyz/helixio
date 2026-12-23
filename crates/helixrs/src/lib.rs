@@ -156,8 +156,9 @@ pub use crate::analytics::exposure::{
     ValuationAdjustments, WrongWayRisk,
 };
 pub use crate::analytics::intraday::{
-    FillPnl, FundingPayment, IntradayPnl, IntradayPnlError, MarkFault, MarkPrice, MarkProblem,
-    PerpetualActivity, PerpetualFill, PositionPnl, explain_intraday_pnl,
+    FillPnl, FundingPayment, IntradayPnl, IntradayPnlError, LinearContract, MarkFault, MarkPrice,
+    MarkProblem, PositionActivity, PositionFill, PositionPnl, PositionTransfer,
+    explain_intraday_pnl,
 };
 pub use crate::analytics::pnl::{
     ExplainLeg, ExplainReport, GammaTerms, LayoutMismatch, MarketDiff, PnlError, PredictedPnl,
@@ -301,6 +302,7 @@ pub use crate::instruments::repo::{
     RepoRate, RepoSide, RepoTerms, RepoValuation, SecuritiesLoan, TriPartyAllocation, TriPartyRepo,
     reallocate_repo, substitute_repo_collateral, terminate_repo,
 };
+pub use crate::instruments::spot::{SpotPair, SpotPairError};
 pub use crate::instruments::straddle::{Straddle, StraddleError};
 pub use crate::instruments::structured::{StructuredNote, StructuredNoteError};
 pub use crate::instruments::swaptions::{

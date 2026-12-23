@@ -5,13 +5,20 @@
 //! same figures wherever they came from. A position's label is never read
 //! for its meaning.
 //!
-//! # Value and cash of a perpetual
+//! # Value and cash
 //!
 //! A position is valued at its signed notional and a fill pays that notional
-//! in cash. No such cash changes hands on a venue, but the two cancel, and
-//! the total is the P&L. It follows that a venue settling unrealised P&L into
-//! cash makes no P&L and is not an input: only the funding part of such a
-//! settlement is.
+//! in cash. For spot both are literal. For a perpetual no such cash changes
+//! hands on a venue, but the two cancel, and the total is the P&L. It follows
+//! that a venue settling a perpetual's unrealised P&L into cash makes no P&L
+//! and is not an input: only the funding part of such a settlement is.
+//!
+//! # Transfers
+//!
+//! A transfer moves a position between accounts at a stated price and trades
+//! nothing. It adds no P&L at the time it happens, and two accounts that
+//! record it at one price have the same combined total as if it had not. The
+//! unrealised P&L that moves with it is shown as transferred, never realised.
 //!
 //! # The window
 //!
@@ -24,7 +31,48 @@ use std::fmt;
 use jiff::{SignedDuration, Timestamp};
 
 use crate::instruments::perpetual::{LinearPerpetual, PerpetualError};
+use crate::instruments::spot::SpotPair;
 use crate::market::frame::{Column, Records};
+
+/// What a position holds: a contract whose value is linear in its price.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum LinearContract {
+    /// A linear perpetual future, long or short.
+    Perpetual(LinearPerpetual),
+    /// An asset owned outright.
+    Spot(SpotPair),
+}
+
+impl From<LinearPerpetual> for LinearContract {
+    fn from(contract: LinearPerpetual) -> Self {
+        Self::Perpetual(contract)
+    }
+}
+
+impl From<SpotPair> for LinearContract {
+    fn from(pair: SpotPair) -> Self {
+        Self::Spot(pair)
+    }
+}
+
+impl LinearContract {
+    /// The asset P&L is in.
+    fn settlement(&self) -> &str {
+        match self {
+            Self::Perpetual(contract) => &contract.terms().settlement,
+            Self::Spot(pair) => pair.quote(),
+        }
+    }
+
+    /// The signed notional of `quantity` at `price`.
+    fn notional(&self, quantity: f64, price: f64) -> f64 {
+        match self {
+            Self::Perpetual(contract) => contract.notional(quantity, price),
+            Self::Spot(_) => quantity * price,
+        }
+    }
+}
 
 /// A price and the time it was observed.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -37,7 +85,7 @@ pub struct MarkPrice {
 
 /// One execution.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PerpetualFill {
+pub struct PositionFill {
     /// When it traded.
     pub time: Timestamp,
     /// The signed size, positive for a buy.
@@ -46,9 +94,34 @@ pub struct PerpetualFill {
     pub price: f64,
     /// The fee paid, in the settlement asset. A rebate is negative.
     pub fee: f64,
+    /// The fee paid out of the asset traded, for spot. It reduces the holding
+    /// and is charged at the fill's price.
+    pub base_fee: f64,
     /// Fair value when it traded, where known. Without it the fill's edge is
     /// unavailable, and its P&L is not.
     pub reference_price: Option<f64>,
+}
+
+impl PositionFill {
+    /// The change in the position: the size traded less any fee taken from it.
+    fn net_quantity(&self) -> f64 {
+        self.quantity - self.base_fee
+    }
+}
+
+/// A position moved in or out without a trade.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PositionTransfer {
+    /// When it moved.
+    pub time: Timestamp,
+    /// The signed size, positive when received.
+    pub quantity: f64,
+    /// The price it moved at. Use one price in both accounts.
+    pub price: f64,
+    /// The average entry price that comes with a size received. Without it,
+    /// realised and unrealised P&L are unavailable. A size sent leaves at the
+    /// position's own average entry.
+    pub average_entry: Option<f64>,
 }
 
 /// Funding paid or received.
@@ -63,11 +136,11 @@ pub struct FundingPayment {
 /// One position over a window: what it held at each end and what happened in
 /// between.
 #[derive(Clone, Debug, PartialEq)]
-pub struct PerpetualActivity {
+pub struct PositionActivity {
     /// The caller's name for the position, unique within a report.
     pub label: String,
     /// The contract held.
-    pub contract: LinearPerpetual,
+    pub contract: LinearContract,
     /// The signed size at the start, before any event at that time.
     pub opening_quantity: f64,
     /// The signed size at the end.
@@ -80,8 +153,10 @@ pub struct PerpetualActivity {
     /// unrealised P&L are unavailable unless the position opened flat.
     pub opening_average_entry: Option<f64>,
     /// The fills. Those at one time apply in the order given.
-    pub fills: Vec<PerpetualFill>,
-    /// The funding payments.
+    pub fills: Vec<PositionFill>,
+    /// The transfers. One at the time of a fill applies after it.
+    pub transfers: Vec<PositionTransfer>,
+    /// The funding payments, for a perpetual.
     pub funding: Vec<FundingPayment>,
 }
 
@@ -164,6 +239,23 @@ pub enum IntradayPnlError {
         /// The contract's reason.
         cause: PerpetualError,
     },
+    /// A spot holding is negative. A borrowed asset is not covered.
+    ShortSpot {
+        /// The position.
+        label: String,
+        /// The size given.
+        quantity: f64,
+    },
+    /// An input that belongs to the other kind of contract: funding on spot,
+    /// or a fee in the asset traded on a perpetual.
+    NotForContract {
+        /// The position.
+        label: String,
+        /// The input refused.
+        input: &'static str,
+        /// The kind of contract that takes no such input.
+        contract: &'static str,
+    },
     /// A price is not positive and finite, or an amount is not finite.
     InvalidNumber {
         /// The position.
@@ -173,18 +265,18 @@ pub enum IntradayPnlError {
         /// The value given.
         value: f64,
     },
-    /// A fill or funding payment is outside the window.
+    /// A fill, transfer or funding payment is outside the window.
     OutsideWindow {
         /// The position.
         label: String,
         /// When the event happened.
         time: Timestamp,
     },
-    /// The opening size and the fills do not give the closing size.
+    /// The opening size, fills and transfers do not give the closing size.
     Unreconciled {
         /// The position.
         label: String,
-        /// The opening size plus the fills.
+        /// The opening size plus the fills and transfers.
         expected: f64,
         /// The closing size given.
         closing: f64,
@@ -221,6 +313,19 @@ impl fmt::Display for IntradayPnlError {
                  each settlement asset separately"
             ),
             Self::Quantity { label, cause } => write!(f, "{label}: {cause}"),
+            Self::ShortSpot { label, quantity } => write!(
+                f,
+                "{label}: a spot holding must not be negative, got {quantity}; borrowed assets \
+                 are not supported"
+            ),
+            Self::NotForContract {
+                label,
+                input,
+                contract,
+            } => write!(
+                f,
+                "{label}: {input} does not apply to a {contract} position"
+            ),
             Self::InvalidNumber {
                 label,
                 input,
@@ -237,7 +342,7 @@ impl fmt::Display for IntradayPnlError {
                 closing,
             } => write!(
                 f,
-                "{label}: the opening quantity and fills give {expected}, but the closing \
+                "{label}: the opening quantity, fills and transfers give {expected}, but the closing \
                  quantity is {closing}"
             ),
             Self::Marks(problems) => {
@@ -260,13 +365,14 @@ impl std::error::Error for IntradayPnlError {
     }
 }
 
-/// One fill's P&L, before its fee.
+/// One fill's P&L, before its fee. A fee taken from the asset traded is not
+/// part of the size measured.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FillPnl {
     /// The position it belongs to.
     pub label: String,
     /// The fill.
-    pub fill: PerpetualFill,
+    pub fill: PositionFill,
     /// Fair value less the price traded, on the signed size. `None` without a
     /// reference price.
     pub edge: Option<f64>,
@@ -274,12 +380,16 @@ pub struct FillPnl {
     pub market_move: Option<f64>,
     /// The whole P&L: the edge and the move together.
     pub pnl: f64,
+    /// The fee paid, in the settlement asset, including any taken from the
+    /// asset traded at the fill's price.
+    pub fee: f64,
 }
 
 /// One position's P&L.
 ///
-/// `opening_move`, `fills`, `funding`, `fees` and `residual` sum to `total`.
-/// So do `realised`, `unrealised_change`, `funding` and `fees`.
+/// `opening_move`, `fills`, `transfers`, `funding`, `fees` and `residual` sum
+/// to `total`. So do `realised`, `unrealised_change`,
+/// `unrealised_transferred`, `funding` and `fees`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PositionPnl {
     /// The position.
@@ -296,6 +406,8 @@ pub struct PositionPnl {
     /// The part of `fills` that is the market's move since. `None` where any
     /// fill has no reference price.
     pub fill_move: Option<f64>,
+    /// The market's move since each transfer, on the size transferred.
+    pub transfers: f64,
     /// Funding, positive when received.
     pub funding: f64,
     /// Fees as a contribution to P&L: negative when paid.
@@ -307,6 +419,9 @@ pub struct PositionPnl {
     pub realised: Option<f64>,
     /// The change in unrealised P&L, at average cost.
     pub unrealised_change: Option<f64>,
+    /// The unrealised P&L that left with transfers, less what arrived with
+    /// them.
+    pub unrealised_transferred: Option<f64>,
     /// The average entry price of the closing size. `None` when flat or
     /// unknown.
     pub closing_average_entry: Option<f64>,
@@ -356,6 +471,7 @@ impl IntradayPnl {
             ("fills", number(|p| p.fills)),
             ("fill_edge", number(|p| p.fill_edge.unwrap_or(f64::NAN))),
             ("fill_move", number(|p| p.fill_move.unwrap_or(f64::NAN))),
+            ("transfers", number(|p| p.transfers)),
             ("funding", number(|p| p.funding)),
             ("fees", number(|p| p.fees)),
             ("residual", number(|p| p.residual)),
@@ -363,6 +479,10 @@ impl IntradayPnl {
             (
                 "unrealised_change",
                 number(|p| p.unrealised_change.unwrap_or(f64::NAN)),
+            ),
+            (
+                "unrealised_transferred",
+                number(|p| p.unrealised_transferred.unwrap_or(f64::NAN)),
             ),
             (
                 "closing_average_entry",
@@ -391,7 +511,7 @@ impl IntradayPnl {
             ("edge", number(|r| r.edge.unwrap_or(f64::NAN))),
             ("market_move", number(|r| r.market_move.unwrap_or(f64::NAN))),
             ("pnl", number(|r| r.pnl)),
-            ("fee", number(|r| r.fill.fee)),
+            ("fee", number(|r| r.fee)),
         ])
     }
 }
@@ -401,15 +521,15 @@ impl IntradayPnl {
 ///
 /// A mark may be up to `max_mark_age` old at the time it is used and may not
 /// come after it. A position that ends flat needs no closing mark: its moves
-/// are then read to the last fill's price, which changes how the total splits
-/// and not the total.
+/// are then read to the price of the last fill or transfer, which changes how
+/// the total splits and not the total.
 ///
 /// # Errors
 ///
 /// [`IntradayPnlError`] for an input that is invalid, for sizes that do not
 /// reconcile, and for marks that cannot be used. No partial figure is given.
 pub fn explain_intraday_pnl(
-    positions: &[PerpetualActivity],
+    positions: &[PositionActivity],
     start: Timestamp,
     end: Timestamp,
     max_mark_age: SignedDuration,
@@ -422,7 +542,7 @@ pub fn explain_intraday_pnl(
     }
     let settlement = positions
         .first()
-        .map(|p| p.contract.terms().settlement.clone());
+        .map(|p| p.contract.settlement().to_owned());
     let mut labels = HashSet::new();
     let mut problems = Vec::new();
     for position in positions {
@@ -431,13 +551,13 @@ pub fn explain_intraday_pnl(
                 label: position.label.clone(),
             });
         }
-        let found = &position.contract.terms().settlement;
+        let found = position.contract.settlement();
         if let Some(expected) = &settlement
             && expected != found
         {
             return Err(IntradayPnlError::MixedSettlement {
                 expected: expected.clone(),
-                found: found.clone(),
+                found: found.to_owned(),
                 label: position.label.clone(),
             });
         }
@@ -504,16 +624,24 @@ fn mark_fault(
     }
 }
 
-impl PerpetualActivity {
+impl PositionActivity {
     /// Checks everything but the marks' times.
     fn check(&self, start: Timestamp, end: Timestamp) -> Result<(), IntradayPnlError> {
-        let quantity = |q: f64| {
-            self.contract
-                .check_quantity(q)
-                .map_err(|cause| IntradayPnlError::Quantity {
-                    label: self.label.clone(),
-                    cause,
-                })
+        let quantity = |q: f64| match &self.contract {
+            LinearContract::Perpetual(contract) => {
+                contract
+                    .check_quantity(q)
+                    .map_err(|cause| IntradayPnlError::Quantity {
+                        label: self.label.clone(),
+                        cause,
+                    })
+            }
+            LinearContract::Spot(_) if q.is_finite() => Ok(()),
+            LinearContract::Spot(_) => Err(IntradayPnlError::InvalidNumber {
+                label: self.label.clone(),
+                input: "a quantity",
+                value: q,
+            }),
         };
         let number = |input: &'static str, value: f64, valid: bool| {
             if valid {
@@ -556,8 +684,17 @@ impl PerpetualActivity {
             quantity(fill.quantity)?;
             price("a fill price", fill.price)?;
             number("a fill fee", fill.fee, fill.fee.is_finite())?;
+            number("a fill base fee", fill.base_fee, fill.base_fee.is_finite())?;
             if let Some(reference) = fill.reference_price {
                 price("a fill reference price", reference)?;
+            }
+        }
+        for transfer in &self.transfers {
+            inside(transfer.time)?;
+            quantity(transfer.quantity)?;
+            price("a transfer price", transfer.price)?;
+            if let Some(entry) = transfer.average_entry {
+                price("a transfer average entry", entry)?;
             }
         }
         for payment in &self.funding {
@@ -569,7 +706,8 @@ impl PerpetualActivity {
             )?;
         }
 
-        let expected = self.opening_quantity + self.fills.iter().map(|f| f.quantity).sum::<f64>();
+        self.check_kind()?;
+        let expected = self.opening_quantity + self.changes().sum::<f64>();
         if (expected - self.closing_quantity).abs() > self.dust() {
             return Err(IntradayPnlError::Unreconciled {
                 label: self.label.clone(),
@@ -580,21 +718,69 @@ impl PerpetualActivity {
         Ok(())
     }
 
+    /// Refuses inputs that the kind of contract held does not take.
+    fn check_kind(&self) -> Result<(), IntradayPnlError> {
+        let not_for = |input, contract| {
+            Err(IntradayPnlError::NotForContract {
+                label: self.label.clone(),
+                input,
+                contract,
+            })
+        };
+        match self.contract {
+            LinearContract::Perpetual(_) => {
+                if self.fills.iter().any(|f| f.base_fee != 0.0) {
+                    return not_for("a base fee", "perpetual");
+                }
+            }
+            LinearContract::Spot(_) => {
+                if !self.funding.is_empty() {
+                    return not_for("funding", "spot");
+                }
+                for held in [self.opening_quantity, self.closing_quantity] {
+                    if held < 0.0 {
+                        return Err(IntradayPnlError::ShortSpot {
+                            label: self.label.clone(),
+                            quantity: held,
+                        });
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Every change in size, in no order of time.
+    fn changes(&self) -> impl Iterator<Item = f64> + '_ {
+        let fills = self.fills.iter().map(PositionFill::net_quantity);
+        fills.chain(self.transfers.iter().map(|t| t.quantity))
+    }
+
     /// The size below which a difference is round-off: decimal sizes such as
     /// 0.1 and 0.2 do not add up exactly in binary.
     fn dust(&self) -> f64 {
         let gross = self.opening_quantity.abs()
             + self.closing_quantity.abs()
-            + self.fills.iter().map(|f| f.quantity.abs()).sum::<f64>();
+            + self.changes().map(f64::abs).sum::<f64>();
         gross * 1e-12
+    }
+
+    /// The fills and transfers in order of time, a fill first at one time.
+    fn events(&self) -> Vec<Event> {
+        let fills = self.fills.iter().copied().map(Event::Fill);
+        let transfers = self.transfers.iter().copied().map(Event::Transfer);
+        let mut events: Vec<Event> = fills.chain(transfers).collect();
+        events.sort_by_key(Event::time);
+        events
     }
 
     /// The P&L of a position that passed [`check`](Self::check) and whose
     /// needed marks are usable.
     fn explain(&self) -> (PositionPnl, Vec<FillPnl>) {
         let notional = |quantity, price| self.contract.notional(quantity, price);
-        let mut fills = self.fills.clone();
-        fills.sort_by_key(|f| f.time);
+        // Folds from +0.0: an empty `sum` is −0.0, which a report would print.
+        let sum = |values: &mut dyn Iterator<Item = f64>| values.fold(0.0, |a, b| a + b);
+        let events = self.events();
 
         // A mark is read only where a size needs it, so an unusable mark
         // beside a flat end has no effect.
@@ -603,66 +789,82 @@ impl PerpetualActivity {
             .filter(|_| self.opening_quantity != 0.0)
             .map_or(0.0, |m| m.price);
         let closing_price = if self.closing_quantity == 0.0 {
-            fills.last().map_or(opening_price, |f| f.price)
+            events.last().map_or(opening_price, Event::price)
         } else {
             self.closing_mark.map_or(0.0, |m| m.price)
         };
 
-        // Folds from +0.0: an empty `sum` is −0.0, which a report would print.
-        let sum = |values: &mut dyn Iterator<Item = f64>| values.fold(0.0, |a, b| a + b);
-        let funding = sum(&mut self.funding.iter().map(|p| p.amount));
-        let fees = 0.0 - sum(&mut fills.iter().map(|f| f.fee));
-        let traded = sum(&mut fills.iter().map(|f| notional(f.quantity, f.price)));
-        let total = notional(self.closing_quantity, closing_price)
-            - notional(self.opening_quantity, opening_price)
-            - traded
-            + funding
-            + fees;
-
-        let opening_move = notional(self.opening_quantity, closing_price - opening_price);
-        let rows: Vec<FillPnl> = fills
+        let rows: Vec<FillPnl> = events
             .iter()
+            .filter_map(|event| match event {
+                Event::Fill(fill) => Some(fill),
+                Event::Transfer(_) => None,
+            })
             .map(|fill| {
-                let over = |from: f64, to: f64| notional(fill.quantity, to - from);
+                let over = |from: f64, to: f64| notional(fill.net_quantity(), to - from);
                 FillPnl {
                     label: self.label.clone(),
                     fill: *fill,
                     edge: fill.reference_price.map(|r| over(fill.price, r)),
                     market_move: fill.reference_price.map(|r| over(r, closing_price)),
                     pnl: over(fill.price, closing_price),
+                    fee: fill.fee + notional(fill.base_fee, fill.price),
                 }
             })
             .collect();
-        let fill_pnl = sum(&mut rows.iter().map(|r| r.pnl));
-        let average = self.average_cost(&fills, opening_price, closing_price);
+
+        // The total by the rule, from the sizes and cash as given.
+        let funding = sum(&mut self.funding.iter().map(|p| p.amount));
+        let traded = sum(&mut self
+            .fills
+            .iter()
+            .map(|f| notional(f.quantity, f.price) + f.fee));
+        let moved = sum(&mut self.transfers.iter().map(|t| notional(t.quantity, t.price)));
+        let total = notional(self.closing_quantity, closing_price)
+            - notional(self.opening_quantity, opening_price)
+            - traded
+            - moved
+            + funding;
+
+        // The lines, each from its own price move.
+        let opening_move = notional(self.opening_quantity, closing_price - opening_price);
+        let fills = sum(&mut rows.iter().map(|r| r.pnl));
+        let fees = 0.0 - sum(&mut rows.iter().map(|r| r.fee));
+        let transfers = sum(&mut self
+            .transfers
+            .iter()
+            .map(|t| notional(t.quantity, closing_price - t.price)));
+        let average = self.average_cost(&events, opening_price, closing_price);
         (
             PositionPnl {
                 label: self.label.clone(),
                 total,
                 opening_move,
-                fills: fill_pnl,
+                fills,
                 fill_edge: rows.iter().try_fold(0.0, |a, r| Some(a + r.edge?)),
                 fill_move: rows.iter().try_fold(0.0, |a, r| Some(a + r.market_move?)),
+                transfers,
                 funding,
                 fees,
-                residual: total - (opening_move + fill_pnl + funding + fees),
+                residual: total - (opening_move + fills + transfers + funding + fees),
                 realised: average.as_ref().map(|a| a.realised),
                 unrealised_change: average.as_ref().map(|a| a.unrealised_change),
+                unrealised_transferred: average.as_ref().map(|a| a.unrealised_transferred),
                 closing_average_entry: average.and_then(|a| a.closing_entry),
             },
             rows,
         )
     }
 
-    /// Realised and unrealised P&L at average cost, or `None` where the
-    /// opening average entry is needed and unknown.
+    /// Realised and unrealised P&L at average cost, or `None` where an average
+    /// entry is needed and unknown.
     ///
-    /// An increase averages into the entry, a reduction realises against it,
-    /// and a fill through zero closes the old side and opens the new one at
-    /// its own price.
+    /// An increase averages into the entry and a reduction leaves it. A fill
+    /// realises its reduction; a transfer carries it away unrealised. An event
+    /// through zero does both: it closes the old side and opens the new one.
     fn average_cost(
         &self,
-        fills: &[PerpetualFill],
+        events: &[Event],
         opening_price: f64,
         closing_price: f64,
     ) -> Option<AverageCost> {
@@ -676,20 +878,42 @@ impl PerpetualActivity {
         };
         let opening_unrealised = notional(quantity, opening_price - entry);
         let mut realised = 0.0;
-        for fill in fills {
-            let after = quantity + fill.quantity;
-            if quantity * fill.quantity >= 0.0 {
-                if after != 0.0 {
-                    entry = (quantity * entry + fill.quantity * fill.price) / after;
-                }
+        let mut transferred = 0.0;
+        for event in events {
+            let change = event.quantity();
+            let reduction = if quantity * change < 0.0 {
+                change.abs().min(quantity.abs()).copysign(change)
             } else {
-                let closed = fill.quantity.abs().min(quantity.abs()).copysign(quantity);
-                realised += notional(closed, fill.price - entry);
-                if after * quantity < 0.0 {
-                    entry = fill.price;
+                0.0
+            };
+            let gain = notional(-reduction, event.price() - entry);
+            let increase = change - reduction;
+            let kept = quantity + reduction;
+            let added_at = match event {
+                Event::Fill(fill) => {
+                    realised += gain;
+                    fill.price
                 }
+                Event::Transfer(transfer) => {
+                    transferred += gain;
+                    if increase.abs() <= dust {
+                        entry
+                    } else {
+                        let added_at = transfer.average_entry?;
+                        transferred -= notional(increase, transfer.price - added_at);
+                        added_at
+                    }
+                }
+            };
+            let after = kept + increase;
+            if after.abs() <= dust {
+                quantity = 0.0;
+            } else {
+                if increase != 0.0 {
+                    entry = (kept * entry + increase * added_at) / after;
+                }
+                quantity = after;
             }
-            quantity = if after.abs() <= dust { 0.0 } else { after };
         }
         let flat = self.closing_quantity == 0.0;
         let closing_unrealised = if flat {
@@ -700,8 +924,39 @@ impl PerpetualActivity {
         Some(AverageCost {
             realised,
             unrealised_change: closing_unrealised - opening_unrealised,
+            unrealised_transferred: transferred,
             closing_entry: (!flat).then_some(entry),
         })
+    }
+}
+
+/// A change in size at a price.
+#[derive(Clone, Copy)]
+enum Event {
+    Fill(PositionFill),
+    Transfer(PositionTransfer),
+}
+
+impl Event {
+    fn time(&self) -> Timestamp {
+        match self {
+            Self::Fill(fill) => fill.time,
+            Self::Transfer(transfer) => transfer.time,
+        }
+    }
+
+    fn quantity(&self) -> f64 {
+        match self {
+            Self::Fill(fill) => fill.net_quantity(),
+            Self::Transfer(transfer) => transfer.quantity,
+        }
+    }
+
+    fn price(&self) -> f64 {
+        match self {
+            Self::Fill(fill) => fill.price,
+            Self::Transfer(transfer) => transfer.price,
+        }
     }
 }
 
@@ -709,5 +964,6 @@ impl PerpetualActivity {
 struct AverageCost {
     realised: f64,
     unrealised_change: f64,
+    unrealised_transferred: f64,
     closing_entry: Option<f64>,
 }

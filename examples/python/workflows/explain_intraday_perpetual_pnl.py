@@ -49,7 +49,7 @@ def after(hours: int) -> dt.datetime:
 
 
 positions = [
-    risk.PerpetualActivity(
+    risk.PositionActivity(
         "BTC",
         btc,
         opening_quantity=2.0,
@@ -57,15 +57,15 @@ positions = [
         opening_mark=risk.MarkPrice(start, 100_000.0),
         closing_mark=risk.MarkPrice(end, 101_000.0),
         opening_average_entry=98_000.0,
-        fills=[risk.PerpetualFill(after(3), -0.5, 100_620.0, fee=20.0, reference_price=100_600.0)],
+        fills=[risk.PositionFill(after(3), -0.5, 100_620.0, fee=20.0, reference_price=100_600.0)],
         funding=[risk.FundingPayment(after(7), -15.0)],
     ),
-    risk.PerpetualActivity(
+    risk.PositionActivity(
         "AAPL",
         aapl,
         fills=[
-            risk.PerpetualFill(after(1), 100.0, 250.0, fee=5.0, reference_price=250.05),
-            risk.PerpetualFill(after(5), -100.0, 252.0, fee=5.0, reference_price=251.98),
+            risk.PositionFill(after(1), 100.0, 250.0, fee=5.0, reference_price=250.05),
+            risk.PositionFill(after(5), -100.0, 252.0, fee=5.0, reference_price=251.98),
         ],
     ),
 ]
