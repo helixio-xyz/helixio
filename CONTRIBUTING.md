@@ -261,8 +261,8 @@ Python 3.12, 3.13 and 3.14.
 
 A pushed tag matching `v` plus the workspace version runs
 [release](.github/workflows/release.yml). It runs the checks and the release
-gates, builds one ABI3 wheel each for Linux, macOS and Windows and a source
-archive, uploads them to PyPI and then creates the GitHub release from the
+gates, builds ABI3 wheels for x86-64 and ARM64 on Linux, macOS and Windows
+plus a source archive, uploads them to PyPI and then creates the GitHub release from the
 [release notes](.github/release-notes.md). Nothing is uploaded unless the
 gates pass. A published version cannot be replaced. Check the release notes
 against the [saved state format](crates/helixrs/src/persist.rs) before tagging.
