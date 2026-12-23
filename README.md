@@ -91,14 +91,14 @@ The [examples index](examples/README.md) lists 115 paired examples covering 59 o
 
 ## Roadmap
 
-The first priorities are a shared trade lifecycle across all products and a general-purpose Monte Carlo engine. These plans may change as development progresses.
+The first priorities are a shared trade lifecycle across all products and support for crypto perpetuals and options. These plans may change as development progresses.
 
 - **Trade lifecycle.** Track amendments, partial unwinds, exercise and settlement on each trade. Reconstruct positions, cash flows and P&L as of any past date.
+- **Crypto perpetuals and options.** Hold perpetuals and options in the same books as other trades, with valuation, risk and P&L explain.
 - **AI-assisted termsheets.** Import a termsheet, review extracted terms against the source before booking, and generate or export a termsheet from a trade.
-- **Simulation and pricing.** Simulate correlated markets, price path-dependent contracts and compare Monte Carlo results with analytical and finite-difference methods.
-- **Counterparty risk and XVA.** Project exposure across netting agreements, simulate collateral movements and calculate how a proposed trade changes CVA and other valuation adjustments.
+- **Counterparty risk and XVA.** Simulate exposure and collateral across netting agreements with a general-purpose Monte Carlo engine. Calculate how a proposed trade changes CVA and other valuation adjustments. The same engine will price path-dependent contracts, checked against analytical and finite-difference methods.
 - **Portfolio risk.** Extend stress testing with value at risk, expected shortfall, hedge optimisation and margin and capital analytics.
-- **Products.** Combine reusable legs and payoffs into structured trades. Expand coverage to commodity contracts, volatility and correlation derivatives, and perpetual futures.
+- **Products.** Combine reusable legs and payoffs into structured trades. Expand coverage to commodity contracts, and volatility and correlation derivatives.
 
 ## Credits
 
