@@ -15,6 +15,8 @@ helixio-ai skills install
 
 The second command adds the skills for Codex and Claude Code.
 
+Helixio 0.2.0 ships a Windows x86-64 wheel. On Windows ARM64 with native Python, pip builds from source and needs Rust 1.100+ and MSVC build tools.
+
 ### Rust
 
 There is no crates.io package. Build `helixrs` from the GitHub tag with Rust 1.100 or later.
