@@ -477,3 +477,7 @@ path = "examples/calibration/hull_white_joint.rs"
 [[example]]
 name = "workflows-qad_cash_flow"
 path = "examples/workflows/qad_cash_flow.rs"
+
+[[example]]
+name = "workflows-explain_intraday_perpetual_pnl"
+path = "examples/workflows/explain_intraday_perpetual_pnl.rs"

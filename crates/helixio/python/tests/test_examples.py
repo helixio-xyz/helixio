@@ -134,6 +134,7 @@ PYTHON_METHODS = frozenset({
     "append", "copy", "count", "endswith", "extend", "format", "get", "index", "insert",
     "isoformat", "items", "join", "keys", "lower", "pop", "replace", "setdefault", "sort",
     "split", "startswith", "strip", "update", "upper", "values", "date", "replace",
+    "datetime", "timedelta",  # the standard library's; Rust takes jiff's
     "log",  # math.log, which Rust spells `.ln()`
 })
 #: Readings of a result the Rust twin takes through typed fields or `records()`

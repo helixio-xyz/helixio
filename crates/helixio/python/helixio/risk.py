@@ -16,6 +16,10 @@ kind is a ``Sensitivity``. Every one of these classes lists its members with
 what either lacks; across days ``Book.explain_pnl`` also opens with cash and
 carry. They are two readings, not one under two paths.
 
+``explain_intraday_pnl`` reads between two **UTC times** instead, for perpetual
+positions that trade in between, from marks, fills and funding the caller
+supplies.
+
 Re-exports from the native extension and defines nothing: a behaviour defined
 here would be a behaviour with no Rust twin.
 """
@@ -28,6 +32,12 @@ from helixio._core import (
     Basis,
     CarryRollReport,
     ExplainReport,
+    FundingPayment,
+    IntradayPnl,
+    MarkPrice,
+    PerpetualActivity,
+    PerpetualFill,
+    explain_intraday_pnl,
     Measure,
     PortfolioExplain,
     PredictedPnl,
@@ -63,6 +73,12 @@ __all__ = [
     "Basis",
     "CarryRollReport",
     "ExplainReport",
+    "FundingPayment",
+    "IntradayPnl",
+    "MarkPrice",
+    "PerpetualActivity",
+    "PerpetualFill",
+    "explain_intraday_pnl",
     "Measure",
     "PortfolioExplain",
     "PredictedPnl",

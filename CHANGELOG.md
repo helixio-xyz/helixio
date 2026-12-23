@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Added
+
+- `risk.explain_intraday_pnl` explains the P&L of linear perpetuals between two
+  UTC times when positions change in between. It takes marks, fills and funding
+  from the caller and splits the total into the opening position's move, each
+  fill's edge and move since, funding, fees and a residual, with realised and
+  unrealised P&L at average cost beside them. `products.LinearPerpetual` holds
+  the contract for any underlying. Spot, options, inverse and quanto contracts
+  are not covered. The date-based `explain_pnl` is unchanged.
+
 ### Fixed
 
 - `explain_pnl` across days and `carry_roll` left out cash from every product

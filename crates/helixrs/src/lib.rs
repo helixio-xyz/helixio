@@ -155,6 +155,10 @@ pub use crate::analytics::exposure::{
     CollateralAsset, CollateralBasket, CollateralPath, ExposureProfile, MarginAgreement,
     ValuationAdjustments, WrongWayRisk,
 };
+pub use crate::analytics::intraday::{
+    FillPnl, FundingPayment, IntradayPnl, IntradayPnlError, MarkFault, MarkPrice, MarkProblem,
+    PerpetualActivity, PerpetualFill, PositionPnl, explain_intraday_pnl,
+};
 pub use crate::analytics::pnl::{
     ExplainLeg, ExplainReport, GammaTerms, LayoutMismatch, MarketDiff, PnlError, PredictedPnl,
     Published, Reconciliation, ReconciliationRow, ResetPnl, ResetRow, default_order, explain_pnl,
@@ -279,6 +283,7 @@ pub use crate::instruments::money_market::{
     Amortisation, CallableMoneyMarket, CreditLinkedMoneyMarket, MoneyMarket, MoneyMarketDirection,
     MoneyMarketError, MoneyMarketKind, SimpleTerms,
 };
+pub use crate::instruments::perpetual::{LinearPerpetual, LinearPerpetualTerms, PerpetualError};
 pub use crate::instruments::pik::{
     Accretion, Capitalisation, ContractualAccretion, PaymentInKindBond, PikError,
 };

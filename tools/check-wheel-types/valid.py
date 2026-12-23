@@ -1,6 +1,6 @@
 """A typed client of the installed package, using synthetic inputs."""
 
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
 import sys
 from typing import assert_type
@@ -160,3 +160,16 @@ def convertible_terms(bond: hlx.products.FixedRateBond, curve: hlx.curves.Discou
         spreads=[(1.2, 0.013), (3., 0.018)], trigger=55., protection=0.7,
     )
     hlx.bonds.convertible_risk(note, curve, 49., 0.24, trigger=None, spreads=[])
+
+
+def intraday_pnl(start: datetime, end: datetime) -> None:
+    contract = hlx.products.LinearPerpetual("SYN", quote="USDC", settlement="USDC")
+    activity = hlx.risk.PerpetualActivity(
+        "SYN", contract, closing_quantity=1., closing_mark=hlx.risk.MarkPrice(end, 101.),
+        fills=[hlx.risk.PerpetualFill(start, 1., 100., reference_price=None)],
+        funding=[hlx.risk.FundingPayment(start, -.1)],
+    )
+    report = hlx.risk.explain_intraday_pnl([activity], start, end, max_mark_age=timedelta(minutes=1))
+    assert_type(report.total(), float)
+    assert_type(report.settlement, str | None)
+    assert_type(report.records(), hlx.Records)

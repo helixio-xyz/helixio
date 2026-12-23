@@ -243,6 +243,7 @@ grouped! {
     crate::instruments::fx::FxError,
     crate::instruments::fx::FxOptionError,
     crate::instruments::mortgage::MortgageError,
+    crate::instruments::perpetual::PerpetualError,
     crate::instruments::pik::PikError,
     crate::instruments::rates::RateFutureError,
     crate::instruments::rates::CrossCurrencyError,
@@ -332,6 +333,7 @@ grouped! {
 grouped! {
     Book;
     crate::trading::HorizonParseError,
+    crate::analytics::intraday::IntradayPnlError,
     crate::analytics::pnl::PnlError,
     crate::fpml::Refusal,
     crate::trading::BookPnlError,
