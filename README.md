@@ -89,6 +89,17 @@ The script receives 4.8% fixed on USD 100 million, on six synthetic quotes. NPV 
 
 The [examples index](examples/README.md) lists 115 paired examples covering 59 of the 59 instrument variants. Each pair uses the same synthetic inputs in Python and Rust.
 
+## Roadmap
+
+The first priorities are a shared trade lifecycle across all products and a general-purpose Monte Carlo engine. These plans may change as development progresses.
+
+- **Trade lifecycle.** Track amendments, partial unwinds, exercise and settlement on each trade. Reconstruct positions, cash flows and P&L as of any past date.
+- **AI-assisted termsheets.** Import a termsheet, review extracted terms against the source before booking, and generate or export a termsheet from a trade.
+- **Simulation and pricing.** Simulate correlated markets, price path-dependent contracts and compare Monte Carlo results with analytical and finite-difference methods.
+- **Counterparty risk and XVA.** Project exposure across netting agreements, simulate collateral movements and calculate how a proposed trade changes CVA and other valuation adjustments.
+- **Portfolio risk.** Extend stress testing with value at risk, expected shortfall, hedge optimisation and margin and capital analytics.
+- **Products.** Combine reusable legs and payoffs into structured trades. Expand coverage to commodity contracts, volatility and correlation derivatives, and perpetual futures.
+
 ## Credits
 
 These projects served as references during development and testing.
