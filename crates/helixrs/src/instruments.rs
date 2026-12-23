@@ -31,6 +31,7 @@ pub mod pik;
 pub mod rates;
 pub mod repack;
 pub mod repo;
+pub mod spot;
 pub mod straddle;
 pub mod structured;
 pub mod swaptions;

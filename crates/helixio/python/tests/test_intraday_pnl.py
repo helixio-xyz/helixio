@@ -25,13 +25,13 @@ def _activity(**changes):
         "closing_mark": risk.MarkPrice(END, 110.0),
         "opening_average_entry": 90.0,
         "fills": [
-            risk.PerpetualFill(
+            risk.PositionFill(
                 START + dt.timedelta(minutes=20), -0.5, 104.0, fee=0.25, reference_price=103.0
             )
         ],
         "funding": [risk.FundingPayment(START + dt.timedelta(minutes=30), -0.75)],
     }
-    return risk.PerpetualActivity("BTC", _contract(), **(inputs | changes))
+    return risk.PositionActivity("BTC", _contract(), **(inputs | changes))
 
 
 def test_the_lines_cross_and_sum_to_the_total():
@@ -61,7 +61,7 @@ def test_a_time_without_a_zone_is_refused():
 
 
 def test_an_unknown_reference_reads_as_nan():
-    fill = risk.PerpetualFill(START, -0.5, 104.0)
+    fill = risk.PositionFill(START, -0.5, 104.0)
     report = risk.explain_intraday_pnl([_activity(fills=[fill])], START, END, max_mark_age=FRESH)
     assert math.isnan(report.records().to_dict()["fill_edge"][0])
 
@@ -73,3 +73,26 @@ def test_refusals_name_the_position_and_the_reason():
         _contract(settlement="BTC")
     with pytest.raises(ValueError, match="whole number of increments"):
         _contract(quantity_increment=0.1).check_quantity(0.25)
+
+
+def test_spot_crosses_with_a_base_fee_and_a_transfer():
+    eth = products.SpotPair("ETH", "USDC")
+    after = lambda minutes: START + dt.timedelta(minutes=minutes)
+    held = risk.PositionActivity(
+        "ETH",
+        eth,
+        closing_quantity=0.998,
+        closing_mark=risk.MarkPrice(END, 2200.0),
+        fills=[risk.PositionFill(after(5), 2.0, 2000.0, base_fee=0.002)],
+        transfers=[risk.PositionTransfer(after(20), -1.0, 2150.0)],
+    )
+    report = risk.explain_intraday_pnl([held], START, END, max_mark_age=FRESH)
+    row = {name: values[0] for name, values in report.records().to_dict().items()}
+    assert row["total"] == pytest.approx(0.998 * 2200 - 4000 + 2150)
+    assert (row["fees"], row["transfers"]) == pytest.approx((-4.0, -50.0))
+    assert (row["realised"], row["unrealised_transferred"]) == pytest.approx((0.0, 150.0))
+    with pytest.raises(ValueError, match="funding does not apply to a spot position"):
+        paid = risk.PositionActivity("ETH", eth, funding=[risk.FundingPayment(START, 1.0)])
+        risk.explain_intraday_pnl([paid], START, END, max_mark_age=FRESH)
+    with pytest.raises(TypeError):
+        risk.PositionActivity("ETH", "ETH/USDC")

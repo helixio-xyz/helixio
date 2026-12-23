@@ -359,10 +359,12 @@ fn helixio_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyReconciliation>()?;
     m.add_class::<PyResetPnl>()?;
     m.add_class::<intraday::PyLinearPerpetual>()?;
+    m.add_class::<intraday::PySpotPair>()?;
     m.add_class::<intraday::PyMarkPrice>()?;
-    m.add_class::<intraday::PyPerpetualFill>()?;
+    m.add_class::<intraday::PyPositionTransfer>()?;
+    m.add_class::<intraday::PyPositionFill>()?;
     m.add_class::<intraday::PyFundingPayment>()?;
-    m.add_class::<intraday::PyPerpetualActivity>()?;
+    m.add_class::<intraday::PyPositionActivity>()?;
     m.add_class::<intraday::PyIntradayPnl>()?;
     m.add_function(wrap_pyfunction!(intraday::explain_intraday_pnl, m)?)?;
     m.add_function(wrap_pyfunction!(predicted_pnl, m)?)?;

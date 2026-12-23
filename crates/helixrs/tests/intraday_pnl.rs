@@ -3,7 +3,8 @@
 
 use helixrs::{
     FundingPayment, IntradayPnl, IntradayPnlError, LinearPerpetual, LinearPerpetualTerms,
-    MarkFault, MarkPrice, PerpetualActivity, PerpetualError, PerpetualFill, explain_intraday_pnl,
+    MarkFault, MarkPrice, PerpetualError, PositionActivity, PositionFill, PositionTransfer,
+    SpotPair, explain_intraday_pnl,
 };
 use jiff::{SignedDuration, Timestamp};
 
@@ -28,12 +29,13 @@ fn mark(minute: i64, price: f64) -> MarkPrice {
     }
 }
 
-fn fill(minute: i64, quantity: f64, price: f64, fee: f64, fair: Option<f64>) -> PerpetualFill {
-    PerpetualFill {
+fn fill(minute: i64, quantity: f64, price: f64, fee: f64, fair: Option<f64>) -> PositionFill {
+    PositionFill {
         time: at(minute),
         quantity,
         price,
         fee,
+        base_fee: 0.0,
         reference_price: fair,
     }
 }
@@ -45,23 +47,24 @@ fn paid(minute: i64, amount: f64) -> FundingPayment {
     }
 }
 
-fn flat(label: &str) -> PerpetualActivity {
-    PerpetualActivity {
+fn flat(label: &str) -> PositionActivity {
+    PositionActivity {
         label: label.into(),
-        contract: LinearPerpetual::new(terms("BTC", 1.0)).unwrap(),
+        contract: LinearPerpetual::new(terms("BTC", 1.0)).unwrap().into(),
         opening_quantity: 0.0,
         closing_quantity: 0.0,
         opening_mark: None,
         closing_mark: None,
         opening_average_entry: None,
         fills: vec![],
+        transfers: vec![],
         funding: vec![],
     }
 }
 
 /// Long 2 from 90, marked 100; sells 0.5 at 104 when fair is 103; marked 110.
-fn partial_close() -> PerpetualActivity {
-    PerpetualActivity {
+fn partial_close() -> PositionActivity {
+    PositionActivity {
         opening_quantity: 2.0,
         closing_quantity: 1.5,
         opening_mark: Some(mark(0, 100.0)),
@@ -75,7 +78,7 @@ fn partial_close() -> PerpetualActivity {
 
 const FRESH: SignedDuration = SignedDuration::from_mins(5);
 
-fn explain(positions: &[PerpetualActivity]) -> Result<IntradayPnl, IntradayPnlError> {
+fn explain(positions: &[PositionActivity]) -> Result<IntradayPnl, IntradayPnlError> {
     explain_intraday_pnl(positions, at(0), at(60), FRESH)
 }
 
@@ -103,7 +106,7 @@ fn a_partial_close_matches_the_hand_calculation() {
 #[test]
 fn both_splits_sum_to_the_total_through_a_reversal() {
     // Short 3, buys 5 in two fills through zero, then adds 1.
-    let position = PerpetualActivity {
+    let position = PositionActivity {
         opening_quantity: -3.0,
         closing_quantity: 3.0,
         opening_mark: Some(mark(0, 50.0)),
@@ -136,14 +139,14 @@ fn both_splits_sum_to_the_total_through_a_reversal() {
 fn consecutive_windows_sum_to_one() {
     let whole = explain(&[partial_close()]).unwrap();
     // The boundary falls on the fill: only the later window holds it.
-    let first = PerpetualActivity {
+    let first = PositionActivity {
         closing_quantity: 2.0,
         closing_mark: Some(mark(20, 105.0)),
         fills: vec![],
         funding: vec![],
         ..partial_close()
     };
-    let second = PerpetualActivity {
+    let second = PositionActivity {
         opening_mark: Some(mark(20, 105.0)),
         ..partial_close()
     };
@@ -156,7 +159,7 @@ fn consecutive_windows_sum_to_one() {
     close(sum(|p| p.realised.unwrap()), 0.0);
     close(sum(|p| p.unrealised_change.unwrap()), 0.0);
 
-    let early = PerpetualActivity {
+    let early = PositionActivity {
         closing_quantity: 1.5,
         fills: partial_close().fills,
         ..first
@@ -172,7 +175,7 @@ fn consecutive_windows_sum_to_one() {
 
 #[test]
 fn a_round_trip_inside_the_window_needs_no_marks() {
-    let position = PerpetualActivity {
+    let position = PositionActivity {
         fills: vec![
             fill(5, 0.1, 100.0, 0.0, Some(101.0)),
             fill(6, 0.2, 100.0, 0.0, None),
@@ -195,9 +198,9 @@ fn a_round_trip_inside_the_window_needs_no_marks() {
 #[test]
 fn the_multiplier_scales_and_the_label_does_not_matter() {
     let base = explain(&[partial_close()]).unwrap();
-    let renamed = explain(&[PerpetualActivity {
+    let renamed = explain(&[PositionActivity {
         label: "other venue".into(),
-        contract: LinearPerpetual::new(terms("AAPL", 1.0)).unwrap(),
+        contract: LinearPerpetual::new(terms("AAPL", 1.0)).unwrap().into(),
         ..partial_close()
     }])
     .unwrap();
@@ -205,8 +208,8 @@ fn the_multiplier_scales_and_the_label_does_not_matter() {
     row.label = "BTC".into();
     assert_eq!(row, base.positions[0]);
 
-    let scaled = explain(&[PerpetualActivity {
-        contract: LinearPerpetual::new(terms("BTC", 10.0)).unwrap(),
+    let scaled = explain(&[PositionActivity {
+        contract: LinearPerpetual::new(terms("BTC", 10.0)).unwrap().into(),
         ..partial_close()
     }])
     .unwrap();
@@ -217,12 +220,12 @@ fn the_multiplier_scales_and_the_label_does_not_matter() {
 #[test]
 fn every_unusable_mark_is_named() {
     let positions = [
-        PerpetualActivity {
+        PositionActivity {
             opening_mark: None,
             closing_mark: Some(mark(50, 110.0)),
             ..partial_close()
         },
-        PerpetualActivity {
+        PositionActivity {
             label: "late".into(),
             closing_mark: Some(mark(61, 110.0)),
             ..partial_close()
@@ -249,7 +252,7 @@ fn every_unusable_mark_is_named() {
         ]
     );
     // A mark exactly as old as allowed is used.
-    let limit = PerpetualActivity {
+    let limit = PositionActivity {
         closing_mark: Some(mark(55, 110.0)),
         ..partial_close()
     };
@@ -258,7 +261,7 @@ fn every_unusable_mark_is_named() {
 
 #[test]
 fn an_unknown_entry_leaves_the_total() {
-    let report = explain(&[PerpetualActivity {
+    let report = explain(&[PositionActivity {
         opening_average_entry: None,
         ..partial_close()
     }])
@@ -270,9 +273,9 @@ fn an_unknown_entry_leaves_the_total() {
 
 #[test]
 fn inputs_that_do_not_agree_are_refused() {
-    let refused = |p: PerpetualActivity| explain(&[p]).unwrap_err();
+    let refused = |p: PositionActivity| explain(&[p]).unwrap_err();
     assert!(matches!(
-        refused(PerpetualActivity {
+        refused(PositionActivity {
             closing_quantity: 2.0,
             ..partial_close()
         }),
@@ -291,8 +294,8 @@ fn inputs_that_do_not_agree_are_refused() {
     let mut eur = terms("BTC", 1.0);
     eur.quote = "EURC".into();
     eur.settlement = "EURC".into();
-    let other = PerpetualActivity {
-        contract: LinearPerpetual::new(eur).unwrap(),
+    let other = PositionActivity {
+        contract: LinearPerpetual::new(eur).unwrap().into(),
         ..flat("EUR")
     };
     assert!(matches!(
@@ -337,4 +340,148 @@ fn a_contract_refuses_terms_and_sizes_it_cannot_hold() {
     }
     assert!(stepped.check_quantity(0.0015).is_err());
     assert!(stepped.check_quantity(f64::INFINITY).is_err());
+}
+
+fn moved(minute: i64, quantity: f64, price: f64, average_entry: Option<f64>) -> PositionTransfer {
+    PositionTransfer {
+        time: at(minute),
+        quantity,
+        price,
+        average_entry,
+    }
+}
+
+fn spot(label: &str) -> PositionActivity {
+    PositionActivity {
+        contract: SpotPair::new("ETH", "USDC").unwrap().into(),
+        ..flat(label)
+    }
+}
+
+/// Buys 2 at 2000 with 0.002 taken as the fee, sells 0.5 at 2100 for a fee of
+/// 1.05, sends 1 away at 2150 and holds 0.498 marked 2200.
+fn sender() -> PositionActivity {
+    let mut buy = fill(5, 2.0, 2000.0, 0.0, None);
+    buy.base_fee = 0.002;
+    PositionActivity {
+        closing_quantity: 0.498,
+        closing_mark: Some(mark(60, 2200.0)),
+        fills: vec![buy, fill(10, -0.5, 2100.0, 1.05, None)],
+        transfers: vec![moved(20, -1.0, 2150.0, None)],
+        ..spot("a")
+    }
+}
+
+#[test]
+fn spot_reconciles_through_a_purchase_a_partial_sale_and_a_transfer() {
+    let receiver = PositionActivity {
+        closing_quantity: 1.0,
+        closing_mark: Some(mark(60, 2200.0)),
+        transfers: vec![moved(20, 1.0, 2150.0, Some(2000.0))],
+        ..spot("b")
+    };
+    let report = explain(&[sender(), receiver]).unwrap();
+    let [a, b] = &report.positions[..] else {
+        panic!("two positions")
+    };
+    close(a.total, 294.55); // 0.498 × 2200 − 4000 + 1050 − 1.05 + 2150
+    close(a.fees, -5.05); // 0.002 × 2000 + 1.05
+    close(report.fills[0].fee, 4.0);
+    close(a.transfers, -50.0); // −1 × (2200 − 2150)
+    close(a.realised.unwrap(), 50.0); // the sale alone: 0.5 × 100
+    close(a.unrealised_change.unwrap(), 99.6); // 0.498 × 200
+    close(a.unrealised_transferred.unwrap(), 150.0); // 1 × (2150 − 2000)
+    close(a.residual, 0.0);
+
+    close(b.total, 50.0);
+    close(b.realised.unwrap(), 0.0);
+    close(b.unrealised_change.unwrap(), 200.0);
+    close(b.unrealised_transferred.unwrap(), -150.0);
+    close(b.closing_average_entry.unwrap(), 2000.0);
+
+    for row in [a, b] {
+        let lines = row.opening_move + row.fills + row.transfers + row.funding + row.fees;
+        close(lines, row.total);
+        let average = row.realised.unwrap()
+            + row.unrealised_change.unwrap()
+            + row.unrealised_transferred.unwrap();
+        close(average + row.funding + row.fees, row.total);
+    }
+
+    // The same book held in one account, with no transfer.
+    let whole = PositionActivity {
+        closing_quantity: 1.498,
+        transfers: vec![],
+        ..sender()
+    };
+    close(explain(&[whole]).unwrap().total(), report.total());
+}
+
+#[test]
+fn a_transfer_at_the_mark_of_the_moment_makes_no_pnl() {
+    let sent = PositionActivity {
+        opening_quantity: 3.0,
+        opening_mark: Some(mark(0, 2000.0)),
+        opening_average_entry: Some(1500.0),
+        transfers: vec![moved(0, -3.0, 2000.0, None)],
+        ..spot("a")
+    };
+    let row = explain(&[sent]).unwrap().positions.remove(0);
+    close(row.total, 0.0);
+    close(row.realised.unwrap(), 0.0);
+    close(row.unrealised_change.unwrap(), -1500.0);
+    close(row.unrealised_transferred.unwrap(), 1500.0);
+}
+
+#[test]
+fn a_transfer_through_zero_needs_the_entry_that_comes_with_it() {
+    // Short 1 perpetual from 100 receives 3 bought at 80, all at 90.
+    let through = |average_entry| PositionActivity {
+        opening_quantity: -1.0,
+        closing_quantity: 2.0,
+        opening_mark: Some(mark(0, 90.0)),
+        closing_mark: Some(mark(60, 95.0)),
+        opening_average_entry: Some(100.0),
+        transfers: vec![moved(30, 3.0, 90.0, average_entry)],
+        ..flat("BTC")
+    };
+    let row = explain(&[through(Some(80.0))]).unwrap().positions.remove(0);
+    close(row.total, 10.0); // −1 × 5 + 3 × 5
+    close(row.realised.unwrap(), 0.0);
+    close(row.unrealised_change.unwrap(), 20.0); // 2 × 15 − 10
+    close(row.unrealised_transferred.unwrap(), -10.0); // 10 out, 20 in
+    close(row.closing_average_entry.unwrap(), 80.0);
+
+    let unknown = explain(&[through(None)]).unwrap().positions.remove(0);
+    close(unknown.total, 10.0);
+    assert_eq!(unknown.realised, None);
+    assert_eq!(unknown.unrealised_transferred, None);
+}
+
+#[test]
+fn an_input_for_the_other_kind_of_contract_is_refused() {
+    let refused = |p: PositionActivity| explain(&[p]).unwrap_err();
+    assert!(matches!(
+        refused(PositionActivity {
+            funding: vec![paid(1, 1.0)],
+            ..spot("ETH")
+        }),
+        IntradayPnlError::NotForContract { .. }
+    ));
+    let mut charged = partial_close();
+    charged.fills[0].base_fee = 0.001;
+    assert!(matches!(
+        refused(charged),
+        IntradayPnlError::NotForContract { .. }
+    ));
+    assert!(matches!(
+        refused(PositionActivity {
+            opening_quantity: -1.0,
+            closing_quantity: -1.0,
+            ..spot("ETH")
+        }),
+        IntradayPnlError::ShortSpot { .. }
+    ));
+    assert!(SpotPair::new("ETH", "ETH").is_err());
+    assert!(SpotPair::new("", "USDC").is_err());
 }

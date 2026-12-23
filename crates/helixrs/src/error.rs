@@ -249,6 +249,7 @@ grouped! {
     crate::instruments::rates::CrossCurrencyError,
     crate::instruments::repack::RepackError,
     crate::instruments::repo::RepoError,
+    crate::instruments::spot::SpotPairError,
     crate::instruments::straddle::StraddleError,
     crate::instruments::structured::StructuredNoteError,
     crate::instruments::swaptions::SwaptionError,

@@ -26,8 +26,8 @@
 //! Run:  cargo run -p helixio-examples --example workflows-explain_intraday_perpetual_pnl
 
 use helixrs::{
-    FundingPayment, LinearPerpetual, LinearPerpetualTerms, MarkPrice, PerpetualActivity,
-    PerpetualFill, Result, explain_intraday_pnl,
+    FundingPayment, LinearPerpetual, LinearPerpetualTerms, MarkPrice, PositionActivity,
+    PositionFill, Result, explain_intraday_pnl,
 };
 use jiff::{SignedDuration, Timestamp};
 
@@ -52,17 +52,18 @@ fn main() -> Result<()> {
     let start: Timestamp = "2026-12-23T09:00:00Z".parse().expect("a real time");
     let after = |hours| start + SignedDuration::from_hours(hours);
     let end = after(8);
-    let fill = |hours, quantity, price, fee, reference| PerpetualFill {
+    let fill = |hours, quantity, price, fee, reference| PositionFill {
         time: after(hours),
         quantity,
         price,
         fee,
+        base_fee: 0.0,
         reference_price: Some(reference),
     };
     let positions = [
-        PerpetualActivity {
+        PositionActivity {
             label: "BTC".into(),
-            contract: btc,
+            contract: btc.into(),
             opening_quantity: 2.0,
             closing_quantity: 1.5,
             opening_mark: Some(MarkPrice {
@@ -75,14 +76,15 @@ fn main() -> Result<()> {
             }),
             opening_average_entry: Some(98_000.0),
             fills: vec![fill(3, -0.5, 100_620.0, 20.0, 100_600.0)],
+            transfers: vec![],
             funding: vec![FundingPayment {
                 time: after(7),
                 amount: -15.0,
             }],
         },
-        PerpetualActivity {
+        PositionActivity {
             label: "AAPL".into(),
-            contract: aapl,
+            contract: aapl.into(),
             opening_quantity: 0.0,
             closing_quantity: 0.0,
             opening_mark: None,
@@ -92,6 +94,7 @@ fn main() -> Result<()> {
                 fill(1, 100.0, 250.0, 5.0, 250.05),
                 fill(5, -100.0, 252.0, 5.0, 251.98),
             ],
+            transfers: vec![],
             funding: vec![],
         },
     ];

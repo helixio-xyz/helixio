@@ -1316,6 +1316,12 @@ CLASSIFICATION: dict[str, tuple[str, str, object]] = _classify([
         _perpetual().settlement,
         hlx.products.LinearPerpetual(
             "BTC", quote="USDC", settlement=_perpetual().settlement).settlement))),
+    ("SpotPair.base", _rt("SpotPair", lambda: (
+        hlx.products.SpotPair("ETH", "USDC").base,
+        hlx.products.SpotPair(hlx.products.SpotPair("ETH", "USDC").base, "USDC").base))),
+    ("SpotPair.quote", _rt("SpotPair", lambda: (
+        hlx.products.SpotPair("ETH", "USDC").quote,
+        hlx.products.SpotPair("ETH", hlx.products.SpotPair("ETH", "USDC").quote).quote))),
     ("ResetPnl.records", (OPEN, "the index key a print is filed under — the fixing "
                             "store's, which the caller published it under", None)),
     ("SabrFit.diagnostics", (OPEN, "a table whose text columns are flags — "
