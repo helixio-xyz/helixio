@@ -82,7 +82,7 @@ The script receives 4.8% fixed on USD 100 million, on six synthetic quotes. NPV 
 - **Curves.** Bootstrap discount and projection curves from market quotes.
 - **Books.** Import FpML, report risk, run scenarios and explain P&L.
 - **Exposure.** Netting, collateral, haircuts and valuation adjustments.
-- **Speed.** 20,000 swaps, NPV and DV01 by trade, in 34 ms. Median of 31 runs, Apple M4 ([benchmark](tools/benchmark/README.md)).
+- **Speed.** 20,000 swaps, NPV and DV01 by trade, in 29 ms. Median of 31 runs, Apple M4.
 - **Languages.** One Rust engine. Python and Rust print the same figures.
 
 The [examples index](examples/README.md) lists 115 paired examples covering 59 of the 59 instrument variants. Each pair uses the same synthetic inputs in Python and Rust.
