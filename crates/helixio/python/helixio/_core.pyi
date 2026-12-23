@@ -5836,6 +5836,113 @@ class ResetPnl:
         the explain's `resets` leg carries.
         """
 
+class LinearPerpetual:
+    """A linear perpetual future on any underlying, with no expiry.
+
+    `multiplier` is units of the underlying per contract. `quote` and
+    `settlement` name assets, such as ``"USDC"``, and must match: inverse and
+    quanto contracts raise `ValueError`. `quantity_increment` is the smallest
+    step in size, where the venue states one."""
+
+    def __init__(
+        self,
+        underlying: str,
+        *,
+        quote: str,
+        settlement: str,
+        multiplier: float = 1.0,
+        quantity_increment: float | None = None,
+    ) -> None: ...
+    @property
+    def underlying(self) -> str:
+        """What the contract is on."""
+    @property
+    def quote(self) -> str:
+        """The asset prices are quoted in."""
+    @property
+    def settlement(self) -> str:
+        """The asset P&L, funding and fees are paid in."""
+    @property
+    def multiplier(self) -> float:
+        """Units of the underlying per contract."""
+    @property
+    def quantity_increment(self) -> float | None:
+        """The smallest step in size, in contracts, or `None`."""
+    def check_quantity(self, quantity: float) -> None:
+        """Raises `ValueError` unless `quantity` is finite and a whole number of
+        quantity increments."""
+    def notional(self, quantity: float, price: float) -> float:
+        """The signed notional of `quantity` contracts at `price`, in the
+        settlement asset."""
+
+class MarkPrice:
+    """A price and the time it was observed. The time needs a time zone."""
+
+    def __init__(self, time: datetime.datetime, price: float) -> None: ...
+
+class PerpetualFill:
+    """One execution. `quantity` is signed, positive for a buy. `fee` is the
+    amount paid, so a rebate is negative. `reference_price` is fair value when
+    it traded; without it the fill's edge is unavailable."""
+
+    def __init__(
+        self,
+        time: datetime.datetime,
+        quantity: float,
+        price: float,
+        *,
+        fee: float = 0.0,
+        reference_price: float | None = None,
+    ) -> None: ...
+
+class FundingPayment:
+    """Funding in the settlement asset, positive when received."""
+
+    def __init__(self, time: datetime.datetime, amount: float) -> None: ...
+
+class PerpetualActivity:
+    """One position over a window: the signed size and mark at each end, and the
+    fills and funding in between.
+
+    A mark is needed where the size beside it is not zero.
+    `opening_average_entry` is needed for realised and unrealised P&L unless
+    the position opened flat. Cash from a venue settling unrealised P&L is not
+    P&L and is left out."""
+
+    def __init__(
+        self,
+        label: str,
+        contract: LinearPerpetual,
+        *,
+        opening_quantity: float = 0.0,
+        closing_quantity: float = 0.0,
+        opening_mark: MarkPrice | None = None,
+        closing_mark: MarkPrice | None = None,
+        opening_average_entry: float | None = None,
+        fills: list[PerpetualFill] | None = None,
+        funding: list[FundingPayment] | None = None,
+    ) -> None: ...
+
+class IntradayPnl:
+    """P&L between two UTC times: a row per position and a row per fill."""
+
+    @property
+    def settlement(self) -> str | None:
+        """The asset every amount is in, or `None` without positions."""
+    def records(self) -> Records:
+        """One row per position. `opening_move`, `fills`, `funding`, `fees` and
+        `residual` sum to `total`, and so do `realised`, `unrealised_change`,
+        `funding` and `fees`. Fees are negative when paid. A figure whose input
+        is unknown is `nan`."""
+    def fill_records(self) -> Records:
+        """One row per fill, before its fee: `edge` against fair value and
+        `market_move` since, which sum to `pnl`. `fee` is the amount paid and
+        `time` is RFC 3339 text in UTC."""
+    def total(self) -> float:
+        """The positions' totals summed."""
+    def residual(self) -> float:
+        """The positions' residuals summed: round-off, for linear contracts."""
+
 def zero_coupon_bond(
     currency: str,
     calc_method: int,
@@ -9624,6 +9731,23 @@ def calibrate_hull_white_and_pin(
 ) -> tuple[MarketContext, HullWhiteFit]:
     """The fit, and the market with its σ and mean reversion pinned — ready to
     price the callable it was fitted to.
+    """
+def explain_intraday_pnl(
+    positions: list[PerpetualActivity],
+    start: datetime.datetime,
+    end: datetime.datetime,
+    *,
+    max_mark_age: datetime.timedelta,
+) -> IntradayPnl:
+    """Explains the P&L of `positions` from `start`, included, to `end`,
+    excluded: closing value less opening value plus net cash from fills, fees
+    and funding.
+
+    A mark may be up to `max_mark_age` old at the time it is used and may not
+    come after it. A position that ends flat needs no closing mark.
+
+    Raises `ValueError` for an invalid input, for sizes that do not reconcile
+    and for marks that cannot be used, naming each. Times need a time zone.
     """
 def reset_pnl(book: Book, start: MarketContext, end: MarketContext) -> ResetPnl:
     """The reset P&L of `book` from `start` to `end`: one row per print `end`

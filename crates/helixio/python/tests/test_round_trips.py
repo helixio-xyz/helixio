@@ -142,6 +142,10 @@ def _future_option(premium_style, exercise="american") -> hlx.Instrument:
     )
 
 
+def _perpetual() -> hlx.products.LinearPerpetual:
+    return hlx.products.LinearPerpetual("BTC", quote="USDC", settlement="USDC")
+
+
 def _book() -> hlx.Book:
     return hlx.Book().add("t1", _swap(), 1.0)
 
@@ -1297,6 +1301,21 @@ CLASSIFICATION: dict[str, tuple[str, str, object]] = _classify([
                                          "each row: a sentence, not a spelling", None)),
     ("PredictedPnl.records", (OPEN, "as RiskFrame.risk", None)),
     ("simulate_repack_gap_risk", (OPEN, "as RiskFrame.risk", None)),
+    ("IntradayPnl.records", (OPEN, "the label the caller gave each position", None)),
+    ("IntradayPnl.fill_records", (OPEN, "the caller's label, and a time as RFC 3339 text", None)),
+    ("IntradayPnl.settlement", (OPEN, "the asset the caller's contracts name", None)),
+    ("LinearPerpetual.underlying", _rt("LinearPerpetual", lambda: (
+        _perpetual().underlying,
+        hlx.products.LinearPerpetual(
+            _perpetual().underlying, quote="USDC", settlement="USDC").underlying))),
+    ("LinearPerpetual.quote", _rt("LinearPerpetual", lambda: (
+        _perpetual().quote,
+        hlx.products.LinearPerpetual(
+            "BTC", quote=_perpetual().quote, settlement="USDC").quote))),
+    ("LinearPerpetual.settlement", _rt("LinearPerpetual", lambda: (
+        _perpetual().settlement,
+        hlx.products.LinearPerpetual(
+            "BTC", quote="USDC", settlement=_perpetual().settlement).settlement))),
     ("ResetPnl.records", (OPEN, "the index key a print is filed under — the fixing "
                             "store's, which the caller published it under", None)),
     ("SabrFit.diagnostics", (OPEN, "a table whose text columns are flags — "
