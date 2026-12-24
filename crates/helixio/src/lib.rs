@@ -360,6 +360,9 @@ fn helixio_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyResetPnl>()?;
     m.add_class::<intraday::PyLinearPerpetual>()?;
     m.add_class::<intraday::PySpotPair>()?;
+    m.add_class::<intraday::PyListedOption>()?;
+    m.add_class::<intraday::PyOptionMarket>()?;
+    m.add_class::<intraday::PyOptionSettlement>()?;
     m.add_class::<intraday::PyMarkPrice>()?;
     m.add_class::<intraday::PyPositionTransfer>()?;
     m.add_class::<intraday::PyPositionFill>()?;

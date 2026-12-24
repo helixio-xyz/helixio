@@ -146,6 +146,13 @@ def _perpetual() -> hlx.products.LinearPerpetual:
     return hlx.products.LinearPerpetual("BTC", quote="USDC", settlement="USDC")
 
 
+def _listed_option(**terms) -> hlx.products.ListedOption:
+    given = {"underlying": "BTC", "quote": "USDC"} | terms
+    expiry = datetime.datetime(2026, 12, 25, 8, tzinfo=datetime.timezone.utc)
+    return hlx.products.ListedOption(
+        given["underlying"], quote=given["quote"], strike=100.0, expiry=expiry, kind="call")
+
+
 def _book() -> hlx.Book:
     return hlx.Book().add("t1", _swap(), 1.0)
 
@@ -1302,6 +1309,7 @@ CLASSIFICATION: dict[str, tuple[str, str, object]] = _classify([
     ("PredictedPnl.records", (OPEN, "as RiskFrame.risk", None)),
     ("simulate_repack_gap_risk", (OPEN, "as RiskFrame.risk", None)),
     ("IntradayPnl.records", (OPEN, "the label the caller gave each position", None)),
+    ("IntradayPnl.option_records", (OPEN, "the label the caller gave each position", None)),
     ("IntradayPnl.fill_records", (OPEN, "the caller's label, and a time as RFC 3339 text", None)),
     ("IntradayPnl.settlement", (OPEN, "the asset the caller's contracts name", None)),
     ("LinearPerpetual.underlying", _rt("LinearPerpetual", lambda: (
@@ -1316,6 +1324,11 @@ CLASSIFICATION: dict[str, tuple[str, str, object]] = _classify([
         _perpetual().settlement,
         hlx.products.LinearPerpetual(
             "BTC", quote="USDC", settlement=_perpetual().settlement).settlement))),
+    ("ListedOption.underlying", _rt("ListedOption", lambda: (
+        _listed_option().underlying,
+        _listed_option(underlying=_listed_option().underlying).underlying))),
+    ("ListedOption.quote", _rt("ListedOption", lambda: (
+        _listed_option().quote, _listed_option(quote=_listed_option().quote).quote))),
     ("SpotPair.base", _rt("SpotPair", lambda: (
         hlx.products.SpotPair("ETH", "USDC").base,
         hlx.products.SpotPair(hlx.products.SpotPair("ETH", "USDC").base, "USDC").base))),

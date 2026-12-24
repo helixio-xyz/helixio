@@ -1,10 +1,11 @@
-//! P&L between two UTC times, and the perpetual contract it reads.
+//! P&L between two UTC times, and the contracts it reads.
 
 use jiff::{SignedDuration, Timestamp};
 use pyo3::prelude::*;
 
 use crate::exceptions::value_err;
 use crate::records;
+use crate::vocab::Named;
 
 /// A linear perpetual future on any underlying, with no expiry.
 ///
@@ -126,11 +127,146 @@ impl PySpotPair {
     }
 }
 
-/// Either contract a position can hold.
+/// The market an option's model value is read from, observed at `time`.
+///
+/// `forward` is the underlying's forward price for the option's expiry, and at
+/// expiry the price it settles against. `vol` is lognormal, a decimal per year
+/// of 365 days, and is not read at expiry. `discount` is the factor to the
+/// option's payment. The time needs a time zone.
+#[pyclass(name = "OptionMarket", module = "helixio.risk", frozen, from_py_object)]
+#[derive(Clone)]
+pub struct PyOptionMarket(helixrs::OptionMarket);
+
+#[pymethods]
+impl PyOptionMarket {
+    #[new]
+    #[pyo3(signature = (time, forward, vol, *, discount = 1.0))]
+    fn new(time: Timestamp, forward: f64, vol: f64, discount: f64) -> Self {
+        Self(helixrs::OptionMarket {
+            time,
+            forward,
+            vol,
+            discount,
+        })
+    }
+
+    fn __repr__(&self) -> String {
+        let m = &self.0;
+        format!(
+            "OptionMarket({}, forward={}, vol={}, discount={})",
+            m.time, m.forward, m.vol, m.discount
+        )
+    }
+}
+
+/// A cash-settled `kind` (`call` or `put`) that expires at an instant.
+///
+/// `expiry` is a time with a time zone, as the venue states it, so the option
+/// keeps its value through its last day. `strike`, premiums and settlement are
+/// in `quote`, per unit of the underlying, and `multiplier` is units of the
+/// underlying per contract. For an option that expires on a date, see
+/// `equity_option`.
+#[pyclass(
+    name = "ListedOption",
+    module = "helixio.products",
+    frozen,
+    from_py_object
+)]
+#[derive(Clone)]
+pub struct PyListedOption(helixrs::ListedOption);
+
+#[pymethods]
+impl PyListedOption {
+    #[new]
+    #[pyo3(signature = (underlying, *, quote, strike, expiry, kind, multiplier = 1.0))]
+    fn new(
+        underlying: String,
+        quote: String,
+        strike: f64,
+        expiry: Timestamp,
+        kind: Named<helixrs::OptionKind>,
+        multiplier: f64,
+    ) -> PyResult<Self> {
+        helixrs::ListedOption::new(helixrs::ListedOptionTerms {
+            underlying,
+            quote,
+            strike,
+            expiry,
+            kind: kind.0,
+            multiplier,
+        })
+        .map(Self)
+        .map_err(value_err)
+    }
+
+    fn __repr__(&self) -> String {
+        let t = self.0.terms();
+        format!(
+            "ListedOption({} {} {}, expiry={}, quote={}, multiplier={})",
+            t.underlying, t.strike, t.kind, t.expiry, t.quote, t.multiplier
+        )
+    }
+
+    /// What the option is on.
+    #[getter]
+    fn underlying(&self) -> &str {
+        &self.0.terms().underlying
+    }
+
+    /// The asset the strike, premiums and settlement are in.
+    #[getter]
+    fn quote(&self) -> &str {
+        &self.0.terms().quote
+    }
+
+    /// The strike, per unit of the underlying.
+    #[getter]
+    fn strike(&self) -> f64 {
+        self.0.terms().strike
+    }
+
+    /// The instant it expires, in UTC.
+    #[getter]
+    fn expiry(&self) -> Timestamp {
+        self.0.terms().expiry
+    }
+
+    /// Call or put.
+    #[getter]
+    fn kind(&self) -> crate::products::PyOptionKind {
+        self.0.terms().kind.into()
+    }
+
+    /// Units of the underlying per contract.
+    #[getter]
+    fn multiplier(&self) -> f64 {
+        self.0.terms().multiplier
+    }
+
+    /// Years of 365 days from `at` to expiry: zero at expiry, negative after.
+    fn expiry_years(&self, at: Timestamp) -> f64 {
+        self.0.expiry_years(at)
+    }
+
+    /// The Black-76 value of a European option at `at`, per unit of the
+    /// underlying: the intrinsic value at expiry. Raises `ValueError` after
+    /// expiry.
+    fn model_price(&self, market: &PyOptionMarket, at: Timestamp) -> PyResult<f64> {
+        self.0.model_price(&market.0, at).map_err(value_err)
+    }
+
+    /// The signed value of `quantity` contracts at `price`, in the quote asset.
+    fn notional(&self, quantity: f64, price: f64) -> f64 {
+        self.0.notional(quantity, price)
+    }
+}
+
+/// Any contract a position can hold.
 #[derive(FromPyObject)]
 pub(crate) enum ContractArg {
     Perpetual(PyLinearPerpetual),
     Spot(PySpotPair),
+    Option(PyListedOption),
 }
 
 /// A price and the time it was observed. The time needs a time zone.
@@ -232,6 +368,36 @@ impl PyPositionTransfer {
     }
 }
 
+/// An expired option paid out. `quantity` is the signed change in size, the
+/// opposite of the size held, which must all settle. `price` is the cash per
+/// unit of the underlying, zero for an option that ends worthless. `time` is at
+/// expiry or after.
+#[pyclass(
+    name = "OptionSettlement",
+    module = "helixio.risk",
+    frozen,
+    from_py_object
+)]
+#[derive(Clone)]
+pub struct PyOptionSettlement(helixrs::OptionSettlement);
+
+#[pymethods]
+impl PyOptionSettlement {
+    #[new]
+    fn new(time: Timestamp, quantity: f64, price: f64) -> Self {
+        Self(helixrs::OptionSettlement {
+            time,
+            quantity,
+            price,
+        })
+    }
+
+    fn __repr__(&self) -> String {
+        let s = &self.0;
+        format!("OptionSettlement({}, {} @ {})", s.time, s.quantity, s.price)
+    }
+}
+
 /// Funding in the settlement asset, positive when received.
 #[pyclass(
     name = "FundingPayment",
@@ -275,12 +441,17 @@ impl PyFeePayment {
 /// One position over a window: the signed size and mark at each end, and the
 /// fills, transfers, funding and other fees in between.
 ///
-/// `contract` is a `LinearPerpetual` or a `SpotPair`. A spot holding takes no
+/// `contract` is a `LinearPerpetual`, a `SpotPair` or a `ListedOption`. A spot holding takes no
 /// funding. It may be negative, and interest on an asset borrowed is then given
 /// in `fees`. A mark is needed where the size beside it is not zero.
 /// `opening_average_entry` is needed for realised and unrealised P&L unless
 /// the position opened flat. Cash from a venue settling a perpetual's
 /// unrealised P&L is not P&L and is left out.
+///
+/// An option held to expiry needs its `settlement`: after it expires it has no
+/// mark. `opening_market` and `closing_market` explain why an option's opening
+/// size moved, given together; the closing one is read at the end, or when the
+/// position went flat or the option expired, whichever is first.
 #[pyclass(
     name = "PositionActivity",
     module = "helixio.risk",
@@ -295,7 +466,8 @@ impl PyPositionActivity {
     #[new]
     #[pyo3(signature = (label, contract, *, opening_quantity = 0.0, closing_quantity = 0.0,
         opening_mark = None, closing_mark = None, opening_average_entry = None, fills = None,
-        transfers = None, funding = None, fees = None))]
+        transfers = None, funding = None, fees = None, settlement = None,
+        opening_market = None, closing_market = None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         label: String,
@@ -309,12 +481,16 @@ impl PyPositionActivity {
         transfers: Option<Vec<PyPositionTransfer>>,
         funding: Option<Vec<PyFundingPayment>>,
         fees: Option<Vec<PyFeePayment>>,
+        settlement: Option<PyOptionSettlement>,
+        opening_market: Option<PyOptionMarket>,
+        closing_market: Option<PyOptionMarket>,
     ) -> Self {
         Self(helixrs::PositionActivity {
             label,
             contract: match contract {
                 ContractArg::Perpetual(c) => c.0.into(),
                 ContractArg::Spot(c) => c.0.into(),
+                ContractArg::Option(c) => c.0.into(),
             },
             opening_quantity,
             closing_quantity,
@@ -333,6 +509,9 @@ impl PyPositionActivity {
                 .map(|p| p.0)
                 .collect(),
             fees: fees.unwrap_or_default().into_iter().map(|p| p.0).collect(),
+            settlement: settlement.map(|s| s.0),
+            opening_market: opening_market.map(|m| m.0),
+            closing_market: closing_market.map(|m| m.0),
         })
     }
 
@@ -373,9 +552,24 @@ impl PyIntradayPnl {
     /// One row per position. `opening_move`, `fills`, `transfers`, `funding`,
     /// `fees` and `residual` sum to `total`, and so do `realised`,
     /// `unrealised_change`, `unrealised_transferred`, `funding` and `fees`.
-    /// Fees are negative when paid. A figure whose input is unknown is `nan`.
+    /// Fees are negative when paid. `settlement_cash` is what an option paid at
+    /// expiry, already in the lines. A figure whose input is unknown is `nan`.
     fn records(&self) -> records::PyRecords {
         records::PyRecords::new(self.0.records())
+    }
+
+    /// One row per option whose markets were given: why its `opening_move`
+    /// happened.
+    ///
+    /// `model_move`, from a European Black-76 value, and `basis_move`, the
+    /// change in mark less model, sum to `opening_move`. `theta` is time passing
+    /// alone. `delta`, `gamma`, `vega` and `volga` are the moves in forward and
+    /// volatility, `cross` their second-order effects together and with time,
+    /// and `discounting` the discount factor's. With `higher_order`, what these
+    /// leave, they sum to `model_move`. The two model prices are per unit of
+    /// the underlying.
+    fn option_records(&self) -> records::PyRecords {
+        records::PyRecords::new(self.0.option_records())
     }
 
     /// One row per fill, before its fee: `edge` against fair value and
@@ -390,18 +584,19 @@ impl PyIntradayPnl {
         self.0.total()
     }
 
-    /// The positions' residuals summed: round-off, for linear contracts.
+    /// The positions' residuals summed, which is round-off. What a model leaves
+    /// of an option's move is `higher_order` in `option_records`.
     fn residual(&self) -> f64 {
         self.0.residual()
     }
 }
 
 /// Explains the P&L of `positions` from `start`, included, to `end`,
-/// excluded: closing value less opening value plus net cash from fills, fees
-/// and funding.
+/// excluded: closing value less opening value plus net cash from fills, fees,
+/// funding and option settlements.
 ///
 /// A mark may be up to `max_mark_age` old at the time it is used and may not
-/// come after it. A position that ends flat needs no closing mark. A transfer
+/// come after it, and so may an option market. A position that ends flat needs no closing mark. A transfer
 /// adds no P&L when it happens.
 ///
 /// Raises `ValueError` for an invalid input, for sizes that do not reconcile

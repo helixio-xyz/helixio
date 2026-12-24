@@ -49,19 +49,7 @@ fn paid(minute: i64, amount: f64) -> FundingPayment {
 }
 
 fn flat(label: &str) -> PositionActivity {
-    PositionActivity {
-        label: label.into(),
-        contract: LinearPerpetual::new(terms("BTC", 1.0)).unwrap().into(),
-        opening_quantity: 0.0,
-        closing_quantity: 0.0,
-        opening_mark: None,
-        closing_mark: None,
-        opening_average_entry: None,
-        fills: vec![],
-        transfers: vec![],
-        funding: vec![],
-        fees: vec![],
-    }
+    PositionActivity::new(label, LinearPerpetual::new(terms("BTC", 1.0)).unwrap())
 }
 
 /// Long 2 from 90, marked 100; sells 0.5 at 104 when fair is 103; marked 110.

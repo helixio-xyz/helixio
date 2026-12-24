@@ -24,6 +24,7 @@ pub mod equity;
 pub mod fee;
 pub mod financing;
 pub mod fx;
+pub mod listed_option;
 pub mod money_market;
 pub mod mortgage;
 pub mod perpetual;

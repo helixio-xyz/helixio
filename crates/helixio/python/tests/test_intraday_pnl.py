@@ -118,3 +118,43 @@ def test_a_separate_fee_a_short_spot_holding_and_a_sequence_cross():
     assert (row["total"], row["fees"]) == pytest.approx((47.0, -3.0))
     # Sent before the sale, all of the opening gain leaves unrealised.
     assert (row["realised"], row["unrealised_transferred"]) == pytest.approx((0.0, 200.0))
+
+
+def test_an_option_crosses_with_its_markets_and_settlement():
+    expiry = START + dt.timedelta(minutes=30)
+    call = products.ListedOption(
+        "BTC", quote="USDC", strike=100.0, expiry=expiry, kind="call", multiplier=2.0
+    )
+    opening = risk.OptionMarket(START, 104.0, 0.5, discount=0.5)
+    held = {
+        "opening_quantity": 3.0,
+        "opening_mark": risk.MarkPrice(START, 4.5),
+        "opening_average_entry": 4.0,
+    }
+    settled = risk.PositionActivity(
+        "call",
+        call,
+        settlement=risk.OptionSettlement(expiry, -3.0, 7.0),
+        opening_market=opening,
+        closing_market=risk.OptionMarket(expiry, 107.0, 0.5),
+        **held,
+    )
+    report = risk.explain_intraday_pnl([settled], START, END, max_mark_age=FRESH)
+    row = {name: values[0] for name, values in report.records().to_dict().items()}
+    assert (row["total"], row["settlement_cash"], row["realised"]) == pytest.approx((15.0, 42.0, 18.0))
+    why = {name: values[0] for name, values in report.option_records().to_dict().items()}
+    assert why["closing_model_price"] == pytest.approx(7.0)
+    assert why["opening_model_price"] == call.model_price(opening, START)
+    assert why["model_move"] + why["basis_move"] == pytest.approx(row["opening_move"])
+    model = ("theta", "delta", "gamma", "vega", "volga", "cross", "discounting", "higher_order")
+    assert sum(why[part] for part in model) == pytest.approx(why["model_move"])
+
+    unsettled = risk.PositionActivity("call", call, closing_quantity=3.0, **held)
+    with pytest.raises(ValueError, match="call at .*: the option expired at .* and has not settled"):
+        risk.explain_intraday_pnl([unsettled], START, END, max_mark_age=FRESH)
+    with pytest.raises(ValueError, match="expired"):
+        call.model_price(opening, END)
+    assert call.expiry_years(START) == pytest.approx(0.5 / 24 / 365)
+    assert call.notional(-1.0, 3.0) == -6.0
+    assert (call.strike, call.multiplier, call.expiry) == (100.0, 2.0, expiry)
+    assert call.kind == products.OptionKind.Call

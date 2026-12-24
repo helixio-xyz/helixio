@@ -156,10 +156,11 @@ pub use crate::analytics::exposure::{
     ValuationAdjustments, WrongWayRisk,
 };
 pub use crate::analytics::intraday::{
-    FeePayment, FillPnl, FundingPayment, IntradayPnl, IntradayPnlError, LinearContract, MarkFault,
-    MarkPrice, MarkProblem, PositionActivity, PositionFill, PositionPnl, PositionTransfer,
-    explain_intraday_pnl,
+    FeePayment, FillPnl, FundingPayment, IntradayPnl, IntradayPnlError, MarkFault, MarkPrice,
+    MarkProblem, OptionSettlement, PositionActivity, PositionContract, PositionFill, PositionPnl,
+    PositionTransfer, explain_intraday_pnl,
 };
+pub use crate::analytics::option_move::OptionMove;
 pub use crate::analytics::pnl::{
     ExplainLeg, ExplainReport, GammaTerms, LayoutMismatch, MarketDiff, PnlError, PredictedPnl,
     Published, Reconciliation, ReconciliationRow, ResetPnl, ResetRow, default_order, explain_pnl,
@@ -279,6 +280,9 @@ pub use crate::instruments::financing::{
 pub use crate::instruments::fx::{
     FxBarrier, FxError, FxExotic, FxForward, FxOption, FxOptionDiagnostics, FxOptionError,
     FxPayoff, FxSwap, Settlement, Strike,
+};
+pub use crate::instruments::listed_option::{
+    ListedOption, ListedOptionError, ListedOptionTerms, OptionMarket,
 };
 pub use crate::instruments::money_market::{
     Amortisation, CallableMoneyMarket, CreditLinkedMoneyMarket, MoneyMarket, MoneyMarketDirection,

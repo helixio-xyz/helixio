@@ -104,6 +104,7 @@ mod inflation_swap_dates;
 mod inflation_swaps;
 mod interpolation_cost;
 mod interpolation_risk;
+mod intraday_options;
 mod intraday_pnl;
 mod irregular_first_coupons;
 mod isda_conventions;

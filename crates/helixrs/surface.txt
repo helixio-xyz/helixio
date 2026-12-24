@@ -96,10 +96,13 @@ collapses_into  GammaTerms                            risk.PredictedPnl         
 collapses_into  ExplainLeg                            risk.ExplainReport                                                         # the leg's label, crossing as the `axis` cell of legs() and of the reconciliation's rows(): `resets`, the axis, or empty
 collapses_into  ResetRow                              risk.ResetPnl                                                              # one row, crossing inside the report's rows() table, its fields the columns
 collapses_into  LinearPerpetualTerms                  products.LinearPerpetual                                                    # the constructor's keywords, read back as its properties
+collapses_into  ListedOptionTerms                     products.ListedOption                                                    # the constructor's keywords, read back as its properties
 collapses_into  PerpetualError                        ValueError                                                                  # terms or a size the contract refuses: a caller input
-collapses_into  LinearContract                        risk.PositionActivity                                                       # the contract argument: a LinearPerpetual or a SpotPair
+collapses_into  ListedOptionError                     ValueError                                                                  # terms or a size the contract refuses: a caller input
+collapses_into  PositionContract                      risk.PositionActivity                                                       # the contract argument: a LinearPerpetual, a SpotPair or a ListedOption
 collapses_into  SpotPairError                         ValueError                                                                  # names the pair refuses: a caller input
 collapses_into  PositionPnl                           risk.IntradayPnl                                                            # one row of records(), its fields the columns
+collapses_into  OptionMove                            risk.IntradayPnl                                                            # one row of option_records(), its fields the columns
 collapses_into  FillPnl                               risk.IntradayPnl                                                            # one row of fill_records(), its fields the columns
 collapses_into  IntradayPnlError                      ValueError                                                                  # an invalid, unreconciled or unmarked input, named in the message
 collapses_into  MarkProblem                           ValueError                                                                  # one entry of the message listing every mark that cannot be used

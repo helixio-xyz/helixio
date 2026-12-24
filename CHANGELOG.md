@@ -4,16 +4,23 @@
 
 ### Added
 
-- `risk.explain_intraday_pnl` explains the P&L of linear perpetuals and spot
-  holdings between two UTC times when positions change in between. It takes
-  marks, fills, transfers and funding from the caller and splits the total into
+- `risk.explain_intraday_pnl` explains the P&L of linear perpetuals, spot
+  holdings and cash-settled options between two UTC times when positions change in between. It takes
+  marks, fills, transfers, funding and settlements from the caller and splits the total into
   the opening position's move, each fill's edge and move since, transfers,
   funding, fees and a residual, with realised and unrealised P&L at average
   cost beside them. A transfer adds no P&L when it happens, and a fee can be
-  paid in the asset bought or charged apart from any fill. `products.LinearPerpetual` and `products.SpotPair`
-  hold the contracts, for any underlying. Options, inverse and quanto
-  contracts, and interest on borrowed assets are not covered. The date-based `explain_pnl`
-  is unchanged.
+  paid in the asset bought or charged apart from any fill. `products.LinearPerpetual`, `products.SpotPair`
+  and `products.ListedOption` hold the contracts, for any underlying. Inverse and
+  quanto contracts, and interest on borrowed assets are not covered. The date-based
+  `explain_pnl` is unchanged.
+- `products.ListedOption` expires at a UTC time and not on a date, so it keeps
+  its value through its last day and then settles once, by a
+  `risk.OptionSettlement`. Given a `risk.OptionMarket` at both ends,
+  `IntradayPnl.option_records` splits the opening size's move into theta, delta,
+  gamma, vega, volga, cross effects, discounting and higher orders of a European
+  Black-76 value, with the change in mark less model beside them. Early exercise
+  and physical delivery are not covered.
 
 ### Fixed
 
