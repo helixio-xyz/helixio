@@ -2,7 +2,8 @@
 
 ## 0.2.2
 
-The same code as 0.2.1, with the source archive that 0.2.1 lacks on PyPI.
+The same code as 0.2.1. PyPI has wheels only for both versions. The 0.2.2 source
+archive is attached to its GitHub release.
 
 ## 0.2.1
 

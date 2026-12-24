@@ -26,8 +26,9 @@ pip install helixio==0.2.2
 pip install "helixio[polars]==0.2.2"
 ```
 
-On a platform without a wheel, pip builds from source and needs a Rust
-toolchain (1.100 or later) on the path.
+PyPI has wheels only for 0.2.2. On a platform without a wheel, install the source
+archive from the [GitHub release](https://github.com/helixio-xyz/helixio/releases/tag/v0.2.2)
+with a Rust toolchain (1.100 or later) on the path.
 
 Install the `polars` or `pandas` extra to use `Records.to_polars()` or
 `Records.to_pandas()`, respectively.

@@ -7,7 +7,7 @@ Open source · Apache 2.0
 ## Helixio 0.2.2
 
 This release explains intraday P&L and corrects P&L totals from 0.2.0. It
-replaces 0.2.1, which has the same code but no source archive on PyPI.
+replaces 0.2.1, which has the same code. PyPI has wheels only for both.
 
 **If you used `explain_pnl` across days or `carry_roll` in 0.2.0, rerun them.**
 Both left out cash paid inside the window by products without a cashflow
@@ -23,7 +23,7 @@ reaching expiry. Values and risk were not affected.
   the markets, `explain_pnl` and `carry_roll` now name the trade and stop.
 - **Windows ARM64.** Wheels now cover it, alongside x86-64.
 
-The [changelog](https://github.com/helixio-xyz/helixio/blob/v0.2.2/CHANGELOG.md)
+The [changelog](https://github.com/helixio-xyz/helixio/blob/main/CHANGELOG.md)
 lists every fix.
 
 Pin the exact version and test it with your application before upgrading.
@@ -37,8 +37,10 @@ Python 3.12 or later:
 pip install helixio==0.2.2
 ```
 
-Wheels cover Linux, macOS and Windows on x86-64 and ARM64. On another platform pip builds from
-source and needs Rust 1.100 or later. Pandas and Polars are optional.
+Wheels cover Linux, macOS and Windows on x86-64 and ARM64. PyPI has no
+source archive for this version. On another platform, install the archive attached
+to this release, which needs Rust 1.100 or later. Without a version pin, pip there
+falls back to 0.2.0, which has the P&L error above. Pandas and Polars are optional.
 
 Rust users build from this tag. There is no crates.io package.
 
