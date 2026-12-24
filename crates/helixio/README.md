@@ -7,7 +7,7 @@ in Rust. The canonical import is:
 import helixio as hlx
 ```
 
-**First public release target: 0.2.0.** Backward compatibility is not
+Backward compatibility is not
 guaranteed. Names, signatures and module paths may change even in patch
 releases. Pin the exact version and test your code before upgrading.
 
@@ -22,8 +22,8 @@ Python 3.12+ is required. Helixio has no required Python dependencies.
 Install the pinned release from PyPI:
 
 ```sh
-pip install helixio==0.2.0
-pip install "helixio[polars]==0.2.0"
+pip install helixio==0.2.1
+pip install "helixio[polars]==0.2.1"
 ```
 
 On a platform without a wheel, pip builds from source and needs a Rust
@@ -35,7 +35,7 @@ Install the `polars` or `pandas` extra to use `Records.to_polars()` or
 ## Saved state
 
 Python pickles of markets and books and Rust saved state require both the
-same helixrs version and the same serialization format. Version 0.2.0 uses
+same helixrs version and the same serialization format. Version 0.2.1 uses
 format 26, which stores convertible spread schedules and exercise terms. Rebuild older
 snapshots from the original inputs. The reader rejects a mismatch and reports both identifiers.
 
