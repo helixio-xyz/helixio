@@ -16,8 +16,8 @@
 //!   2. each account's P&L, the transferred part never realised;
 //!   3. the same total as one account that never made the transfer.
 //!
-//! Limitations: holdings only: a borrowed asset is refused. The caller supplies
-//! marks.
+//! Limitations: a holding may be negative. Interest on a borrowed asset is not
+//! calculated: give it as a fee. The caller supplies marks.
 //!
 //! Market: made-up data for illustration.
 //!
