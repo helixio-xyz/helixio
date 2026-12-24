@@ -34,7 +34,7 @@ from helixio import products, risk
 
 # --- 1. The option ---------------------------------------------------------------
 expiry = dt.datetime(2026, 12, 25, 8, tzinfo=dt.timezone.utc)
-call = products.ListedOption("BTC", quote="USDC", strike=100_000.0, expiry=expiry, kind="call")
+call = products.ListedOption("BTC", quote="USDC", strike=100_000.0, expiry=expiry, kind=products.OptionKind.Call)
 start = expiry - dt.timedelta(hours=8)
 middle = expiry - dt.timedelta(hours=2)
 end = expiry + dt.timedelta(hours=1)
