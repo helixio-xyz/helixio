@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+The same code as 0.2.1, with the source archive that 0.2.1 lacks on PyPI.
+
 ## 0.2.1
 
 ### Added
