@@ -174,7 +174,16 @@ def intraday_pnl(start: datetime, end: datetime) -> None:
         "SPOT", hlx.products.SpotPair("SYN", "USDC"),
         transfers=[hlx.risk.PositionTransfer(start, 1., 100., average_entry=99.)],
     )
-    report = hlx.risk.explain_intraday_pnl([activity, spot], start, end, max_mark_age=timedelta(minutes=1))
+    call = hlx.products.ListedOption("SYN", quote="USDC", strike=100., expiry=start, kind="call")
+    market = hlx.risk.OptionMarket(start, 101., .5, discount=1.)
+    assert_type(call.model_price(market, start), float)
+    option = hlx.risk.PositionActivity(
+        "CALL", call, opening_quantity=1., opening_mark=hlx.risk.MarkPrice(start, 1.),
+        settlement=hlx.risk.OptionSettlement(start, -1., 1.),
+        opening_market=market, closing_market=market,
+    )
+    report = hlx.risk.explain_intraday_pnl([activity, spot, option], start, end, max_mark_age=timedelta(minutes=1))
     assert_type(report.total(), float)
     assert_type(report.settlement, str | None)
+    assert_type(report.option_records(), hlx.Records)
     assert_type(report.records(), hlx.Records)

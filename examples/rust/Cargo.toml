@@ -485,3 +485,7 @@ path = "examples/workflows/explain_intraday_perpetual_pnl.rs"
 [[example]]
 name = "workflows-explain_intraday_spot_pnl"
 path = "examples/workflows/explain_intraday_spot_pnl.rs"
+
+[[example]]
+name = "workflows-explain_intraday_option_pnl"
+path = "examples/workflows/explain_intraday_option_pnl.rs"

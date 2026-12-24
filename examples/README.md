@@ -221,6 +221,7 @@ like quantities before rounding.
 |---|---|---|
 | [book_trades_from_fpml](python/workflows/book_trades_from_fpml.py) · [rs](rust/examples/workflows/book_trades_from_fpml.rs) |  | Book trades from FpML confirmations, and value what was booked |
 | [book_with_a_csa_counterparty](python/workflows/book_with_a_csa_counterparty.py) · [rs](rust/examples/workflows/book_with_a_csa_counterparty.rs) |  | Book a USD swap facing a counterparty whose CSA posts EUR collateral |
+| [explain_intraday_option_pnl](python/workflows/explain_intraday_option_pnl.py) · [rs](rust/examples/workflows/explain_intraday_option_pnl.rs) |  | Explain the P&L of an option through its last day: Greeks to an exact expiry time, then one cash settlement |
 | [explain_intraday_perpetual_pnl](python/workflows/explain_intraday_perpetual_pnl.py) · [rs](rust/examples/workflows/explain_intraday_perpetual_pnl.rs) |  | Explain the P&L of perpetual futures between two UTC times when positions change in between |
 | [explain_intraday_spot_pnl](python/workflows/explain_intraday_spot_pnl.py) · [rs](rust/examples/workflows/explain_intraday_spot_pnl.rs) |  | Explain the P&L of a spot holding between two UTC times through a fee in the asset bought and a transfer |
 | [mark_a_daily_close](python/workflows/mark_a_daily_close.py) · [rs](rust/examples/workflows/mark_a_daily_close.rs) |  | Mark a daily close: value a book, keep what failed, roll to the next day |

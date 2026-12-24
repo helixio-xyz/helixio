@@ -26,6 +26,17 @@
 //! bought. It is valued like any other. Interest on an asset borrowed from
 //! outside is not worked out: give it as a fee.
 //!
+//! # Options
+//!
+//! An option is worth its mark until the instant it expires, that instant
+//! included. It then settles once, for the whole size held, at a cash amount
+//! per unit that may be zero. After expiry an unsettled option has no value to
+//! report, so a window that opens or closes there is refused.
+//!
+//! Its P&L always comes from marks. Given the market at both ends, the opening
+//! size's move is also split by a model, and what the marks did beyond the
+//! model is shown beside it. See [`OptionMove`].
+//!
 //! # The window
 //!
 //! An event at the start is inside the window and one at the end is not, so
@@ -36,38 +47,57 @@ use std::fmt;
 
 use jiff::{SignedDuration, Timestamp};
 
+use crate::analytics::option_move::{OptionMove, option_move};
+use crate::instruments::listed_option::{ListedOption, ListedOptionError, OptionMarket};
 use crate::instruments::perpetual::{LinearPerpetual, PerpetualError};
 use crate::instruments::spot::SpotPair;
 use crate::market::frame::{Column, Records};
 
-/// What a position holds: a contract whose value is linear in its price.
+/// What a position holds: a contract worth its size times its price.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub enum LinearContract {
+pub enum PositionContract {
     /// A linear perpetual future, long or short.
     Perpetual(LinearPerpetual),
     /// An asset owned outright.
     Spot(SpotPair),
+    /// A cash-settled option, bought or written.
+    Option(ListedOption),
 }
 
-impl From<LinearPerpetual> for LinearContract {
+impl From<LinearPerpetual> for PositionContract {
     fn from(contract: LinearPerpetual) -> Self {
         Self::Perpetual(contract)
     }
 }
 
-impl From<SpotPair> for LinearContract {
+impl From<SpotPair> for PositionContract {
     fn from(pair: SpotPair) -> Self {
         Self::Spot(pair)
     }
 }
 
-impl LinearContract {
+impl From<ListedOption> for PositionContract {
+    fn from(option: ListedOption) -> Self {
+        Self::Option(option)
+    }
+}
+
+impl PositionContract {
     /// The asset P&L is in.
     fn settlement(&self) -> &str {
         match self {
             Self::Perpetual(contract) => &contract.terms().settlement,
             Self::Spot(pair) => pair.quote(),
+            Self::Option(option) => &option.terms().quote,
+        }
+    }
+
+    /// The option held, if it is one.
+    fn option(&self) -> Option<&ListedOption> {
+        match self {
+            Self::Option(option) => Some(option),
+            Self::Perpetual(_) | Self::Spot(_) => None,
         }
     }
 
@@ -76,6 +106,7 @@ impl LinearContract {
         match self {
             Self::Perpetual(contract) => contract.notional(quantity, price),
             Self::Spot(_) => quantity * price,
+            Self::Option(option) => option.notional(quantity, price),
         }
     }
 }
@@ -136,6 +167,19 @@ pub struct PositionTransfer {
     pub sequence: i64,
 }
 
+/// An expired option paid out: the whole size held leaves for cash.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OptionSettlement {
+    /// When it settled, at expiry or after. It applies after every fill and
+    /// transfer.
+    pub time: Timestamp,
+    /// The signed change in size, the opposite of the size held.
+    pub quantity: f64,
+    /// The cash per unit of the underlying, positive for an option that ends
+    /// in the money and otherwise zero.
+    pub price: f64,
+}
+
 /// Funding paid or received.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FundingPayment {
@@ -163,7 +207,7 @@ pub struct PositionActivity {
     /// The caller's name for the position, unique within a report.
     pub label: String,
     /// The contract held.
-    pub contract: LinearContract,
+    pub contract: PositionContract,
     /// The signed size at the start, before any event at that time.
     pub opening_quantity: f64,
     /// The signed size at the end.
@@ -183,6 +227,38 @@ pub struct PositionActivity {
     pub funding: Vec<FundingPayment>,
     /// The fees charged apart from any fill.
     pub fees: Vec<FeePayment>,
+    /// The settlement at expiry, for an option.
+    pub settlement: Option<OptionSettlement>,
+    /// The market at the start, for an option. Give both markets to explain
+    /// the opening size's move, or neither.
+    pub opening_market: Option<OptionMarket>,
+    /// The market at the end, or when the position went flat or the option
+    /// expired, whichever is first.
+    pub closing_market: Option<OptionMarket>,
+}
+
+impl PositionActivity {
+    /// A position that is flat throughout, to fill in with
+    /// `..PositionActivity::new(label, contract)`.
+    #[must_use]
+    pub fn new(label: impl Into<String>, contract: impl Into<PositionContract>) -> Self {
+        Self {
+            label: label.into(),
+            contract: contract.into(),
+            opening_quantity: 0.0,
+            closing_quantity: 0.0,
+            opening_mark: None,
+            closing_mark: None,
+            opening_average_entry: None,
+            fills: Vec::new(),
+            transfers: Vec::new(),
+            funding: Vec::new(),
+            fees: Vec::new(),
+            settlement: None,
+            opening_market: None,
+            closing_market: None,
+        }
+    }
 }
 
 /// Why a mark cannot be used.
@@ -198,6 +274,27 @@ pub enum MarkFault {
     },
     /// It was observed after the time it is used at.
     AfterValuation {
+        /// When it was observed.
+        observed: Timestamp,
+    },
+    /// The option expired before this time and is still held, so it has no
+    /// price: its settlement is missing.
+    Unsettled {
+        /// When it expired.
+        expiry: Timestamp,
+    },
+    /// The market that explains an option's move is missing, though the one at
+    /// the other end was given.
+    MarketMissing,
+    /// The market that explains an option's move is older than the greatest
+    /// age allowed.
+    MarketStale {
+        /// Its age when it is used.
+        age: SignedDuration,
+    },
+    /// The market that explains an option's move was observed after the time
+    /// it is used at.
+    MarketAfterValuation {
         /// When it was observed.
         observed: Timestamp,
     },
@@ -222,6 +319,14 @@ impl fmt::Display for MarkProblem {
             MarkFault::Stale { age } => write!(f, "mark is stale, {age:#} old"),
             MarkFault::AfterValuation { observed } => {
                 write!(f, "mark was observed later, at {observed}")
+            }
+            MarkFault::Unsettled { expiry } => {
+                write!(f, "the option expired at {expiry} and has not settled")
+            }
+            MarkFault::MarketMissing => write!(f, "no option market"),
+            MarkFault::MarketStale { age } => write!(f, "option market is stale, {age:#} old"),
+            MarkFault::MarketAfterValuation { observed } => {
+                write!(f, "option market was observed later, at {observed}")
             }
         }
     }
@@ -264,8 +369,8 @@ pub enum IntradayPnlError {
         /// The contract's reason.
         cause: PerpetualError,
     },
-    /// An input that belongs to the other kind of contract: funding on spot,
-    /// or a fee in the asset traded on a perpetual.
+    /// An input that belongs to another kind of contract, such as funding on
+    /// spot or a settlement on a perpetual.
     NotForContract {
         /// The position.
         label: String,
@@ -274,7 +379,26 @@ pub enum IntradayPnlError {
         /// The kind of contract that takes no such input.
         contract: &'static str,
     },
-    /// A price is not positive and finite, or an amount is not finite.
+    /// A market an option's model refuses.
+    Market {
+        /// The position.
+        label: String,
+        /// The option's reason.
+        cause: ListedOptionError,
+    },
+    /// An option settled before it expired, or traded or moved after.
+    WrongSideOfExpiry {
+        /// The position.
+        label: String,
+        /// The event refused.
+        event: &'static str,
+        /// When it happened.
+        time: Timestamp,
+        /// When the option expires.
+        expiry: Timestamp,
+    },
+    /// A price is not positive and finite, or an amount is not finite. An
+    /// option's price may be zero.
     InvalidNumber {
         /// The position.
         label: String,
@@ -283,23 +407,25 @@ pub enum IntradayPnlError {
         /// The value given.
         value: f64,
     },
-    /// A fill, transfer, funding payment or fee is outside the window.
+    /// A fill, transfer, settlement, funding payment or fee is outside the
+    /// window.
     OutsideWindow {
         /// The position.
         label: String,
         /// When the event happened.
         time: Timestamp,
     },
-    /// The opening size, fills and transfers do not give the closing size.
+    /// The opening size and its changes do not give the closing size, or a
+    /// settlement does not close the whole size held.
     Unreconciled {
         /// The position.
         label: String,
-        /// The opening size plus the fills and transfers.
+        /// The opening size plus every change.
         expected: f64,
         /// The closing size given.
         closing: f64,
     },
-    /// Marks are missing, stale or observed too late. Every one is listed.
+    /// Marks or option markets that cannot be used. Every one is listed.
     Marks(Vec<MarkProblem>),
 }
 
@@ -339,6 +465,16 @@ impl fmt::Display for IntradayPnlError {
                 f,
                 "{label}: {input} does not apply to a {contract} position"
             ),
+            Self::Market { label, cause } => write!(f, "{label}: {cause}"),
+            Self::WrongSideOfExpiry {
+                label,
+                event,
+                time,
+                expiry,
+            } => write!(
+                f,
+                "{label}: {event} at {time} is on the wrong side of the option's expiry at {expiry}"
+            ),
             Self::InvalidNumber {
                 label,
                 input,
@@ -355,8 +491,8 @@ impl fmt::Display for IntradayPnlError {
                 closing,
             } => write!(
                 f,
-                "{label}: the opening quantity, fills and transfers give {expected}, but the closing \
-                 quantity is {closing}"
+                "{label}: the opening quantity, fills, transfers and settlement give {expected}, but \
+                 the closing quantity is {closing}"
             ),
             Self::Marks(problems) => {
                 write!(f, "marks are unavailable")?;
@@ -373,6 +509,7 @@ impl std::error::Error for IntradayPnlError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Quantity { cause, .. } => Some(cause),
+            Self::Market { cause, .. } => Some(cause),
             _ => None,
         }
     }
@@ -428,7 +565,14 @@ pub struct PositionPnl {
     pub fees: f64,
     /// The total less the lines above.
     pub residual: f64,
-    /// P&L realised on reductions, at average cost and before fees. `None`
+    /// The cash an option paid at expiry, positive when received. It is part of
+    /// the total through the lines above, which are read to the settlement
+    /// price, and is not a further line.
+    pub settlement_cash: f64,
+    /// Why the opening size of an option moved. `None` without its markets, or
+    /// where it opened flat.
+    pub option_move: Option<OptionMove>,
+    /// P&L realised on reductions and at expiry, at average cost and before fees. `None`
     /// where the opening average entry is unknown.
     pub realised: Option<f64>,
     /// The change in unrealised P&L, at average cost.
@@ -463,7 +607,8 @@ impl IntradayPnl {
         self.positions.iter().map(|p| p.total).sum()
     }
 
-    /// The positions' residuals summed: round-off, for linear contracts.
+    /// The positions' residuals summed, which is round-off. What a model leaves
+    /// of an option's move is in [`option_records`](Self::option_records).
     #[must_use]
     pub fn residual(&self) -> f64 {
         self.positions.iter().map(|p| p.residual).sum()
@@ -489,6 +634,7 @@ impl IntradayPnl {
             ("funding", number(|p| p.funding)),
             ("fees", number(|p| p.fees)),
             ("residual", number(|p| p.residual)),
+            ("settlement_cash", number(|p| p.settlement_cash)),
             ("realised", number(|p| p.realised.unwrap_or(f64::NAN))),
             (
                 "unrealised_change",
@@ -502,6 +648,42 @@ impl IntradayPnl {
                 "closing_average_entry",
                 number(|p| p.closing_average_entry.unwrap_or(f64::NAN)),
             ),
+        ])
+    }
+
+    /// One row per option whose move is explained: the `opening_move` its marks
+    /// give and the parts of it in [`OptionMove`].
+    #[must_use]
+    pub fn option_records(&self) -> Records {
+        let rows: Vec<(&PositionPnl, &OptionMove)> = self
+            .positions
+            .iter()
+            .filter_map(|p| Some((p, p.option_move.as_ref()?)))
+            .collect();
+        let number = |read: fn(&OptionMove) -> f64| {
+            Column::Number(rows.iter().map(|(_, m)| read(m)).collect())
+        };
+        Records::new(vec![
+            (
+                "label",
+                Column::Text(rows.iter().map(|(p, _)| p.label.clone()).collect()),
+            ),
+            (
+                "opening_move",
+                Column::Number(rows.iter().map(|(p, _)| p.opening_move).collect()),
+            ),
+            ("model_move", number(|m| m.model_move)),
+            ("theta", number(|m| m.theta)),
+            ("delta", number(|m| m.delta)),
+            ("gamma", number(|m| m.gamma)),
+            ("vega", number(|m| m.vega)),
+            ("volga", number(|m| m.volga)),
+            ("cross", number(|m| m.cross)),
+            ("discounting", number(|m| m.discounting)),
+            ("higher_order", number(|m| m.higher_order)),
+            ("basis_move", number(|m| m.basis_move)),
+            ("opening_model_price", number(|m| m.opening_model_price)),
+            ("closing_model_price", number(|m| m.closing_model_price)),
         ])
     }
 
@@ -535,8 +717,9 @@ impl IntradayPnl {
 ///
 /// A mark may be up to `max_mark_age` old at the time it is used and may not
 /// come after it. A position that ends flat needs no closing mark: its moves
-/// are then read to the price of the last fill or transfer, which changes how
-/// the total splits and not the total.
+/// are then read to the price of its last fill, transfer or settlement, which
+/// changes how the total splits and not the total. `max_mark_age` applies to
+/// option markets too.
 ///
 /// # Errors
 ///
@@ -584,7 +767,16 @@ pub fn explain_intraday_pnl(
             ),
             (position.closing_quantity != 0.0, position.closing_mark, end),
         ] {
-            if let Some(fault) = mark_fault(needed, mark, at, max_mark_age) {
+            let expired = position
+                .contract
+                .option()
+                .map(|option| option.terms().expiry)
+                .filter(|&expiry| needed && at > expiry);
+            let fault = match expired {
+                Some(expiry) => Some(MarkFault::Unsettled { expiry }),
+                None => mark_fault(needed, mark, at, max_mark_age),
+            };
+            if let Some(fault) = fault {
                 problems.push(MarkProblem {
                     label: position.label.clone(),
                     at,
@@ -592,6 +784,7 @@ pub fn explain_intraday_pnl(
                 });
             }
         }
+        problems.extend(position.market_problems(start, end, max_mark_age));
     }
     if !problems.is_empty() {
         return Err(IntradayPnlError::Marks(problems));
@@ -605,7 +798,7 @@ pub fn explain_intraday_pnl(
         fills: Vec::new(),
     };
     for position in positions {
-        let (row, fills) = position.explain();
+        let (row, fills) = position.explain(start, end);
         report.positions.push(row);
         report.fills.extend(fills);
     }
@@ -626,15 +819,30 @@ fn mark_fault(
     let Some(mark) = mark else {
         return Some(MarkFault::Missing);
     };
-    let age = at.duration_since(mark.time);
-    if age.is_negative() {
-        Some(MarkFault::AfterValuation {
+    match reading(mark.time, at, max_mark_age) {
+        Reading::Usable => None,
+        Reading::Stale(age) => Some(MarkFault::Stale { age }),
+        Reading::Later => Some(MarkFault::AfterValuation {
             observed: mark.time,
-        })
-    } else if age > max_mark_age {
-        Some(MarkFault::Stale { age })
+        }),
+    }
+}
+
+/// Whether something observed at one time can be used at another.
+enum Reading {
+    Usable,
+    Stale(SignedDuration),
+    Later,
+}
+
+fn reading(observed: Timestamp, at: Timestamp, max_age: SignedDuration) -> Reading {
+    let age = at.duration_since(observed);
+    if age.is_negative() {
+        Reading::Later
+    } else if age > max_age {
+        Reading::Stale(age)
     } else {
-        None
+        Reading::Usable
     }
 }
 
@@ -642,7 +850,7 @@ impl PositionActivity {
     /// Checks everything but the marks' times.
     fn check(&self, start: Timestamp, end: Timestamp) -> Result<(), IntradayPnlError> {
         let quantity = |q: f64| match &self.contract {
-            LinearContract::Perpetual(contract) => {
+            PositionContract::Perpetual(contract) => {
                 contract
                     .check_quantity(q)
                     .map_err(|cause| IntradayPnlError::Quantity {
@@ -650,12 +858,14 @@ impl PositionActivity {
                         cause,
                     })
             }
-            LinearContract::Spot(_) if q.is_finite() => Ok(()),
-            LinearContract::Spot(_) => Err(IntradayPnlError::InvalidNumber {
-                label: self.label.clone(),
-                input: "a quantity",
-                value: q,
-            }),
+            PositionContract::Spot(_) | PositionContract::Option(_) if q.is_finite() => Ok(()),
+            PositionContract::Spot(_) | PositionContract::Option(_) => {
+                Err(IntradayPnlError::InvalidNumber {
+                    label: self.label.clone(),
+                    input: "a quantity",
+                    value: q,
+                })
+            }
         };
         let number = |input: &'static str, value: f64, valid: bool| {
             if valid {
@@ -668,8 +878,11 @@ impl PositionActivity {
                 })
             }
         };
+        // An option can be worthless; nothing else here can.
+        let worthless = self.contract.option().is_some();
         let price = |input: &'static str, value: f64| {
-            number(input, value, value.is_finite() && value > 0.0)
+            let valid = value > 0.0 || (worthless && value == 0.0);
+            number(input, value, value.is_finite() && valid)
         };
         let inside = |time: Timestamp| {
             if (start..end).contains(&time) {
@@ -724,7 +937,20 @@ impl PositionActivity {
             number("a fee amount", fee.amount, fee.amount.is_finite())?;
         }
 
+        if let Some(settlement) = &self.settlement {
+            inside(settlement.time)?;
+            quantity(settlement.quantity)?;
+            price("a settlement price", settlement.price)?;
+        }
+
         self.check_kind()?;
+        self.check_expiry()?;
+        self.check_sizes()
+    }
+
+    /// Refuses sizes that do not add up from the opening to the closing, and a
+    /// settlement that leaves some held.
+    fn check_sizes(&self) -> Result<(), IntradayPnlError> {
         let expected = self.opening_quantity + self.changes().sum::<f64>();
         if (expected - self.closing_quantity).abs() > self.dust() {
             return Err(IntradayPnlError::Unreconciled {
@@ -733,7 +959,95 @@ impl PositionActivity {
                 closing: self.closing_quantity,
             });
         }
+        if self.settlement.is_some() && self.closing_quantity != 0.0 {
+            return Err(IntradayPnlError::Unreconciled {
+                label: self.label.clone(),
+                expected: 0.0,
+                closing: self.closing_quantity,
+            });
+        }
         Ok(())
+    }
+
+    /// Refuses an option's settlement before expiry and its fills and
+    /// transfers after, and markets its model cannot read.
+    fn check_expiry(&self) -> Result<(), IntradayPnlError> {
+        let Some(option) = self.contract.option() else {
+            return Ok(());
+        };
+        let expiry = option.terms().expiry;
+        let fills = self.fills.iter().map(|f| ("a fill", f.time));
+        let transfers = self.transfers.iter().map(|t| ("a transfer", t.time));
+        let late = fills.chain(transfers).find(|&(_, time)| time > expiry);
+        let early = self
+            .settlement
+            .map(|s| ("a settlement", s.time))
+            .filter(|&(_, time)| time < expiry);
+        if let Some((event, time)) = late.or(early) {
+            return Err(IntradayPnlError::WrongSideOfExpiry {
+                label: self.label.clone(),
+                event,
+                time,
+                expiry,
+            });
+        }
+        for market in [self.opening_market, self.closing_market].iter().flatten() {
+            market.check().map_err(|cause| IntradayPnlError::Market {
+                label: self.label.clone(),
+                cause,
+            })?;
+        }
+        Ok(())
+    }
+
+    /// When the closing price is read: the end of the window, or the last
+    /// event where the position went flat.
+    fn closing_time(&self, start: Timestamp, end: Timestamp) -> Timestamp {
+        if self.closing_quantity != 0.0 {
+            return end;
+        }
+        self.events().last().map_or(start, |event| event.order().1)
+    }
+
+    /// What is wrong with the option markets, where they are read: beside an
+    /// opening size, if either was given.
+    fn market_problems(
+        &self,
+        start: Timestamp,
+        end: Timestamp,
+        max_age: SignedDuration,
+    ) -> Vec<MarkProblem> {
+        let Some(option) = self.contract.option() else {
+            return Vec::new();
+        };
+        let expiry = option.terms().expiry;
+        if self.opening_quantity == 0.0
+            || start > expiry
+            || (self.opening_market.is_none() && self.closing_market.is_none())
+        {
+            return Vec::new();
+        }
+        let closing = self.closing_time(start, end).min(expiry);
+        [(self.opening_market, start), (self.closing_market, closing)]
+            .into_iter()
+            .filter_map(|(market, at)| {
+                let fault = match market {
+                    None => MarkFault::MarketMissing,
+                    Some(market) => match reading(market.time, at, max_age) {
+                        Reading::Usable => return None,
+                        Reading::Stale(age) => MarkFault::MarketStale { age },
+                        Reading::Later => MarkFault::MarketAfterValuation {
+                            observed: market.time,
+                        },
+                    },
+                };
+                Some(MarkProblem {
+                    label: self.label.clone(),
+                    at,
+                    fault,
+                })
+            })
+            .collect()
     }
 
     /// Refuses inputs that the kind of contract held does not take.
@@ -745,16 +1059,23 @@ impl PositionActivity {
                 contract,
             })
         };
-        match self.contract {
-            LinearContract::Perpetual(_) => {
-                if self.fills.iter().any(|f| f.base_fee != 0.0) {
-                    return not_for("a base fee", "perpetual");
-                }
+        let (kind, funded, base_fees) = match self.contract {
+            PositionContract::Perpetual(_) => ("perpetual", true, false),
+            PositionContract::Spot(_) => ("spot", false, true),
+            PositionContract::Option(_) => ("option", false, false),
+        };
+        if !base_fees && self.fills.iter().any(|f| f.base_fee != 0.0) {
+            return not_for("a base fee", kind);
+        }
+        if !funded && !self.funding.is_empty() {
+            return not_for("funding", kind);
+        }
+        if self.contract.option().is_none() {
+            if self.settlement.is_some() {
+                return not_for("a settlement", kind);
             }
-            LinearContract::Spot(_) => {
-                if !self.funding.is_empty() {
-                    return not_for("funding", "spot");
-                }
+            if self.opening_market.is_some() || self.closing_market.is_some() {
+                return not_for("an option market", kind);
             }
         }
         Ok(())
@@ -763,7 +1084,9 @@ impl PositionActivity {
     /// Every change in size, in no order of time.
     fn changes(&self) -> impl Iterator<Item = f64> + '_ {
         let fills = self.fills.iter().map(PositionFill::net_quantity);
-        fills.chain(self.transfers.iter().map(|t| t.quantity))
+        fills
+            .chain(self.transfers.iter().map(|t| t.quantity))
+            .chain(self.settlement.iter().map(|s| s.quantity))
     }
 
     /// The size below which a difference is round-off: decimal sizes such as
@@ -776,18 +1099,19 @@ impl PositionActivity {
     }
 
     /// The fills and transfers in order of time, then of sequence, then a
-    /// fill first.
+    /// fill first. A settlement comes after them all.
     fn events(&self) -> Vec<Event> {
         let fills = self.fills.iter().copied().map(Event::Fill);
         let transfers = self.transfers.iter().copied().map(Event::Transfer);
-        let mut events: Vec<Event> = fills.chain(transfers).collect();
+        let settlement = self.settlement.into_iter().map(Event::Settlement);
+        let mut events: Vec<Event> = fills.chain(transfers).chain(settlement).collect();
         events.sort_by_key(Event::order);
         events
     }
 
     /// The P&L of a position that passed [`check`](Self::check) and whose
     /// needed marks are usable.
-    fn explain(&self) -> (PositionPnl, Vec<FillPnl>) {
+    fn explain(&self, start: Timestamp, end: Timestamp) -> (PositionPnl, Vec<FillPnl>) {
         let notional = |quantity, price| self.contract.notional(quantity, price);
         // Folds from +0.0: an empty `sum` is −0.0, which a report would print.
         let sum = |values: &mut dyn Iterator<Item = f64>| values.fold(0.0, |a, b| a + b);
@@ -809,7 +1133,7 @@ impl PositionActivity {
             .iter()
             .filter_map(|event| match event {
                 Event::Fill(fill) => Some(fill),
-                Event::Transfer(_) => None,
+                Event::Transfer(_) | Event::Settlement(_) => None,
             })
             .map(|fill| {
                 let over = |from: f64, to: f64| notional(fill.net_quantity(), to - from);
@@ -832,10 +1156,14 @@ impl PositionActivity {
             .iter()
             .map(|f| notional(f.quantity, f.price) + f.fee));
         let moved = sum(&mut self.transfers.iter().map(|t| notional(t.quantity, t.price)));
+        let settlement_cash = self
+            .settlement
+            .map_or(0.0, |s| 0.0 - notional(s.quantity, s.price));
         let total = notional(self.closing_quantity, closing_price)
             - notional(self.opening_quantity, opening_price)
             - traded
             - moved
+            + settlement_cash
             - charged
             + funding;
 
@@ -847,6 +1175,21 @@ impl PositionActivity {
             .transfers
             .iter()
             .map(|t| notional(t.quantity, closing_price - t.price)));
+        let option_move = self.contract.option().and_then(|option| {
+            let opening = self
+                .opening_market
+                .as_ref()
+                .filter(|_| self.opening_quantity != 0.0)?;
+            let closing = self.closing_market.as_ref()?;
+            let closing_time = self.closing_time(start, end).min(option.terms().expiry);
+            Some(option_move(
+                option,
+                self.opening_quantity,
+                opening_move,
+                (opening, start),
+                (closing, closing_time),
+            ))
+        });
         let average = self.average_cost(&events, opening_price, closing_price);
         (
             PositionPnl {
@@ -860,6 +1203,8 @@ impl PositionActivity {
                 funding,
                 fees,
                 residual: total - (opening_move + fills + transfers + funding + fees),
+                settlement_cash,
+                option_move,
                 realised: average.as_ref().map(|a| a.realised),
                 unrealised_change: average.as_ref().map(|a| a.unrealised_change),
                 unrealised_transferred: average.as_ref().map(|a| a.unrealised_transferred),
@@ -872,8 +1217,8 @@ impl PositionActivity {
     /// Realised and unrealised P&L at average cost, or `None` where an average
     /// entry is needed and unknown.
     ///
-    /// An increase averages into the entry and a reduction leaves it. A fill
-    /// realises its reduction; a transfer carries it away unrealised. An event
+    /// An increase averages into the entry and a reduction leaves it. A fill or
+    /// settlement realises its reduction; a transfer carries it away unrealised. An event
     /// through zero does both: it closes the old side and opens the new one.
     fn average_cost(
         &self,
@@ -906,6 +1251,10 @@ impl PositionActivity {
                 Event::Fill(fill) => {
                     realised += gain;
                     fill.price
+                }
+                Event::Settlement(settlement) => {
+                    realised += gain;
+                    settlement.price
                 }
                 Event::Transfer(transfer) => {
                     transferred += gain;
@@ -948,13 +1297,18 @@ impl PositionActivity {
 enum Event {
     Fill(PositionFill),
     Transfer(PositionTransfer),
+    Settlement(OptionSettlement),
 }
 
 impl Event {
-    fn order(&self) -> (Timestamp, i64) {
+    /// Whether it settles, its time and its sequence. Fills and transfers never
+    /// come after expiry and a settlement never before, so settling last also
+    /// keeps the order of time.
+    fn order(&self) -> (bool, Timestamp, i64) {
         match self {
-            Self::Fill(fill) => (fill.time, fill.sequence),
-            Self::Transfer(transfer) => (transfer.time, transfer.sequence),
+            Self::Fill(fill) => (false, fill.time, fill.sequence),
+            Self::Transfer(transfer) => (false, transfer.time, transfer.sequence),
+            Self::Settlement(settlement) => (true, settlement.time, 0),
         }
     }
 
@@ -962,6 +1316,7 @@ impl Event {
         match self {
             Self::Fill(fill) => fill.net_quantity(),
             Self::Transfer(transfer) => transfer.quantity,
+            Self::Settlement(settlement) => settlement.quantity,
         }
     }
 
@@ -969,6 +1324,7 @@ impl Event {
         match self {
             Self::Fill(fill) => fill.price,
             Self::Transfer(transfer) => transfer.price,
+            Self::Settlement(settlement) => settlement.price,
         }
     }
 }

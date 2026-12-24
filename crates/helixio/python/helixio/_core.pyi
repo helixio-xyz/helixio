@@ -5887,6 +5887,77 @@ class SpotPair:
     def quote(self) -> str:
         """The asset it is priced in."""
 
+class ListedOption:
+    """A cash-settled `kind` (`call` or `put`) that expires at an instant.
+
+    `expiry` is a time with a time zone, as the venue states it, so the option
+    keeps its value through its last day. `strike`, premiums and settlement are
+    in `quote`, per unit of the underlying, and `multiplier` is units of the
+    underlying per contract. For an option that expires on a date, see
+    `equity_option`."""
+
+    def __init__(
+        self,
+        underlying: str,
+        *,
+        quote: str,
+        strike: float,
+        expiry: datetime.datetime,
+        kind: OptionKind | str,
+        multiplier: float = 1.0,
+    ) -> None: ...
+    @property
+    def underlying(self) -> str:
+        """What the option is on."""
+    @property
+    def quote(self) -> str:
+        """The asset the strike, premiums and settlement are in."""
+    @property
+    def strike(self) -> float:
+        """The strike, per unit of the underlying."""
+    @property
+    def expiry(self) -> datetime.datetime:
+        """The instant it expires, in UTC."""
+    @property
+    def kind(self) -> OptionKind:
+        """Call or put."""
+    @property
+    def multiplier(self) -> float:
+        """Units of the underlying per contract."""
+    def expiry_years(self, at: datetime.datetime) -> float:
+        """Years of 365 days from `at` to expiry: zero at expiry, negative after."""
+    def model_price(self, market: OptionMarket, at: datetime.datetime) -> float:
+        """The Black-76 value of a European option at `at`, per unit of the
+        underlying: the intrinsic value at expiry. Raises `ValueError` after
+        expiry."""
+    def notional(self, quantity: float, price: float) -> float:
+        """The signed value of `quantity` contracts at `price`, in the quote asset."""
+
+class OptionMarket:
+    """The market an option's model value is read from, observed at `time`.
+
+    `forward` is the underlying's forward price for the option's expiry, and at
+    expiry the price it settles against. `vol` is lognormal, a decimal per year
+    of 365 days, and is not read at expiry. `discount` is the factor to the
+    option's payment. The time needs a time zone."""
+
+    def __init__(
+        self,
+        time: datetime.datetime,
+        forward: float,
+        vol: float,
+        *,
+        discount: float = 1.0,
+    ) -> None: ...
+
+class OptionSettlement:
+    """An expired option paid out. `quantity` is the signed change in size, the
+    opposite of the size held, which must all settle. `price` is the cash per
+    unit of the underlying, zero for an option that ends worthless. `time` is at
+    expiry or after."""
+
+    def __init__(self, time: datetime.datetime, quantity: float, price: float) -> None: ...
+
 class MarkPrice:
     """A price and the time it was observed. The time needs a time zone."""
 
@@ -5944,17 +6015,22 @@ class PositionActivity:
     """One position over a window: the signed size and mark at each end, and the
     fills, transfers, funding and other fees in between.
 
-    `contract` is a `LinearPerpetual` or a `SpotPair`. A spot holding takes no
+    `contract` is a `LinearPerpetual`, a `SpotPair` or a `ListedOption`. A spot holding takes no
     funding. It may be negative, and interest on an asset borrowed is then given
     in `fees`. A mark is needed where the size beside it is not zero.
     `opening_average_entry` is needed for realised and unrealised P&L unless
     the position opened flat. Cash from a venue settling a perpetual's
-    unrealised P&L is not P&L and is left out."""
+    unrealised P&L is not P&L and is left out.
+
+    An option held to expiry needs its `settlement`: after it expires it has no
+    mark. `opening_market` and `closing_market` explain why an option's opening
+    size moved, given together; the closing one is read at the end, or when the
+    position went flat or the option expired, whichever is first."""
 
     def __init__(
         self,
         label: str,
-        contract: LinearPerpetual | SpotPair,
+        contract: LinearPerpetual | SpotPair | ListedOption,
         *,
         opening_quantity: float = 0.0,
         closing_quantity: float = 0.0,
@@ -5965,6 +6041,9 @@ class PositionActivity:
         transfers: list[PositionTransfer] | None = None,
         funding: list[FundingPayment] | None = None,
         fees: list[FeePayment] | None = None,
+        settlement: OptionSettlement | None = None,
+        opening_market: OptionMarket | None = None,
+        closing_market: OptionMarket | None = None,
     ) -> None: ...
 
 class IntradayPnl:
@@ -5977,7 +6056,19 @@ class IntradayPnl:
         """One row per position. `opening_move`, `fills`, `transfers`, `funding`,
         `fees` and `residual` sum to `total`, and so do `realised`,
         `unrealised_change`, `unrealised_transferred`, `funding` and `fees`.
-        Fees are negative when paid. A figure whose input is unknown is `nan`."""
+        Fees are negative when paid. `settlement_cash` is what an option paid at
+        expiry, already in the lines. A figure whose input is unknown is `nan`."""
+    def option_records(self) -> Records:
+        """One row per option whose markets were given: why its `opening_move`
+        happened.
+
+        `model_move`, from a European Black-76 value, and `basis_move`, the
+        change in mark less model, sum to `opening_move`. `theta` is time passing
+        alone. `delta`, `gamma`, `vega` and `volga` are the moves in forward and
+        volatility, `cross` their second-order effects together and with time,
+        and `discounting` the discount factor's. With `higher_order`, what these
+        leave, they sum to `model_move`. The two model prices are per unit of
+        the underlying."""
     def fill_records(self) -> Records:
         """One row per fill, before its fee: `edge` against fair value and
         `market_move` since, which sum to `pnl`. `fee` is the amount paid, any
@@ -5985,7 +6076,8 @@ class IntradayPnl:
     def total(self) -> float:
         """The positions' totals summed."""
     def residual(self) -> float:
-        """The positions' residuals summed: round-off, for linear contracts."""
+        """The positions' residuals summed, which is round-off. What a model leaves
+        of an option's move is `higher_order` in `option_records`."""
 
 def zero_coupon_bond(
     currency: str,
@@ -9784,11 +9876,11 @@ def explain_intraday_pnl(
     max_mark_age: datetime.timedelta,
 ) -> IntradayPnl:
     """Explains the P&L of `positions` from `start`, included, to `end`,
-    excluded: closing value less opening value plus net cash from fills, fees
-    and funding.
+    excluded: closing value less opening value plus net cash from fills, fees,
+    funding and option settlements.
 
     A mark may be up to `max_mark_age` old at the time it is used and may not
-    come after it. A position that ends flat needs no closing mark. A transfer
+    come after it, and so may an option market. A position that ends flat needs no closing mark. A transfer
     adds no P&L when it happens.
 
     Raises `ValueError` for an invalid input, for sizes that do not reconcile

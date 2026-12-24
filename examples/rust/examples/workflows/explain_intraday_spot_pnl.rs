@@ -36,20 +36,14 @@ fn main() -> Result<()> {
     let after = |hours| start + SignedDuration::from_hours(hours);
     let end = after(8);
     let account = |label: &str, closing_quantity, fills, transfers| PositionActivity {
-        label: label.into(),
-        contract: eth.clone().into(),
-        opening_quantity: 0.0,
         closing_quantity,
-        opening_mark: None,
         closing_mark: Some(MarkPrice {
             time: end,
             price: 2_200.0,
         }),
-        opening_average_entry: None,
         fills,
         transfers,
-        funding: vec![],
-        fees: vec![],
+        ..PositionActivity::new(label, eth.clone())
     };
     let fill = |hours, quantity, price, fee, base_fee| PositionFill {
         time: after(hours),

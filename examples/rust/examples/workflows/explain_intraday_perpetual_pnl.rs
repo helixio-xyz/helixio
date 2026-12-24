@@ -63,8 +63,6 @@ fn main() -> Result<()> {
     };
     let positions = [
         PositionActivity {
-            label: "BTC".into(),
-            contract: btc.into(),
             opening_quantity: 2.0,
             closing_quantity: 1.5,
             opening_mark: Some(MarkPrice {
@@ -77,28 +75,18 @@ fn main() -> Result<()> {
             }),
             opening_average_entry: Some(98_000.0),
             fills: vec![fill(3, -0.5, 100_620.0, 20.0, 100_600.0)],
-            transfers: vec![],
             funding: vec![FundingPayment {
                 time: after(7),
                 amount: -15.0,
             }],
-            fees: vec![],
+            ..PositionActivity::new("BTC", btc)
         },
         PositionActivity {
-            label: "AAPL".into(),
-            contract: aapl.into(),
-            opening_quantity: 0.0,
-            closing_quantity: 0.0,
-            opening_mark: None,
-            closing_mark: None,
-            opening_average_entry: None,
             fills: vec![
                 fill(1, 100.0, 250.0, 5.0, 250.05),
                 fill(5, -100.0, 252.0, 5.0, 251.98),
             ],
-            transfers: vec![],
-            funding: vec![],
-            fees: vec![],
+            ..PositionActivity::new("AAPL", aapl)
         },
     ];
 
