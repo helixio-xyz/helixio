@@ -15,7 +15,7 @@ helixio-ai skills install
 
 The second command adds the skills for Codex and Claude Code.
 
-Helixio 0.2.1 ships wheels for Linux, macOS and Windows, each for x86-64 and ARM64.
+Helixio 0.2.2 ships wheels for Linux, macOS and Windows, each for x86-64 and ARM64.
 
 ### Rust
 
@@ -24,7 +24,7 @@ There is no crates.io package. Build `helixrs` from the GitHub tag with Rust 1.1
 ```toml
 [dependencies]
 jiff = { version = "0.2.37", default-features = false, features = ["std"] }
-helixrs = { git = "https://github.com/helixio-xyz/helixio", tag = "v0.2.1" }
+helixrs = { git = "https://github.com/helixio-xyz/helixio", tag = "v0.2.2" }
 ```
 
 ## Quickstart
