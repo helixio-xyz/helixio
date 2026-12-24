@@ -10,9 +10,9 @@
   the opening position's move, each fill's edge and move since, transfers,
   funding, fees and a residual, with realised and unrealised P&L at average
   cost beside them. A transfer adds no P&L when it happens, and a fee can be
-  paid in the asset bought. `products.LinearPerpetual` and `products.SpotPair`
+  paid in the asset bought or charged apart from any fill. `products.LinearPerpetual` and `products.SpotPair`
   hold the contracts, for any underlying. Options, inverse and quanto
-  contracts, and borrowed assets are not covered. The date-based `explain_pnl`
+  contracts, and interest on borrowed assets are not covered. The date-based `explain_pnl`
   is unchanged.
 
 ### Fixed

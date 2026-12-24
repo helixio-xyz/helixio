@@ -2,9 +2,9 @@
 //! comments or follow from an identity, never from the code under test.
 
 use helixrs::{
-    FundingPayment, IntradayPnl, IntradayPnlError, LinearPerpetual, LinearPerpetualTerms,
-    MarkFault, MarkPrice, PerpetualError, PositionActivity, PositionFill, PositionTransfer,
-    SpotPair, explain_intraday_pnl,
+    FeePayment, FundingPayment, IntradayPnl, IntradayPnlError, LinearPerpetual,
+    LinearPerpetualTerms, MarkFault, MarkPrice, PerpetualError, PositionActivity, PositionFill,
+    PositionTransfer, SpotPair, explain_intraday_pnl,
 };
 use jiff::{SignedDuration, Timestamp};
 
@@ -37,6 +37,7 @@ fn fill(minute: i64, quantity: f64, price: f64, fee: f64, fair: Option<f64>) -> 
         fee,
         base_fee: 0.0,
         reference_price: fair,
+        sequence: 0,
     }
 }
 
@@ -59,6 +60,7 @@ fn flat(label: &str) -> PositionActivity {
         fills: vec![],
         transfers: vec![],
         funding: vec![],
+        fees: vec![],
     }
 }
 
@@ -348,6 +350,7 @@ fn moved(minute: i64, quantity: f64, price: f64, average_entry: Option<f64>) -> 
         quantity,
         price,
         average_entry,
+        sequence: 0,
     }
 }
 
@@ -474,14 +477,105 @@ fn an_input_for_the_other_kind_of_contract_is_refused() {
         refused(charged),
         IntradayPnlError::NotForContract { .. }
     ));
-    assert!(matches!(
-        refused(PositionActivity {
-            opening_quantity: -1.0,
-            closing_quantity: -1.0,
-            ..spot("ETH")
-        }),
-        IntradayPnlError::ShortSpot { .. }
-    ));
     assert!(SpotPair::new("ETH", "ETH").is_err());
     assert!(SpotPair::new("", "USDC").is_err());
+}
+
+#[test]
+fn a_fee_apart_from_any_fill_is_charged_once() {
+    let penalty = |minute, amount| FeePayment {
+        time: at(minute),
+        amount,
+    };
+    let charged = PositionActivity {
+        fees: vec![penalty(0, 3.0), penalty(40, -0.5)],
+        ..partial_close()
+    };
+    let row = explain(&[charged]).unwrap().positions.remove(0);
+    close(row.fees, -2.75); // the fill's 0.25, 3 paid and 0.5 returned
+    close(row.total, 13.5);
+    close(row.residual, 0.0);
+    close(row.realised.unwrap(), 7.0);
+    close(row.unrealised_change.unwrap(), 10.0);
+
+    // On a position that never opened, of either kind.
+    for idle in [flat("idle"), spot("idle")] {
+        let fees = vec![penalty(1, 2.0)];
+        close(
+            explain(&[PositionActivity { fees, ..idle }])
+                .unwrap()
+                .total(),
+            -2.0,
+        );
+    }
+    let refused = |fee| {
+        explain(&[PositionActivity {
+            fees: vec![fee],
+            ..flat("BTC")
+        }])
+    };
+    assert!(matches!(
+        refused(penalty(60, 1.0)),
+        Err(IntradayPnlError::OutsideWindow { .. })
+    ));
+    assert!(matches!(
+        refused(penalty(1, f64::NAN)),
+        Err(IntradayPnlError::InvalidNumber { .. })
+    ));
+}
+
+#[test]
+fn strategies_that_net_within_one_spot_account_sum_to_it() {
+    // One buys 2 at 2000; the other sells 0.5 of them at 2100; marked 2200.
+    let strategy = |label: &str, held, trade| PositionActivity {
+        closing_quantity: held,
+        closing_mark: Some(mark(60, 2200.0)),
+        fills: vec![trade],
+        ..spot(label)
+    };
+    let buy = fill(5, 2.0, 2000.0, 1.0, None);
+    let sell = fill(10, -0.5, 2100.0, 1.0, None);
+    let report = explain(&[strategy("long", 2.0, buy), strategy("short", -0.5, sell)]).unwrap();
+    let short = &report.positions[1];
+    close(short.total, -51.0); // −0.5 × (2200 − 2100) − 1
+    close(short.unrealised_change.unwrap(), -50.0);
+    close(short.closing_average_entry.unwrap(), 2100.0);
+
+    let account = PositionActivity {
+        fills: vec![buy, sell],
+        ..strategy("account", 1.5, buy)
+    };
+    close(explain(&[account]).unwrap().total(), report.total());
+}
+
+#[test]
+fn the_sequence_orders_a_fill_and_a_transfer_at_one_time() {
+    // Holds 1 from 2000. At one time buys 1 at 3000 and sends 1 at 3000.
+    let ordered = |fill_at, transfer_at| {
+        let mut bought = fill(10, 1.0, 3000.0, 0.0, None);
+        bought.sequence = fill_at;
+        let mut sent = moved(10, -1.0, 3000.0, None);
+        sent.sequence = transfer_at;
+        let position = PositionActivity {
+            opening_quantity: 1.0,
+            closing_quantity: 1.0,
+            opening_mark: Some(mark(0, 2500.0)),
+            closing_mark: Some(mark(60, 3100.0)),
+            opening_average_entry: Some(2000.0),
+            fills: vec![bought],
+            transfers: vec![sent],
+            ..flat("BTC")
+        };
+        let row = explain(&[position]).unwrap().positions.remove(0);
+        close(row.total, 600.0);
+        (
+            row.unrealised_transferred.unwrap(),
+            row.closing_average_entry.unwrap(),
+        )
+    };
+    // Bought first, the size sent leaves at the average, 2500.
+    assert_eq!(ordered(1, 2), (500.0, 2500.0));
+    assert_eq!(ordered(0, 0), (500.0, 2500.0));
+    // Sent first, it leaves at 2000 and the purchase opens again.
+    assert_eq!(ordered(2, 1), (1000.0, 3000.0));
 }

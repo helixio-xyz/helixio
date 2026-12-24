@@ -59,6 +59,7 @@ fn main() -> Result<()> {
         fee,
         base_fee: 0.0,
         reference_price: Some(reference),
+        sequence: 0,
     };
     let positions = [
         PositionActivity {
@@ -81,6 +82,7 @@ fn main() -> Result<()> {
                 time: after(7),
                 amount: -15.0,
             }],
+            fees: vec![],
         },
         PositionActivity {
             label: "AAPL".into(),
@@ -96,6 +98,7 @@ fn main() -> Result<()> {
             ],
             transfers: vec![],
             funding: vec![],
+            fees: vec![],
         },
     ];
 

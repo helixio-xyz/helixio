@@ -154,7 +154,9 @@ impl PyMarkPrice {
 /// amount paid, so a rebate is negative. `base_fee` is a fee taken out of the
 /// asset traded, for spot: it reduces the holding and is charged at `price`.
 /// `reference_price` is fair value when it traded; without it the fill's edge
-/// is unavailable.
+/// is unavailable. `sequence`
+/// is its place among fills and transfers at one time, the lower first; where
+/// equal, fills come first.
 #[pyclass(name = "PositionFill", module = "helixio.risk", frozen, from_py_object)]
 #[derive(Clone)]
 pub struct PyPositionFill(helixrs::PositionFill);
@@ -162,7 +164,7 @@ pub struct PyPositionFill(helixrs::PositionFill);
 #[pymethods]
 impl PyPositionFill {
     #[new]
-    #[pyo3(signature = (time, quantity, price, *, fee = 0.0, base_fee = 0.0, reference_price = None))]
+    #[pyo3(signature = (time, quantity, price, *, fee = 0.0, base_fee = 0.0, reference_price = None, sequence = 0))]
     fn new(
         time: Timestamp,
         quantity: f64,
@@ -170,6 +172,7 @@ impl PyPositionFill {
         fee: f64,
         base_fee: f64,
         reference_price: Option<f64>,
+        sequence: i64,
     ) -> Self {
         Self(helixrs::PositionFill {
             time,
@@ -178,6 +181,7 @@ impl PyPositionFill {
             fee,
             base_fee,
             reference_price,
+            sequence,
         })
     }
 
@@ -190,7 +194,9 @@ impl PyPositionFill {
 /// A position moved between accounts without a trade. `quantity` is signed,
 /// positive when received. Give both accounts the same `price`.
 /// `average_entry` comes with a size received; a size sent leaves at the
-/// position's own average entry.
+/// position's own average entry. `sequence`
+/// is its place among fills and transfers at one time, the lower first; where
+/// equal, fills come first.
 #[pyclass(
     name = "PositionTransfer",
     module = "helixio.risk",
@@ -203,13 +209,20 @@ pub struct PyPositionTransfer(helixrs::PositionTransfer);
 #[pymethods]
 impl PyPositionTransfer {
     #[new]
-    #[pyo3(signature = (time, quantity, price, *, average_entry = None))]
-    fn new(time: Timestamp, quantity: f64, price: f64, average_entry: Option<f64>) -> Self {
+    #[pyo3(signature = (time, quantity, price, *, average_entry = None, sequence = 0))]
+    fn new(
+        time: Timestamp,
+        quantity: f64,
+        price: f64,
+        average_entry: Option<f64>,
+        sequence: i64,
+    ) -> Self {
         Self(helixrs::PositionTransfer {
             time,
             quantity,
             price,
             average_entry,
+            sequence,
         })
     }
 
@@ -241,12 +254,30 @@ impl PyFundingPayment {
     }
 }
 
+/// A fee charged on a position apart from any fill, such as a liquidation
+/// penalty, in the settlement asset. `amount` is positive when paid.
+#[pyclass(name = "FeePayment", module = "helixio.risk", frozen, from_py_object)]
+#[derive(Clone)]
+pub struct PyFeePayment(helixrs::FeePayment);
+
+#[pymethods]
+impl PyFeePayment {
+    #[new]
+    fn new(time: Timestamp, amount: f64) -> Self {
+        Self(helixrs::FeePayment { time, amount })
+    }
+
+    fn __repr__(&self) -> String {
+        format!("FeePayment({}, {})", self.0.time, self.0.amount)
+    }
+}
+
 /// One position over a window: the signed size and mark at each end, and the
-/// fills, transfers and funding in between.
+/// fills, transfers, funding and other fees in between.
 ///
-/// `contract` is a `LinearPerpetual` or a `SpotPair`. A spot holding cannot be
-/// negative and takes no funding. A mark is needed where the size beside it is
-/// not zero.
+/// `contract` is a `LinearPerpetual` or a `SpotPair`. A spot holding takes no
+/// funding. It may be negative, and interest on an asset borrowed is then given
+/// in `fees`. A mark is needed where the size beside it is not zero.
 /// `opening_average_entry` is needed for realised and unrealised P&L unless
 /// the position opened flat. Cash from a venue settling a perpetual's
 /// unrealised P&L is not P&L and is left out.
@@ -264,7 +295,7 @@ impl PyPositionActivity {
     #[new]
     #[pyo3(signature = (label, contract, *, opening_quantity = 0.0, closing_quantity = 0.0,
         opening_mark = None, closing_mark = None, opening_average_entry = None, fills = None,
-        transfers = None, funding = None))]
+        transfers = None, funding = None, fees = None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         label: String,
@@ -277,6 +308,7 @@ impl PyPositionActivity {
         fills: Option<Vec<PyPositionFill>>,
         transfers: Option<Vec<PyPositionTransfer>>,
         funding: Option<Vec<PyFundingPayment>>,
+        fees: Option<Vec<PyFeePayment>>,
     ) -> Self {
         Self(helixrs::PositionActivity {
             label,
@@ -300,6 +332,7 @@ impl PyPositionActivity {
                 .into_iter()
                 .map(|p| p.0)
                 .collect(),
+            fees: fees.unwrap_or_default().into_iter().map(|p| p.0).collect(),
         })
     }
 

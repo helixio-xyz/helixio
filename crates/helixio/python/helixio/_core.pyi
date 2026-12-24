@@ -5897,7 +5897,8 @@ class PositionFill:
     amount paid, so a rebate is negative. `base_fee` is a fee taken out of the
     asset traded, for spot: it reduces the holding and is charged at `price`.
     `reference_price` is fair value when it traded; without it the fill's edge
-    is unavailable."""
+    is unavailable. `sequence` is its place among fills and transfers at one
+    time, the lower first; where equal, fills come first."""
 
     def __init__(
         self,
@@ -5908,13 +5909,15 @@ class PositionFill:
         fee: float = 0.0,
         base_fee: float = 0.0,
         reference_price: float | None = None,
+        sequence: int = 0,
     ) -> None: ...
 
 class PositionTransfer:
     """A position moved between accounts without a trade. `quantity` is signed,
     positive when received. Give both accounts the same `price`.
     `average_entry` comes with a size received; a size sent leaves at the
-    position's own average entry."""
+    position's own average entry. `sequence` is its place among fills and
+    transfers at one time, the lower first; where equal, fills come first."""
 
     def __init__(
         self,
@@ -5923,6 +5926,7 @@ class PositionTransfer:
         price: float,
         *,
         average_entry: float | None = None,
+        sequence: int = 0,
     ) -> None: ...
 
 class FundingPayment:
@@ -5930,13 +5934,19 @@ class FundingPayment:
 
     def __init__(self, time: datetime.datetime, amount: float) -> None: ...
 
+class FeePayment:
+    """A fee charged on a position apart from any fill, such as a liquidation
+    penalty, in the settlement asset. `amount` is positive when paid."""
+
+    def __init__(self, time: datetime.datetime, amount: float) -> None: ...
+
 class PositionActivity:
     """One position over a window: the signed size and mark at each end, and the
-    fills, transfers and funding in between.
+    fills, transfers, funding and other fees in between.
 
-    `contract` is a `LinearPerpetual` or a `SpotPair`. A spot holding cannot be
-    negative and takes no funding. A mark is needed where the size beside it is
-    not zero.
+    `contract` is a `LinearPerpetual` or a `SpotPair`. A spot holding takes no
+    funding. It may be negative, and interest on an asset borrowed is then given
+    in `fees`. A mark is needed where the size beside it is not zero.
     `opening_average_entry` is needed for realised and unrealised P&L unless
     the position opened flat. Cash from a venue settling a perpetual's
     unrealised P&L is not P&L and is left out."""
@@ -5954,6 +5964,7 @@ class PositionActivity:
         fills: list[PositionFill] | None = None,
         transfers: list[PositionTransfer] | None = None,
         funding: list[FundingPayment] | None = None,
+        fees: list[FeePayment] | None = None,
     ) -> None: ...
 
 class IntradayPnl:

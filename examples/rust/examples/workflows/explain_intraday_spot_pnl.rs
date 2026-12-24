@@ -49,6 +49,7 @@ fn main() -> Result<()> {
         fills,
         transfers,
         funding: vec![],
+        fees: vec![],
     };
     let fill = |hours, quantity, price, fee, base_fee| PositionFill {
         time: after(hours),
@@ -57,12 +58,14 @@ fn main() -> Result<()> {
         fee,
         base_fee,
         reference_price: None,
+        sequence: 0,
     };
     let sent = |quantity, average_entry| PositionTransfer {
         time: after(4),
         quantity,
         price: 2_150.0,
         average_entry,
+        sequence: 0,
     };
     let trades = vec![
         fill(1, 2.0, 2_000.0, 0.0, 0.002),
