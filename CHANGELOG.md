@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
 ### Added
 
@@ -21,6 +21,7 @@
   gamma, vega, volga, cross effects, discounting and higher orders of a European
   Black-76 value, with the change in mark less model beside them. Early exercise
   and physical delivery are not covered.
+- A Windows ARM64 wheel.
 
 ### Fixed
 
