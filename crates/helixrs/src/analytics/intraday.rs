@@ -20,6 +20,12 @@
 //! record it at one price have the same combined total as if it had not. The
 //! unrealised P&L that moves with it is shown as transferred, never realised.
 //!
+//! # Short spot
+//!
+//! A spot holding may be negative, as when one strategy sells what another
+//! bought. It is valued like any other. Interest on an asset borrowed from
+//! outside is not worked out: give it as a fee.
+//!
 //! # The window
 //!
 //! An event at the start is inside the window and one at the end is not, so
@@ -100,6 +106,9 @@ pub struct PositionFill {
     /// Fair value when it traded, where known. Without it the fill's edge is
     /// unavailable, and its P&L is not.
     pub reference_price: Option<f64>,
+    /// Its place among the fills and transfers at one time: the lower applies
+    /// first. Where equal, fills apply in the order given and then transfers.
+    pub sequence: i64,
 }
 
 impl PositionFill {
@@ -122,6 +131,9 @@ pub struct PositionTransfer {
     /// realised and unrealised P&L are unavailable. A size sent leaves at the
     /// position's own average entry.
     pub average_entry: Option<f64>,
+    /// Its place among the fills and transfers at one time: the lower applies
+    /// first. Where equal, fills apply in the order given and then transfers.
+    pub sequence: i64,
 }
 
 /// Funding paid or received.
@@ -130,6 +142,17 @@ pub struct FundingPayment {
     /// When it was paid.
     pub time: Timestamp,
     /// The amount in the settlement asset, positive when received.
+    pub amount: f64,
+}
+
+/// A fee charged on a position apart from any fill, such as a liquidation
+/// penalty.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FeePayment {
+    /// When it was charged.
+    pub time: Timestamp,
+    /// The amount in the settlement asset, positive when paid, as a fill's
+    /// fee is.
     pub amount: f64,
 }
 
@@ -152,12 +175,14 @@ pub struct PositionActivity {
     /// The average entry price of the opening size. Without it, realised and
     /// unrealised P&L are unavailable unless the position opened flat.
     pub opening_average_entry: Option<f64>,
-    /// The fills. Those at one time apply in the order given.
+    /// The fills.
     pub fills: Vec<PositionFill>,
-    /// The transfers. One at the time of a fill applies after it.
+    /// The transfers.
     pub transfers: Vec<PositionTransfer>,
     /// The funding payments, for a perpetual.
     pub funding: Vec<FundingPayment>,
+    /// The fees charged apart from any fill.
+    pub fees: Vec<FeePayment>,
 }
 
 /// Why a mark cannot be used.
@@ -239,13 +264,6 @@ pub enum IntradayPnlError {
         /// The contract's reason.
         cause: PerpetualError,
     },
-    /// A spot holding is negative. A borrowed asset is not covered.
-    ShortSpot {
-        /// The position.
-        label: String,
-        /// The size given.
-        quantity: f64,
-    },
     /// An input that belongs to the other kind of contract: funding on spot,
     /// or a fee in the asset traded on a perpetual.
     NotForContract {
@@ -265,7 +283,7 @@ pub enum IntradayPnlError {
         /// The value given.
         value: f64,
     },
-    /// A fill, transfer or funding payment is outside the window.
+    /// A fill, transfer, funding payment or fee is outside the window.
     OutsideWindow {
         /// The position.
         label: String,
@@ -313,11 +331,6 @@ impl fmt::Display for IntradayPnlError {
                  each settlement asset separately"
             ),
             Self::Quantity { label, cause } => write!(f, "{label}: {cause}"),
-            Self::ShortSpot { label, quantity } => write!(
-                f,
-                "{label}: a spot holding must not be negative, got {quantity}; borrowed assets \
-                 are not supported"
-            ),
             Self::NotForContract {
                 label,
                 input,
@@ -410,7 +423,8 @@ pub struct PositionPnl {
     pub transfers: f64,
     /// Funding, positive when received.
     pub funding: f64,
-    /// Fees as a contribution to P&L: negative when paid.
+    /// Fees on fills and apart from them, as a contribution to P&L: negative
+    /// when paid.
     pub fees: f64,
     /// The total less the lines above.
     pub residual: f64,
@@ -705,6 +719,10 @@ impl PositionActivity {
                 payment.amount.is_finite(),
             )?;
         }
+        for fee in &self.fees {
+            inside(fee.time)?;
+            number("a fee amount", fee.amount, fee.amount.is_finite())?;
+        }
 
         self.check_kind()?;
         let expected = self.opening_quantity + self.changes().sum::<f64>();
@@ -737,14 +755,6 @@ impl PositionActivity {
                 if !self.funding.is_empty() {
                     return not_for("funding", "spot");
                 }
-                for held in [self.opening_quantity, self.closing_quantity] {
-                    if held < 0.0 {
-                        return Err(IntradayPnlError::ShortSpot {
-                            label: self.label.clone(),
-                            quantity: held,
-                        });
-                    }
-                }
             }
         }
         Ok(())
@@ -765,12 +775,13 @@ impl PositionActivity {
         gross * 1e-12
     }
 
-    /// The fills and transfers in order of time, a fill first at one time.
+    /// The fills and transfers in order of time, then of sequence, then a
+    /// fill first.
     fn events(&self) -> Vec<Event> {
         let fills = self.fills.iter().copied().map(Event::Fill);
         let transfers = self.transfers.iter().copied().map(Event::Transfer);
         let mut events: Vec<Event> = fills.chain(transfers).collect();
-        events.sort_by_key(Event::time);
+        events.sort_by_key(Event::order);
         events
     }
 
@@ -815,6 +826,7 @@ impl PositionActivity {
 
         // The total by the rule, from the sizes and cash as given.
         let funding = sum(&mut self.funding.iter().map(|p| p.amount));
+        let charged = sum(&mut self.fees.iter().map(|p| p.amount));
         let traded = sum(&mut self
             .fills
             .iter()
@@ -824,12 +836,13 @@ impl PositionActivity {
             - notional(self.opening_quantity, opening_price)
             - traded
             - moved
+            - charged
             + funding;
 
         // The lines, each from its own price move.
         let opening_move = notional(self.opening_quantity, closing_price - opening_price);
         let fills = sum(&mut rows.iter().map(|r| r.pnl));
-        let fees = 0.0 - sum(&mut rows.iter().map(|r| r.fee));
+        let fees = 0.0 - sum(&mut rows.iter().map(|r| r.fee)) - charged;
         let transfers = sum(&mut self
             .transfers
             .iter()
@@ -938,10 +951,10 @@ enum Event {
 }
 
 impl Event {
-    fn time(&self) -> Timestamp {
+    fn order(&self) -> (Timestamp, i64) {
         match self {
-            Self::Fill(fill) => fill.time,
-            Self::Transfer(transfer) => transfer.time,
+            Self::Fill(fill) => (fill.time, fill.sequence),
+            Self::Transfer(transfer) => (transfer.time, transfer.sequence),
         }
     }
 

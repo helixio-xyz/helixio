@@ -156,8 +156,8 @@ pub use crate::analytics::exposure::{
     ValuationAdjustments, WrongWayRisk,
 };
 pub use crate::analytics::intraday::{
-    FillPnl, FundingPayment, IntradayPnl, IntradayPnlError, LinearContract, MarkFault, MarkPrice,
-    MarkProblem, PositionActivity, PositionFill, PositionPnl, PositionTransfer,
+    FeePayment, FillPnl, FundingPayment, IntradayPnl, IntradayPnlError, LinearContract, MarkFault,
+    MarkPrice, MarkProblem, PositionActivity, PositionFill, PositionPnl, PositionTransfer,
     explain_intraday_pnl,
 };
 pub use crate::analytics::pnl::{

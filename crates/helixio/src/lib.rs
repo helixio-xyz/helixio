@@ -364,6 +364,7 @@ fn helixio_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<intraday::PyPositionTransfer>()?;
     m.add_class::<intraday::PyPositionFill>()?;
     m.add_class::<intraday::PyFundingPayment>()?;
+    m.add_class::<intraday::PyFeePayment>()?;
     m.add_class::<intraday::PyPositionActivity>()?;
     m.add_class::<intraday::PyIntradayPnl>()?;
     m.add_function(wrap_pyfunction!(intraday::explain_intraday_pnl, m)?)?;

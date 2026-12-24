@@ -166,8 +166,9 @@ def intraday_pnl(start: datetime, end: datetime) -> None:
     contract = hlx.products.LinearPerpetual("SYN", quote="USDC", settlement="USDC")
     activity = hlx.risk.PositionActivity(
         "SYN", contract, closing_quantity=1., closing_mark=hlx.risk.MarkPrice(end, 101.),
-        fills=[hlx.risk.PositionFill(start, 1., 100., reference_price=None)],
+        fills=[hlx.risk.PositionFill(start, 1., 100., reference_price=None, sequence=1)],
         funding=[hlx.risk.FundingPayment(start, -.1)],
+        fees=[hlx.risk.FeePayment(start, .1)],
     )
     spot = hlx.risk.PositionActivity(
         "SPOT", hlx.products.SpotPair("SYN", "USDC"),

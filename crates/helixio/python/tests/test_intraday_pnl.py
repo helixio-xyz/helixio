@@ -96,3 +96,25 @@ def test_spot_crosses_with_a_base_fee_and_a_transfer():
         risk.explain_intraday_pnl([paid], START, END, max_mark_age=FRESH)
     with pytest.raises(TypeError):
         risk.PositionActivity("ETH", "ETH/USDC")
+
+
+def test_a_separate_fee_a_short_spot_holding_and_a_sequence_cross():
+    after = lambda minutes: START + dt.timedelta(minutes=minutes)
+    short = risk.PositionActivity(
+        "ETH",
+        products.SpotPair("ETH", "USDC"),
+        opening_quantity=1.0,
+        closing_quantity=-0.5,
+        opening_mark=risk.MarkPrice(START, 2000.0),
+        closing_mark=risk.MarkPrice(END, 2200.0),
+        opening_average_entry=1900.0,
+        fills=[risk.PositionFill(after(5), -0.5, 2100.0, sequence=2)],
+        transfers=[risk.PositionTransfer(after(5), -1.0, 2100.0, sequence=1)],
+        fees=[risk.FeePayment(after(9), 3.0)],
+    )
+    report = risk.explain_intraday_pnl([short], START, END, max_mark_age=FRESH)
+    row = {name: values[0] for name, values in report.records().to_dict().items()}
+    # 100 on the size sent, then -0.5 x (2200 - 2100), then the fee.
+    assert (row["total"], row["fees"]) == pytest.approx((47.0, -3.0))
+    # Sent before the sale, all of the opening gain leaves unrealised.
+    assert (row["realised"], row["unrealised_transferred"]) == pytest.approx((0.0, 200.0))
