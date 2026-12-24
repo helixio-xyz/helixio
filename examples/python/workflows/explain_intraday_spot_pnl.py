@@ -16,7 +16,8 @@ What it shows
     3. the same total as one account that never made the transfer.
 
 Limitations
-    Holdings only: a borrowed asset is refused. The caller supplies marks.
+    A holding may be negative. Interest on a borrowed asset is not calculated:
+    give it as a fee. The caller supplies marks.
 
 Market
     Made-up data for illustration.
