@@ -332,6 +332,52 @@ fn a_contract_refuses_terms_and_sizes_it_cannot_hold() {
     assert!(stepped.check_quantity(f64::INFINITY).is_err());
 }
 
+#[test]
+fn dated_definitions_of_any_underlying_give_the_contract_in_both_directions() {
+    // A caller's own records: the underlying, the date a definition applies
+    // from, units per contract and the size step. The first is redefined.
+    let definitions = [
+        ("BTC", "2026-01-01", 0.01, 1.0),
+        ("BTC", "2026-07-01", 0.001, 10.0),
+        ("AAPL", "2026-01-01", 1.0, 0.01),
+    ];
+    let contract = |underlying: &str, on: &str| {
+        let &(_, _, multiplier, step) = definitions
+            .iter()
+            .rfind(|(name, from, ..)| *name == underlying && *from <= on)
+            .unwrap();
+        LinearPerpetual::new(LinearPerpetualTerms {
+            quantity_increment: Some(step),
+            ..terms(underlying, multiplier)
+        })
+        .unwrap()
+    };
+    for (underlying, on, size, off_step, start, end, long) in [
+        ("BTC", "2026-06-30", 50.0, 0.5, 100.0, 110.0, 5.0), // 50 × 0.01 × 10
+        ("BTC", "2026-07-01", 50.0, 5.0, 100.0, 110.0, 0.5), // 50 × 0.001 × 10
+        ("AAPL", "2026-12-23", 2.5, 0.005, 200.0, 196.0, -10.0), // 2.5 × −4
+    ] {
+        let contract = contract(underlying, on);
+        assert!(matches!(
+            contract.check_quantity(off_step),
+            Err(PerpetualError::OffIncrement { .. })
+        ));
+        for direction in [1.0, -1.0] {
+            let quantity = direction * size;
+            let report = explain(&[PositionActivity {
+                contract: contract.clone().into(),
+                opening_quantity: quantity,
+                closing_quantity: quantity,
+                opening_mark: Some(mark(0, start)),
+                closing_mark: Some(mark(60, end)),
+                ..flat(underlying)
+            }])
+            .unwrap();
+            close(report.total(), direction * long);
+        }
+    }
+}
+
 fn moved(minute: i64, quantity: f64, price: f64, average_entry: Option<f64>) -> PositionTransfer {
     PositionTransfer {
         time: at(minute),
