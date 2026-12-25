@@ -21,7 +21,7 @@ use crate::vocab::Named;
     from_py_object
 )]
 #[derive(Clone)]
-pub struct PyLinearPerpetual(helixrs::LinearPerpetual);
+pub struct PyLinearPerpetual(pub(crate) helixrs::LinearPerpetual);
 
 #[pymethods]
 impl PyLinearPerpetual {

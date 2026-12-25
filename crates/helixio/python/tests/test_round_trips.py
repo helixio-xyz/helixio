@@ -1312,6 +1312,7 @@ CLASSIFICATION: dict[str, tuple[str, str, object]] = _classify([
     ("IntradayPnl.option_records", (OPEN, "the label the caller gave each position", None)),
     ("IntradayPnl.fill_records", (OPEN, "the caller's label, and a time as RFC 3339 text", None)),
     ("FundingAccrual.records", (OPEN, "times as RFC 3339 text", None)),
+    ("PerpetualLedger.records", (OPEN, "the caller's ids, an event's kind, and a time as RFC 3339 text", None)),
     ("FundingAccrual.settlement", (OPEN, "the asset the caller's contract names", None)),
     ("IntradayPnl.settlement", (OPEN, "the asset the caller's contracts name", None)),
     ("LinearPerpetual.underlying", _rt("LinearPerpetual", lambda: (

@@ -141,6 +141,7 @@ mod par_basis;
 mod par_ladder_dependencies;
 mod parametric_curves;
 mod payoff_smile_risk;
+mod perpetual_ledger;
 mod pnl_explain;
 mod portfolio;
 mod prelude_program;

@@ -194,7 +194,7 @@ pub(crate) fn accrue_funding(
     settlements: Option<Vec<Timestamp>>,
     opening_accrued: f64,
 ) -> PyResult<PyFundingAccrual> {
-    let accrue = |source| {
+    let accrue = |source: helixrs::FundingSource<'_>| {
         helixrs::accrue_funding(
             &activity.0,
             source,
@@ -206,20 +206,7 @@ pub(crate) fn accrue_funding(
         .map(PyFundingAccrual)
         .map_err(value_err)
     };
-    match (rates, max_rate_age, index) {
-        (Some(rates), Some(max_age), None) => {
-            let rates: Vec<_> = rates.into_iter().map(|r| r.0).collect();
-            accrue(helixrs::FundingSource::Rates {
-                rates: &rates,
-                max_age,
-            })
-        }
-        (None, None, Some(index)) => {
-            let index: Vec<_> = index.into_iter().map(|i| i.0).collect();
-            accrue(helixrs::FundingSource::Index(&index))
-        }
-        _ => Err(value_err("give rates with max_rate_age, or index alone")),
-    }
+    with_source(rates, max_rate_age, index, accrue)
 }
 
 /// Funding paid at the time of each of `rates`, for `period_hours`, on the size
@@ -240,4 +227,27 @@ pub(crate) fn periodic_funding(
     helixrs::periodic_funding(&activity.0, &rates, period_hours, start, end)
         .map(|payments| payments.into_iter().map(PyFundingPayment).collect())
         .map_err(value_err)
+}
+
+/// Reads the arguments that name a source of funding, and hands it to `read`.
+pub(crate) fn with_source<T>(
+    rates: Option<Vec<PyFundingRate>>,
+    max_rate_age: Option<SignedDuration>,
+    index: Option<Vec<PyFundingIndex>>,
+    read: impl FnOnce(helixrs::FundingSource<'_>) -> PyResult<T>,
+) -> PyResult<T> {
+    match (rates, max_rate_age, index) {
+        (Some(rates), Some(max_age), None) => {
+            let rates: Vec<_> = rates.into_iter().map(|r| r.0).collect();
+            read(helixrs::FundingSource::Rates {
+                rates: &rates,
+                max_age,
+            })
+        }
+        (None, None, Some(index)) => {
+            let index: Vec<_> = index.into_iter().map(|i| i.0).collect();
+            read(helixrs::FundingSource::Index(&index))
+        }
+        _ => Err(value_err("give rates with max_rate_age, or index alone")),
+    }
 }

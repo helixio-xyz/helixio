@@ -109,6 +109,10 @@ collapses_into  MarkProblem                           ValueError                
 collapses_into  MarkFault                             ValueError                                                                  # why that mark cannot be used, in the same message
 collapses_into  FundingSegment                        risk.FundingAccrual                                                       # one row of records(), its fields the columns
 collapses_into  FundingSource                         risk.accrue_funding                                                       # the `rates` and `max_rate_age` arguments, or `index`
+collapses_into  LedgerBalance                         risk.PerpetualLedger                                                      # its opening arguments and the getters of the same names
+collapses_into  LedgerEntry                           risk.PerpetualLedger                                                      # one row of records(), its fields the columns
+collapses_into  LedgerEventKind                       risk.LedgerEvent                                                          # one static method per kind
+collapses_into  LedgerError                           ValueError                                                                # an event or balance refused, named in the message
 collapses_into  FundingError                          ValueError                                                                # an invalid, missing or stale input, named in the message
 collapses_into  Published                             risk.reset_pnl                                                             # a print the diff lifted out; the verb's rows are already its reading
 collapses_into  strip_overnight_caplet_vols           vols.caplet_vols                                                           # one stripper in Python; the index kind picks the arm, as for the cap itself

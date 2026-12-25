@@ -6113,6 +6113,206 @@ def periodic_funding(
 
     Raises `ValueError` for an invalid input or a rate outside the window."""
 
+class LedgerEvent:
+    """One event of a perpetual position, made by one of the static methods.
+
+    `id` is the caller's, unique within the position. Events at one time apply
+    in order of `sequence`, lowest first, then in the order given. With a
+    `settlement_price`, accrued funding and the P&L of the whole size held, up to
+    that price, are paid into cash before the event applies. Sizes are signed,
+    positive for a buy or a size received. Times need a time zone."""
+
+    @staticmethod
+    def trade(
+        id: str,
+        time: datetime.datetime,
+        quantity: float,
+        price: float,
+        *,
+        fee: float = 0.0,
+        settlement_price: float | None = None,
+        sequence: int = 0,
+    ) -> LedgerEvent:
+        """A trade. It may increase, reduce or reverse the position. `fee` is
+        positive when paid."""
+    @staticmethod
+    def liquidation(
+        id: str,
+        time: datetime.datetime,
+        quantity: float,
+        price: float,
+        *,
+        fee: float = 0.0,
+        settlement_price: float | None = None,
+        sequence: int = 0,
+    ) -> LedgerEvent:
+        """A forced trade. It must reduce the position, and cannot reverse it.
+        `fee` includes any penalty."""
+    @staticmethod
+    def close(
+        id: str,
+        time: datetime.datetime,
+        price: float,
+        *,
+        fee: float = 0.0,
+        settlement_price: float | None = None,
+        sequence: int = 0,
+    ) -> LedgerEvent:
+        """A trade of the whole size held."""
+    @staticmethod
+    def transfer(
+        id: str,
+        time: datetime.datetime,
+        quantity: float,
+        price: float,
+        *,
+        average_entry: float | None = None,
+        received_settlement_price: float | None = None,
+        settlement_price: float | None = None,
+        sequence: int = 0,
+    ) -> LedgerEvent:
+        """A size moved in or out without a trade. It pays no cash, and what is
+        unsettled on a size sent leaves with it. A size received needs the
+        `average_entry` and `received_settlement_price` that come with it. Use
+        one `price` in both accounts."""
+    @staticmethod
+    def settlement(
+        id: str,
+        time: datetime.datetime,
+        settlement_price: float,
+        *,
+        sequence: int = 0,
+    ) -> LedgerEvent:
+        """Accrued funding and P&L paid into cash with no other change."""
+    @staticmethod
+    def cash(
+        id: str,
+        time: datetime.datetime,
+        amount: float,
+        *,
+        settlement_price: float | None = None,
+        sequence: int = 0,
+    ) -> LedgerEvent:
+        """Cash paid in, positive, or withdrawn, negative. It is not P&L."""
+    @staticmethod
+    def funding(
+        id: str,
+        time: datetime.datetime,
+        amount: float,
+        *,
+        settlement_price: float | None = None,
+        sequence: int = 0,
+    ) -> LedgerEvent:
+        """Funding paid as a stated amount, positive when received, where `replay`
+        is given no rates or index."""
+    @staticmethod
+    def fee(
+        id: str,
+        time: datetime.datetime,
+        amount: float,
+        *,
+        settlement_price: float | None = None,
+        sequence: int = 0,
+    ) -> LedgerEvent:
+        """A fee apart from any trade, positive when paid."""
+
+class PerpetualLedger:
+    """One perpetual position's size, prices and cash at one time.
+
+    It opens flat, or with `quantity` and its `average_entry` and
+    `settlement_price`. The average entry is what the size was traded at; the
+    settlement price is what its P&L was last paid up to. `replay` gives the
+    ledger at a later time and leaves this one as it is.
+
+    Amounts are in the contract's settlement asset. Raises `ValueError` for an
+    invalid opening balance. `time` needs a time zone."""
+
+    def __init__(
+        self,
+        contract: LinearPerpetual,
+        time: datetime.datetime,
+        *,
+        quantity: float = 0.0,
+        average_entry: float | None = None,
+        settlement_price: float | None = None,
+        pending_funding: float = 0.0,
+        cash: float = 0.0,
+    ) -> None: ...
+
+    def replay(
+        self,
+        events: list[LedgerEvent],
+        end: datetime.datetime,
+        *,
+        rates: list[FundingRate] | None = None,
+        max_rate_age: datetime.timedelta | None = None,
+        index: list[FundingIndex] | None = None,
+    ) -> PerpetualLedger:
+        """The ledger at `end`, excluded, after `events` in any order.
+
+        An event already applied, here or in an earlier replay, is ignored. A
+        different event with its `id` is refused, and so is a new event before
+        this ledger's time.
+
+        Funding accrues on the size held from `rates`, each in force until the
+        next and for at most `max_rate_age`, or from `index`, with a level at each
+        end and at each event that settles or changes a held size. Without
+        either, state funding as events. Raises `ValueError` for an input it
+        refuses."""
+    @property
+    def time(self) -> datetime.datetime:
+        """The time the balances are at."""
+    @property
+    def quantity(self) -> float:
+        """The signed size held, positive for long."""
+    @property
+    def average_entry(self) -> float | None:
+        """The average price the size held was traded at. `None` when flat."""
+    @property
+    def settlement_price(self) -> float | None:
+        """The price the P&L of the size held was last paid up to, averaged where
+        parts of the size differ. `None` when flat."""
+    @property
+    def pending_funding(self) -> float:
+        """Funding accrued and not yet settled, positive when owed to the position."""
+    @property
+    def cash(self) -> float:
+        """The settled cash."""
+    @property
+    def trading_settled(self) -> float:
+        """Trading P&L paid into cash since the opening, before fees."""
+    @property
+    def funding_settled(self) -> float:
+        """Funding paid into cash since the opening, positive when received."""
+    @property
+    def fees(self) -> float:
+        """Fees since the opening, positive when paid."""
+    @property
+    def cash_moved(self) -> float:
+        """Cash paid in less cash withdrawn since the opening."""
+    @property
+    def unsettled_transferred(self) -> float:
+        """Unsettled P&L that left with transfers since the opening, less what
+        arrived with them."""
+    @property
+    def realised(self) -> float:
+        """P&L since the opening on sizes closed by trades, from the average entry
+        and before fees. `trading_settled` also counts P&L settled on a size
+        still held."""
+    def unsettled(self, mark: float) -> float:
+        """The P&L of the size held from its settlement price to `mark`: what a
+        settlement there would pay, funding apart."""
+    def unrealised(self, mark: float) -> float:
+        """The P&L of the size held from its average entry to `mark`. Part of it may
+        be settled already."""
+    def equity(self, mark: float) -> float:
+        """Cash, accrued funding and unsettled P&L at `mark` together."""
+    def records(self) -> Records:
+        """One row per event applied, in the order applied. `trading`, `funding` and
+        `cash_moved` are paid into cash and `fee` out of it. `quantity`, the
+        prices and `cash` are after the event. `time` is RFC 3339 text in UTC,
+        and a price is `nan` when flat."""
+
 class FeePayment:
     """A fee charged on a position apart from any fill, such as a liquidation
     penalty, in the settlement asset. `amount` is positive when paid."""

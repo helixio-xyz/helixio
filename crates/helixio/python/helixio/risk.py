@@ -19,7 +19,8 @@ carry. They are two readings, not one under two paths.
 ``explain_intraday_pnl`` reads between two **UTC times** instead, for
 perpetual, spot and option positions that change in between, from marks, fills,
 transfers, funding and settlements the caller supplies. ``accrue_funding`` and
-``periodic_funding`` work out that funding from rates or an index.
+``periodic_funding`` work out that funding from rates or an index, and
+``PerpetualLedger`` replays a perpetual's events into its cash and prices.
 
 Re-exports from the native extension and defines nothing: a behaviour defined
 here would be a behaviour with no Rust twin.
@@ -43,8 +44,10 @@ from helixio._core import (
     funding_premium,
     periodic_funding,
     IntradayPnl,
+    LedgerEvent,
     MarkPrice,
     OptionMarket,
+    PerpetualLedger,
     OptionSettlement,
     PositionActivity,
     PositionFill,
@@ -95,8 +98,10 @@ __all__ = [
     "funding_premium",
     "periodic_funding",
     "IntradayPnl",
+    "LedgerEvent",
     "MarkPrice",
     "OptionMarket",
+    "PerpetualLedger",
     "OptionSettlement",
     "PositionActivity",
     "PositionFill",

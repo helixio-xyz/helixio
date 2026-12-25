@@ -12,6 +12,10 @@
   is unpaid from one window to the next. `risk.periodic_funding` pays on the
   size held at each payment time instead. Both give payments that
   `risk.explain_intraday_pnl` takes.
+- `risk.PerpetualLedger` replays a perpetual's trades, transfers, settlements,
+  liquidations, cash movements and fees into its cash, accrued funding and
+  size. It keeps the average entry apart from the price last settled at, and
+  ignores an event delivered twice. `risk.LedgerEvent` makes the events.
 
 ## 0.2.2
 
