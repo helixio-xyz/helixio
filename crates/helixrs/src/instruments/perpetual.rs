@@ -4,6 +4,11 @@
 //! asset, so its value is linear in the price of its underlying. The terms
 //! name no venue and no list of supported underlyings: a perpetual on a coin,
 //! a share, a commodity or an index is described the same way.
+//!
+//! The terms are those a value or P&L is read from, and the step a size is
+//! checked against. A venue's own instrument record, such as its symbols, price
+//! ticks, trading hours, index sources and funding schedule, stays with the
+//! caller, who builds a contract from the definition in force on the date.
 
 use std::fmt;
 

@@ -5842,7 +5842,8 @@ class LinearPerpetual:
     `multiplier` is units of the underlying per contract. `quote` and
     `settlement` name assets, such as ``"USDC"``, and must match: inverse and
     quanto contracts raise `ValueError`. `quantity_increment` is the smallest
-    step in size, where the venue states one."""
+    step in size, where the venue states one. Keep other venue data, such as
+    price ticks, trading hours and funding schedules, with the caller."""
 
     def __init__(
         self,
