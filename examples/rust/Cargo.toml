@@ -479,6 +479,10 @@ name = "workflows-qad_cash_flow"
 path = "examples/workflows/qad_cash_flow.rs"
 
 [[example]]
+name = "workflows-accrue_perpetual_funding"
+path = "examples/workflows/accrue_perpetual_funding.rs"
+
+[[example]]
 name = "workflows-explain_intraday_perpetual_pnl"
 path = "examples/workflows/explain_intraday_perpetual_pnl.rs"
 

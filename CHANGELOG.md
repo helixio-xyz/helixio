@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Funding of linear perpetuals, under rules the caller states.
+  `risk.FundingPolicy` turns a premium into an hourly rate, with a bounded
+  interest part and caps, and `risk.funding_premium` reads the premium from
+  impact prices. `risk.accrue_funding` accrues a position's funding while its
+  size and the rate change, from rates or a cumulative index, and carries what
+  is unpaid from one window to the next. `risk.periodic_funding` pays on the
+  size held at each payment time instead. Both give payments that
+  `risk.explain_intraday_pnl` takes.
+
 ## 0.2.2
 
 The same code as 0.2.1. PyPI has wheels only for both versions. The 0.2.2 source

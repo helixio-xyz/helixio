@@ -6005,6 +6005,113 @@ class FundingPayment:
     """Funding in the settlement asset, positive when received."""
 
     def __init__(self, time: datetime.datetime, amount: float) -> None: ...
+    @property
+    def time(self) -> datetime.datetime:
+        """When it was paid, in UTC."""
+    @property
+    def amount(self) -> float:
+        """The amount, positive when received."""
+
+class FundingPolicy:
+    """How a funding rate follows from a premium. The rules are the caller's.
+
+    Every rate is a decimal per hour, positive when a long position pays.
+    Divide a rate quoted for eight hours by eight. With `p` the premium divided
+    by `convergence_hours`, the hourly rate is `p` plus `interest_rate - p` held
+    within `interest_bound` of zero, then held between `min_rate` and `max_rate`."""
+
+    def __init__(
+        self,
+        *,
+        convergence_hours: float,
+        interest_rate: float = 0.0,
+        interest_bound: float = 0.0,
+        min_rate: float | None = None,
+        max_rate: float | None = None,
+    ) -> None: ...
+    def hourly_rate(self, premium: float) -> float:
+        """The hourly rate for `premium`, a decimal of the underlying's price.
+        Average the premium first where the rules say so."""
+
+class FundingRate:
+    """A funding rate in force from `time` until the next one. `hourly_rate` is a
+    decimal per hour, positive when a long position pays, and `price` is the
+    underlying's, which turns a size into the amount the rate is charged on."""
+
+    def __init__(self, time: datetime.datetime, hourly_rate: float, price: float) -> None: ...
+
+class FundingIndex:
+    """A running total of funding per unit of the underlying, in the settlement
+    asset, rising when a long position pays. Only differences are read."""
+
+    def __init__(self, time: datetime.datetime, value: float) -> None: ...
+
+class FundingAccrual:
+    """The funding of one position over a window. Amounts are in the settlement
+    asset, positive when received."""
+
+    @property
+    def settlement(self) -> str:
+        """The asset every amount is in."""
+    @property
+    def opening_accrued(self) -> float:
+        """What was accrued and unpaid at the start."""
+    @property
+    def closing_accrued(self) -> float:
+        """What is accrued and unpaid at the end: `opening_accrued` plus the
+        amounts in `records` less the payments. It opens the next window."""
+    @property
+    def payments(self) -> list[FundingPayment]:
+        """What was paid, in time order, ready for a `PositionActivity`."""
+    def paid(self) -> float:
+        """The payments summed."""
+    def records(self) -> Records:
+        """One row per stretch of time with one size and one rate. `index_change`
+        is funding per unit of the underlying, and `start` and `end` are RFC 3339
+        text in UTC. Where an index was given, `hourly_rate` and `price` are
+        `nan`."""
+
+def funding_premium(impact_bid: float, impact_ask: float, price: float) -> float:
+    """How far the prices to trade a set amount are from `price`, the
+    underlying's, as a decimal of it. It is positive where `impact_bid` is
+    above, negative where `impact_ask` is below, and otherwise zero."""
+
+def accrue_funding(
+    activity: PositionActivity,
+    start: datetime.datetime,
+    end: datetime.datetime,
+    *,
+    rates: list[FundingRate] | None = None,
+    max_rate_age: datetime.timedelta | None = None,
+    index: list[FundingIndex] | None = None,
+    settlements: list[datetime.datetime] | None = None,
+    opening_accrued: float = 0.0,
+) -> FundingAccrual:
+    """Accrues the funding of a perpetual position from `start`, included, to
+    `end`, excluded, on the size held after each fill and transfer.
+
+    Give `rates`, each in force until the next and for at most `max_rate_age`,
+    or `index`, with a level wherever a held size changes, is paid or meets an
+    end of the window. What has accrued is paid at each of `settlements`.
+    `opening_accrued` is the `closing_accrued` of the window before.
+
+    The activity's marks and its own `funding` are not used. Raises `ValueError`
+    for an invalid input, and for a rate or level that is missing or too old
+    while a size is held. Times need a time zone."""
+
+def periodic_funding(
+    activity: PositionActivity,
+    rates: list[FundingRate],
+    start: datetime.datetime,
+    end: datetime.datetime,
+    *,
+    period_hours: float,
+) -> list[FundingPayment]:
+    """Funding paid at the time of each of `rates`, for `period_hours`, on the size
+    held just before that time, whatever was held earlier. A fill or transfer at
+    the same time comes after the payment. Nothing is paid where nothing is held.
+
+    Raises `ValueError` for an invalid input or a rate outside the window."""
 
 class FeePayment:
     """A fee charged on a position apart from any fill, such as a liquidation

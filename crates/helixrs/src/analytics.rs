@@ -12,6 +12,7 @@
 //! moves.
 
 pub mod exposure;
+pub mod funding;
 /// Discretely monitored currency option analytics.
 pub mod fx_paths;
 pub mod intraday;

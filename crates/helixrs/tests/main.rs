@@ -82,6 +82,7 @@ mod equity_total_return_swap;
 mod finite_pool_tranche;
 mod fixings_needed;
 mod floating_money_market;
+mod funding;
 mod future_convexity;
 mod fx_forwards;
 mod fx_options;
