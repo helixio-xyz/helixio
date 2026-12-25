@@ -335,6 +335,7 @@ grouped! {
 grouped! {
     Book;
     crate::trading::HorizonParseError,
+    crate::analytics::funding::FundingError,
     crate::analytics::intraday::IntradayPnlError,
     crate::analytics::pnl::PnlError,
     crate::fpml::Refusal,

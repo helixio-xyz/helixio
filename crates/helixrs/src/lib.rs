@@ -155,6 +155,10 @@ pub use crate::analytics::exposure::{
     CollateralAsset, CollateralBasket, CollateralPath, ExposureProfile, MarginAgreement,
     ValuationAdjustments, WrongWayRisk,
 };
+pub use crate::analytics::funding::{
+    FundingAccrual, FundingError, FundingIndex, FundingPolicy, FundingRate, FundingSegment,
+    FundingSource, accrue_funding, funding_premium, periodic_funding,
+};
 pub use crate::analytics::intraday::{
     FeePayment, FillPnl, FundingPayment, IntradayPnl, IntradayPnlError, MarkFault, MarkPrice,
     MarkProblem, OptionSettlement, PositionActivity, PositionContract, PositionFill, PositionPnl,

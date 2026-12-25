@@ -219,6 +219,7 @@ like quantities before rounding.
 
 | Example | Products | What it shows |
 |---|---|---|
+| [accrue_perpetual_funding](python/workflows/accrue_perpetual_funding.py) · [rs](rust/examples/workflows/accrue_perpetual_funding.rs) |  | Work out a perpetual's funding rate and what a position that trades is paid, and put it in the intraday P&L |
 | [book_trades_from_fpml](python/workflows/book_trades_from_fpml.py) · [rs](rust/examples/workflows/book_trades_from_fpml.rs) |  | Book trades from FpML confirmations, and value what was booked |
 | [book_with_a_csa_counterparty](python/workflows/book_with_a_csa_counterparty.py) · [rs](rust/examples/workflows/book_with_a_csa_counterparty.rs) |  | Book a USD swap facing a counterparty whose CSA posts EUR collateral |
 | [explain_intraday_option_pnl](python/workflows/explain_intraday_option_pnl.py) · [rs](rust/examples/workflows/explain_intraday_option_pnl.rs) |  | Explain the P&L of an option through its last day: Greeks to an exact expiry time, then one cash settlement |

@@ -407,7 +407,7 @@ impl PyOptionSettlement {
     from_py_object
 )]
 #[derive(Clone)]
-pub struct PyFundingPayment(helixrs::FundingPayment);
+pub struct PyFundingPayment(pub(crate) helixrs::FundingPayment);
 
 #[pymethods]
 impl PyFundingPayment {
@@ -418,6 +418,18 @@ impl PyFundingPayment {
 
     fn __repr__(&self) -> String {
         format!("FundingPayment({}, {})", self.0.time, self.0.amount)
+    }
+
+    /// When it was paid, in UTC.
+    #[getter]
+    fn time(&self) -> Timestamp {
+        self.0.time
+    }
+
+    /// The amount, positive when received.
+    #[getter]
+    fn amount(&self) -> f64 {
+        self.0.amount
     }
 }
 
@@ -460,7 +472,7 @@ impl PyFeePayment {
     from_py_object
 )]
 #[derive(Clone)]
-pub struct PyPositionActivity(helixrs::PositionActivity);
+pub struct PyPositionActivity(pub(crate) helixrs::PositionActivity);
 
 #[pymethods]
 impl PyPositionActivity {

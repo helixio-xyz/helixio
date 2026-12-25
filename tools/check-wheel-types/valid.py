@@ -162,6 +162,22 @@ def convertible_terms(bond: hlx.products.FixedRateBond, curve: hlx.curves.Discou
     hlx.bonds.convertible_risk(note, curve, 49., 0.24, trigger=None, spreads=[])
 
 
+def funding(start: datetime, end: datetime) -> None:
+    contract = hlx.products.LinearPerpetual("SYN", quote="USD", settlement="USD")
+    activity = hlx.risk.PositionActivity("SYN", contract, opening_quantity=1., closing_quantity=1.)
+    policy = hlx.risk.FundingPolicy(convergence_hours=8., interest_rate=1e-5, interest_bound=5e-5, max_rate=None)
+    rate = hlx.risk.FundingRate(start, policy.hourly_rate(hlx.risk.funding_premium(99., 101., 100.)), 100.)
+    report = hlx.risk.accrue_funding(
+        activity, start, end, rates=[rate], max_rate_age=timedelta(days=1), settlements=[start])
+    assert_type(report.payments, list[hlx.risk.FundingPayment])
+    assert_type(report.payments[0].time, datetime)
+    assert_type(report.records(), hlx.Records)
+    index = [hlx.risk.FundingIndex(start, 0.), hlx.risk.FundingIndex(end, .1)]
+    hlx.risk.accrue_funding(activity, start, end, index=index, opening_accrued=.1)
+    assert_type(
+        hlx.risk.periodic_funding(activity, [rate], start, end, period_hours=1.), list[hlx.risk.FundingPayment])
+
+
 def intraday_pnl(start: datetime, end: datetime) -> None:
     contract = hlx.products.LinearPerpetual("SYN", quote="USDC", settlement="USDC")
     activity = hlx.risk.PositionActivity(

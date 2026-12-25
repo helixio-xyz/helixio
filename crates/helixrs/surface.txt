@@ -107,6 +107,9 @@ collapses_into  FillPnl                               risk.IntradayPnl          
 collapses_into  IntradayPnlError                      ValueError                                                                  # an invalid, unreconciled or unmarked input, named in the message
 collapses_into  MarkProblem                           ValueError                                                                  # one entry of the message listing every mark that cannot be used
 collapses_into  MarkFault                             ValueError                                                                  # why that mark cannot be used, in the same message
+collapses_into  FundingSegment                        risk.FundingAccrual                                                       # one row of records(), its fields the columns
+collapses_into  FundingSource                         risk.accrue_funding                                                       # the `rates` and `max_rate_age` arguments, or `index`
+collapses_into  FundingError                          ValueError                                                                # an invalid, missing or stale input, named in the message
 collapses_into  Published                             risk.reset_pnl                                                             # a print the diff lifted out; the verb's rows are already its reading
 collapses_into  strip_overnight_caplet_vols           vols.caplet_vols                                                           # one stripper in Python; the index kind picks the arm, as for the cap itself
 module          deposit_calibration_instrument                          calibration.helpers.deposit                                                # a helper is a calibration instrument: the deposit's, dated by its template

@@ -848,7 +848,7 @@ fn reading(observed: Timestamp, at: Timestamp, max_age: SignedDuration) -> Readi
 
 impl PositionActivity {
     /// Checks everything but the marks' times.
-    fn check(&self, start: Timestamp, end: Timestamp) -> Result<(), IntradayPnlError> {
+    pub(crate) fn check(&self, start: Timestamp, end: Timestamp) -> Result<(), IntradayPnlError> {
         let quantity = |q: f64| match &self.contract {
             PositionContract::Perpetual(contract) => {
                 contract
@@ -1091,7 +1091,7 @@ impl PositionActivity {
 
     /// The size below which a difference is round-off: decimal sizes such as
     /// 0.1 and 0.2 do not add up exactly in binary.
-    fn dust(&self) -> f64 {
+    pub(crate) fn dust(&self) -> f64 {
         let gross = self.opening_quantity.abs()
             + self.closing_quantity.abs()
             + self.changes().map(f64::abs).sum::<f64>();
