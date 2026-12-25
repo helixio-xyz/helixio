@@ -45,6 +45,7 @@ mod market_bond;
 mod measures;
 mod named_records;
 mod named_results;
+mod perpetual_ledger;
 mod pickling;
 mod pnl;
 mod portfolio;
@@ -379,6 +380,8 @@ fn helixio_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(funding::funding_premium, m)?)?;
     m.add_function(wrap_pyfunction!(funding::accrue_funding, m)?)?;
     m.add_function(wrap_pyfunction!(funding::periodic_funding, m)?)?;
+    m.add_class::<perpetual_ledger::PyLedgerEvent>()?;
+    m.add_class::<perpetual_ledger::PyPerpetualLedger>()?;
     m.add_function(wrap_pyfunction!(predicted_pnl, m)?)?;
     m.add_function(wrap_pyfunction!(reset_pnl, m)?)?;
     m.add_function(wrap_pyfunction!(explain_pnl, m)?)?;

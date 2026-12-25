@@ -178,6 +178,20 @@ def funding(start: datetime, end: datetime) -> None:
         hlx.risk.periodic_funding(activity, [rate], start, end, period_hours=1.), list[hlx.risk.FundingPayment])
 
 
+def ledger(start: datetime, end: datetime) -> None:
+    contract = hlx.products.LinearPerpetual("SYN", quote="USD", settlement="USD")
+    events = [
+        hlx.risk.LedgerEvent.trade("a", start, 1., 100., fee=.1, settlement_price=None),
+        hlx.risk.LedgerEvent.settlement("b", start, 101., sequence=1),
+    ]
+    opened = hlx.risk.PerpetualLedger(contract, start, cash=5.)
+    replayed = opened.replay(events, end, rates=[hlx.risk.FundingRate(start, 0., 100.)], max_rate_age=timedelta(days=1))
+    assert_type(replayed, hlx.risk.PerpetualLedger)
+    assert_type(replayed.average_entry, float | None)
+    assert_type(replayed.equity(100.), float)
+    assert_type(replayed.records(), hlx.Records)
+
+
 def intraday_pnl(start: datetime, end: datetime) -> None:
     contract = hlx.products.LinearPerpetual("SYN", quote="USDC", settlement="USDC")
     activity = hlx.risk.PositionActivity(

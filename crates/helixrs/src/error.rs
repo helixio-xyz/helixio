@@ -337,6 +337,7 @@ grouped! {
     crate::trading::HorizonParseError,
     crate::analytics::funding::FundingError,
     crate::analytics::intraday::IntradayPnlError,
+    crate::analytics::perpetual_ledger::LedgerError,
     crate::analytics::pnl::PnlError,
     crate::fpml::Refusal,
     crate::trading::BookPnlError,

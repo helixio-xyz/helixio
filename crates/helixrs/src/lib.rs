@@ -165,6 +165,9 @@ pub use crate::analytics::intraday::{
     PositionTransfer, explain_intraday_pnl,
 };
 pub use crate::analytics::option_move::OptionMove;
+pub use crate::analytics::perpetual_ledger::{
+    LedgerBalance, LedgerEntry, LedgerError, LedgerEvent, LedgerEventKind, PerpetualLedger,
+};
 pub use crate::analytics::pnl::{
     ExplainLeg, ExplainReport, GammaTerms, LayoutMismatch, MarketDiff, PnlError, PredictedPnl,
     Published, Reconciliation, ReconciliationRow, ResetPnl, ResetRow, default_order, explain_pnl,

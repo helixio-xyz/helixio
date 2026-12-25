@@ -488,7 +488,7 @@ impl<'a> Held<'a> {
 }
 
 /// A source checked and put in time order.
-enum SourceBook {
+pub(crate) enum SourceBook {
     Rates {
         rates: BTreeMap<Timestamp, FundingRate>,
         max_age: SignedDuration,
@@ -512,7 +512,7 @@ fn rates_by_time(rates: &[FundingRate]) -> Result<BTreeMap<Timestamp, FundingRat
 }
 
 impl SourceBook {
-    fn read(source: FundingSource<'_>) -> Result<Self, FundingError> {
+    pub(crate) fn read(source: FundingSource<'_>) -> Result<Self, FundingError> {
         match source {
             FundingSource::Rates { max_age, .. } if max_age.is_negative() => {
                 Err(FundingError::NegativeRateAge { max_age })
@@ -545,6 +545,21 @@ impl SourceBook {
             Self::Index(_) => None,
         };
         rates.into_iter().flatten()
+    }
+
+    /// The funding per unit from `from` to `to`, through every change of rate.
+    pub(crate) fn over(&self, from: Timestamp, to: Timestamp) -> Result<f64, FundingError> {
+        let mut total = 0.0;
+        let mut since = from;
+        if let Self::Rates { rates, .. } = self {
+            for &change in rates.range(from..to).map(|(time, _)| time) {
+                if change > since {
+                    total += self.between(since, change)?.1;
+                    since = change;
+                }
+            }
+        }
+        Ok(total + self.between(since, to)?.1)
     }
 
     /// The rate in force and the funding per unit from `from` to `to`, between

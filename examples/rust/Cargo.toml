@@ -483,6 +483,10 @@ name = "workflows-accrue_perpetual_funding"
 path = "examples/workflows/accrue_perpetual_funding.rs"
 
 [[example]]
+name = "workflows-replay_perpetual_ledger"
+path = "examples/workflows/replay_perpetual_ledger.rs"
+
+[[example]]
 name = "workflows-explain_intraday_perpetual_pnl"
 path = "examples/workflows/explain_intraday_perpetual_pnl.rs"
 

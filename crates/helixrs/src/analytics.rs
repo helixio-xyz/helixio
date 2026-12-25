@@ -17,4 +17,5 @@ pub mod funding;
 pub mod fx_paths;
 pub mod intraday;
 pub mod option_move;
+pub mod perpetual_ledger;
 pub mod pnl;
