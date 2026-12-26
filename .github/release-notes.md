@@ -4,24 +4,22 @@ Open source · Apache 2.0
 
 **Fixed income, differentiated.** AI-driven fixed income analytics. One pass turns market quotes into curves, prices and risk. Open source, in Python or Rust.
 
-## Helixio 0.2.2
+## Helixio 0.2.3
 
-This release explains intraday P&L and corrects P&L totals from 0.2.0. It
-replaces 0.2.1, which has the same code. PyPI has wheels only for both.
+This release adds funding and a cash ledger for linear perpetuals. Prices, risk
+and P&L from 0.2.2 do not change.
 
-**If you used `explain_pnl` across days or `carry_roll` in 0.2.0, rerun them.**
-Both left out cash paid inside the window by products without a cashflow
-table, such as callable bonds, caps, FX forwards and swaps, and options
-reaching expiry. Values and risk were not affected.
+- **Funding.** `risk.FundingPolicy` turns a premium into an hourly rate under
+  rules you state. `risk.accrue_funding` and `risk.periodic_funding` turn rates
+  and position sizes into signed payments.
+- **Perpetual ledger.** `risk.PerpetualLedger` replays trades, transfers,
+  settlements, liquidations, cash movements and fees into cash, accrued funding
+  and size. It does not calculate margin.
+- **Your own data.** Rates, prices and events come from you. The payments have
+  not been compared with an exchange's settlement records.
 
-- **Intraday P&L.** `risk.explain_intraday_pnl` explains perpetuals, spot
-  holdings and listed options between two UTC times, from your own marks,
-  fills and cash. See the [guide](https://helixio.xyz/docs/intraday-pnl/).
-- **Listed options.** `products.ListedOption` expires at an exact time, with
-  the move before expiry split by Greek and a cash settlement.
-- **Refusals.** Where a settlement inside the window cannot be determined from
-  the markets, `explain_pnl` and `carry_roll` now name the trade and stop.
-- **Windows ARM64.** Wheels now cover it, alongside x86-64.
+**Upgrading from 0.2.0?** Rerun `explain_pnl` across days and `carry_roll`. Both
+left out cash paid inside the window by some products.
 
 The [changelog](https://github.com/helixio-xyz/helixio/blob/main/CHANGELOG.md)
 lists every fix.
@@ -34,27 +32,27 @@ Even patch releases can change the Rust and Python APIs.
 Python 3.12 or later:
 
 ```sh
-pip install helixio==0.2.2
+pip install helixio==0.2.3
 ```
 
-Wheels cover Linux, macOS and Windows on x86-64 and ARM64. PyPI has no
-source archive for this version. On another platform, install the archive attached
-to this release, which needs Rust 1.100 or later. Without a version pin, pip there
-falls back to 0.2.0, which has the P&L error above. Pandas and Polars are optional.
+Wheels cover Linux, macOS and Windows on x86-64 and ARM64. On another
+platform, install the source archive attached to this release, which needs Rust
+1.100 or later. Always pin the version there: without a pin, pip can fall back to
+0.2.0, which has the P&L error above. Pandas and Polars are optional.
 
 Rust users build from this tag. There is no crates.io package.
 
 ```toml
 [dependencies]
 jiff = { version = "0.2.37", default-features = false, features = ["std"] }
-helixrs = { git = "https://github.com/helixio-xyz/helixio", tag = "v0.2.2" }
+helixrs = { git = "https://github.com/helixio-xyz/helixio", tag = "v0.2.3" }
 ```
 
 ## Saved markets and books
 
-Helixio 0.2.2 uses **format 26**. The reader checks both the helixrs version
+Helixio 0.2.3 uses **format 26**. The reader checks both the helixrs version
 and the serialization format. Keep the original trades, quotes, fixings and
-conventions, and rebuild the market and book after an upgrade. State saved by 0.2.0 or 0.2.1 does not load.
+conventions, and rebuild the market and book after an upgrade. State saved by an earlier version does not load.
 
 ## Limitations
 

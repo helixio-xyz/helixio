@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.3
 
 ### Added
 
@@ -16,6 +16,7 @@
   liquidations, cash movements and fees into its cash, accrued funding and
   size. It keeps the average entry apart from the price last settled at, and
   ignores an event delivered twice. `risk.LedgerEvent` makes the events.
+- `risk.FundingPayment` has `time` and `amount`.
 
 ## 0.2.2
 
