@@ -298,11 +298,12 @@ impl StandardMarginRules {
     }
 }
 
-fn unique<'a>(names: impl Iterator<Item = &'a String> + Clone) -> Outcome<()> {
-    for (i, name) in names.clone().enumerate() {
-        if names.clone().take(i).any(|n| n == name) {
+fn unique<'a>(names: impl Iterator<Item = &'a String>) -> Outcome<()> {
+    let names: Vec<_> = names.collect();
+    for (i, name) in names.iter().enumerate() {
+        if names[..i].contains(name) {
             return Err(PortfolioMarginError::DuplicateUnderlying {
-                underlying: name.clone(),
+                underlying: (*name).clone(),
             });
         }
     }
@@ -667,7 +668,12 @@ impl<'a> Reading<'a> {
     fn perpetual_book(&self, rate: MarginRate) -> PerpetualBook {
         let orders = self.market.orders.iter().enumerate();
         PerpetualBook {
-            size: self.market.perpetuals.iter().map(|p| p.size()).sum(),
+            size: self
+                .market
+                .perpetuals
+                .iter()
+                .map(MarginPerpetual::size)
+                .sum(),
             unit: (rate.initial + self.peg) * self.market.spot + self.perpetual_oracle(),
             orders: orders
                 .filter_map(|(i, order)| match &order.position {
@@ -781,6 +787,25 @@ fn expiry_rows(book: &ExpiryBook<'_>, rules: &ShortOptionRules, rows: &mut Rows<
     (value, gross)
 }
 
+/// Adds the rows of a market's perpetuals and returns them with their orders.
+fn perpetual_rows(reading: &Reading<'_>, rate: MarginRate, rows: &mut Rows<'_>) -> PerpetualBook {
+    let market = reading.market;
+    let book = reading.perpetual_book(rate);
+    for p in &market.perpetuals {
+        rows.add("perpetual_pnl", &p.label, p.unsettled, p.unsettled);
+    }
+    let name = &market.underlying;
+    let notional = book.size.abs() * market.spot;
+    if !market.perpetuals.is_empty() {
+        let (initial, maintenance) = (notional * rate.initial, notional * rate.maintenance);
+        rows.add("perpetual", name, -initial, -maintenance);
+    }
+    rows.charge("depeg", name, -notional * reading.peg);
+    let charge = -book.size.abs() * reading.perpetual_oracle();
+    rows.charge("low_confidence", name, charge);
+    book
+}
+
 /// The standard margin of `account` at `as_of`, from which every option's time
 /// left runs. `universes` are those in force at that time.
 ///
@@ -839,25 +864,9 @@ pub fn standard_margin(
         };
         let mut filled = Vec::new();
         if let Some(rate) = reading.rules.perpetual_rate {
-            let book = reading.perpetual_book(rate);
-            for p in &market.perpetuals {
-                mark_to_market += p.unsettled;
-                rows.add("perpetual_pnl", &p.label, p.unsettled, p.unsettled);
-            }
-            let notional = book.size.abs() * market.spot;
-            gross_notional += notional;
-            if !market.perpetuals.is_empty() {
-                let (initial, maintenance) = (rate.initial, rate.maintenance);
-                rows.add(
-                    "perpetual",
-                    name,
-                    -notional * initial,
-                    -notional * maintenance,
-                );
-            }
-            rows.charge("depeg", name, -notional * peg);
-            let charge = -book.size.abs() * reading.perpetual_oracle();
-            rows.charge("low_confidence", name, charge);
+            let book = perpetual_rows(&reading, rate, &mut rows);
+            mark_to_market += market.perpetuals.iter().map(|p| p.unsettled).sum::<f64>();
+            gross_notional += book.size.abs() * market.spot;
             let (reserve, fills) = book.reserve();
             open_orders_margin += reserve;
             filled.extend(fills);

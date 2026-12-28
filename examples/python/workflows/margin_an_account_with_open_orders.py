@@ -112,13 +112,14 @@ def account(spot_confidence: float, cash_price: float) -> risk.StandardMarginAcc
 
 
 margin = risk.standard_margin(account(1.0, 1.0), universes, as_of=now)
-print(f"value {margin.mark_to_market:.2f}")
+print(f"value {margin.mark_to_market:.2f}, {len(margin.records())} contributions")
 for row in margin.records().to_records():
     print(f"{row['item']}, {row['position']}: {row['initial']:.2f} initial, {row['maintenance']:.2f} maintenance")
 print(f"initial margin {margin.initial_margin:.2f}, maintenance margin {margin.maintenance_margin:.2f}")
 
 # --- 3. Open orders and what is left ---------------------------------------------
 print(f"open orders take {margin.open_orders_margin:.2f}, which leaves {margin.available_funds():.2f}")
+print(f"{len(margin.order_records())} orders, {len(margin.capacity_records())} market with a perpetual")
 for row in margin.order_records().to_records():
     print(f"{row['order']} at {row['price']:.0f}: {'counted' if row['fills'] else 'not counted'}")
 leverage = margin.leverage()

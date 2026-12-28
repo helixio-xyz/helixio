@@ -183,7 +183,11 @@ fn main() -> Result<()> {
 
     // --- 2. The account ----------------------------------------------------------
     let margin = standard_margin(&account(now, 1.0, 1.0)?, &universes, now)?;
-    println!("value {:.2}", margin.mark_to_market);
+    println!(
+        "value {:.2}, {} contributions",
+        margin.mark_to_market,
+        margin.records().len()
+    );
     for row in &margin.contributions {
         println!(
             "{}, {}: {:.2} initial, {:.2} maintenance",
@@ -200,6 +204,11 @@ fn main() -> Result<()> {
         "open orders take {:.2}, which leaves {:.2}",
         margin.open_orders_margin,
         margin.available_funds()
+    );
+    println!(
+        "{} orders, {} market with a perpetual",
+        margin.order_records().len(),
+        margin.capacity_records().len()
     );
     for order in &margin.orders {
         let counted = if order.fills {

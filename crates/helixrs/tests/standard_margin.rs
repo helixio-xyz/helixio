@@ -376,8 +376,8 @@ fn snapshot_option(underlying: &str, kind: OptionKind, strike: f64, quantity: f6
         vol,
         discount: 0.996_616_05,
     };
-    let (expiry, quote) = match (underlying, strike as u32) {
-        ("ETH", 1_400) => (
+    let (expiry, quote) = match format!("{underlying} {strike}").as_str() {
+        "ETH 1400" => (
             january(),
             Quote {
                 forward: 1_546.513_8,
@@ -385,7 +385,7 @@ fn snapshot_option(underlying: &str, kind: OptionKind, strike: f64, quantity: f6
                 discount: 0.996_542_26,
             },
         ),
-        (_, 60_000) => (
+        "BTC 60000" => (
             "2027-02-26T08:00:00Z".parse().unwrap(),
             Quote {
                 forward: 48_840.255_6,
@@ -393,10 +393,10 @@ fn snapshot_option(underlying: &str, kind: OptionKind, strike: f64, quantity: f6
                 discount: 0.993_481_09,
             },
         ),
-        (_, 45_000) => (january(), january_quote(0.628_05)),
-        (_, 50_000) => (january(), january_quote(0.584_37)),
-        (_, 52_000) => (january(), january_quote(0.574_59)),
-        (_, 55_000) => (january(), january_quote(0.567_56)),
+        "BTC 45000" => (january(), january_quote(0.628_05)),
+        "BTC 50000" => (january(), january_quote(0.584_37)),
+        "BTC 52000" => (january(), january_quote(0.574_59)),
+        "BTC 55000" => (january(), january_quote(0.567_56)),
         _ => unreachable!(),
     };
     option((underlying, kind, strike, expiry), quantity, &quote)
