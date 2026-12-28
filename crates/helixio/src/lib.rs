@@ -30,6 +30,7 @@ mod arguments;
 mod book;
 mod calendars;
 mod calibration;
+mod crypto_option;
 mod curves;
 mod dates_arg;
 mod delta_hedge;
@@ -366,6 +367,8 @@ fn helixio_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyResetPnl>()?;
     m.add_class::<intraday::PyLinearPerpetual>()?;
     m.add_class::<intraday::PySpotPair>()?;
+    m.add_class::<crypto_option::PyCryptoOption>()?;
+    m.add_class::<crypto_option::PyCryptoOptionLedger>()?;
     m.add_class::<intraday::PyListedOption>()?;
     m.add_class::<intraday::PyOptionMarket>()?;
     m.add_class::<intraday::PyOptionSettlement>()?;

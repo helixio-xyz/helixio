@@ -11,6 +11,7 @@
 //! than bumping; the sequential explain revalues the book as each axis group
 //! moves.
 
+pub mod crypto_option;
 pub mod delta_hedge;
 pub mod exposure;
 pub mod funding;

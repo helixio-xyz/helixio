@@ -157,6 +157,15 @@ def _listed_vols(**terms) -> hlx.vols.ListedVolSurface:
     return hlx.vols.ListedVolSurface(**{"underlying": "BTC", "quote": "USDC", **terms}, slices=[_listed_slice()])
 
 
+def _crypto_option(**terms) -> hlx.products.CryptoOption:
+    expiry = datetime.datetime(2026, 12, 25, 8, tzinfo=datetime.timezone.utc)
+    given = dict(underlying="BTC", index="BTC/USD", premium_currency="USD",
+                 settlement_currency="USDC") | terms
+    return hlx.products.CryptoOption(
+        **given, strike=100.0, expiry=expiry, trading_cutoff=expiry,
+        cash_asset="USDC", kind="call")
+
+
 def _listed_option(**terms) -> hlx.products.ListedOption:
     given = {"underlying": "BTC", "quote": "USDC"} | terms
     expiry = datetime.datetime(2026, 12, 25, 8, tzinfo=datetime.timezone.utc)
@@ -1363,6 +1372,19 @@ CLASSIFICATION: dict[str, tuple[str, str, object]] = _classify([
         _perpetual().settlement,
         hlx.products.LinearPerpetual(
             "BTC", quote="USDC", settlement=_perpetual().settlement).settlement))),
+    ("CryptoOptionLedger.records", (OPEN, "caller event ids, cash labels, assets and timestamps", None)),
+    ("CryptoOption.underlying", _rt("CryptoOption", lambda: (
+        _crypto_option().underlying,
+        _crypto_option(underlying=_crypto_option().underlying).underlying))),
+    ("CryptoOption.index", _rt("CryptoOption", lambda: (
+        _crypto_option().index,
+        _crypto_option(index=_crypto_option().index).index))),
+    ("CryptoOption.premium_currency", _rt("CryptoOption", lambda: (
+        _crypto_option().premium_currency,
+        _crypto_option(premium_currency=_crypto_option().premium_currency).premium_currency))),
+    ("CryptoOption.settlement_currency", _rt("CryptoOption", lambda: (
+        _crypto_option().settlement_currency,
+        _crypto_option(settlement_currency=_crypto_option().settlement_currency).settlement_currency))),
     ("ListedOption.underlying", _rt("ListedOption", lambda: (
         _listed_option().underlying,
         _listed_option(underlying=_listed_option().underlying).underlying))),
