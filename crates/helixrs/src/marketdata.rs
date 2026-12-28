@@ -22,6 +22,7 @@ pub mod future_option_vol;
 pub mod fx;
 pub mod fx_vol;
 pub mod inflation_vol;
+pub mod listed_vol;
 pub mod rate_vol;
 pub mod sabr;
 

@@ -164,6 +164,7 @@ pub use crate::analytics::intraday::{
     MarkProblem, OptionSettlement, PositionActivity, PositionContract, PositionFill, PositionPnl,
     PositionTransfer, explain_intraday_pnl,
 };
+pub use crate::analytics::listed_vol::ListedOptionGreeks;
 pub use crate::analytics::option_move::OptionMove;
 pub use crate::analytics::perpetual_ledger::{
     LedgerBalance, LedgerEntry, LedgerError, LedgerEvent, LedgerEventKind, PerpetualLedger,
@@ -172,6 +173,10 @@ pub use crate::analytics::pnl::{
     ExplainLeg, ExplainReport, GammaTerms, LayoutMismatch, MarketDiff, PnlError, PredictedPnl,
     Published, Reconciliation, ReconciliationRow, ResetPnl, ResetRow, default_order, explain_pnl,
     market_diff, predicted_pnl, reconcile, reset_pnl,
+};
+pub use crate::calibration::listed_vol::{
+    ListedVolFit, ListedVolFitError, ListedVolResidual, ListedVolSpec, OptionChain, OptionQuote,
+    RejectedQuote, RejectionReason, SmileFit, SsviParameters, calibrate_listed_vols,
 };
 pub use crate::calibration::sabr::{
     SabrCalibrationError, SabrFit, SabrSliceFit, SabrSpec, calibrate_sabr, calibrate_sabr_with_atm,
@@ -381,6 +386,10 @@ pub use crate::marketdata::fx_vol::{
     smile_from_market_quotes,
 };
 pub use crate::marketdata::inflation_vol::{CpiVolSurface, InflationVolView, YoyVolSurface};
+pub use crate::marketdata::listed_vol::{
+    ArbitrageKind, ListedVolArbitrage, ListedVolError, ListedVolSlice, ListedVolSurface,
+    OptionQuoteConvention, SmileDynamics, SviParameters,
+};
 pub use crate::marketdata::rate_vol::{
     RateSmile, RateSmileView, RateVolError, RateVolSurface, RateVolView, StrikeAxis, VolConvention,
 };
