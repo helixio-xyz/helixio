@@ -20,7 +20,7 @@ crate::vocab::simple_vocabulary! {
 /// A rate or factor that differs between initial and maintenance margin.
 #[pyclass(name = "MarginRate", module = "helixio.risk", frozen, from_py_object)]
 #[derive(Clone)]
-pub struct PyMarginRate(helixrs::MarginRate);
+pub struct PyMarginRate(pub(crate) helixrs::MarginRate);
 
 #[pymethods]
 impl PyMarginRate {
@@ -345,7 +345,7 @@ impl PyUnderlyingMarginRules {
     from_py_object
 )]
 #[derive(Clone)]
-pub struct PyAccountMarginRules(helixrs::AccountMarginRules);
+pub struct PyAccountMarginRules(pub(crate) helixrs::AccountMarginRules);
 
 #[pymethods]
 impl PyAccountMarginRules {
@@ -381,7 +381,7 @@ impl PyAccountMarginRules {
 /// of its forward and volatility feeds.
 #[pyclass(name = "MarginOption", module = "helixio.risk", frozen, from_py_object)]
 #[derive(Clone)]
-pub struct PyMarginOption(helixrs::MarginOption);
+pub struct PyMarginOption(pub(crate) helixrs::MarginOption);
 
 #[pymethods]
 impl PyMarginOption {
@@ -435,7 +435,7 @@ impl PyMarginOption {
     from_py_object
 )]
 #[derive(Clone)]
-pub struct PyMarginPerpetual(helixrs::MarginPerpetual);
+pub struct PyMarginPerpetual(pub(crate) helixrs::MarginPerpetual);
 
 #[pymethods]
 impl PyMarginPerpetual {

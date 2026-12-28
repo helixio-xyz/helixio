@@ -151,6 +151,7 @@ pub use crate::error::{Error, Result};
 // One import line per concept, so a caller writes `helixrs::Book` without
 // knowing the module map. This block is the crate's public vocabulary.
 
+pub use crate::analytics::crypto_option::CryptoOptionLedger;
 pub use crate::analytics::delta_hedge::{
     DeltaHedgeError, DeltaHedgeReport, HedgeAttribution, HedgePeriod, HedgePnl, HedgeRebalance,
     LegExecution, LegObservation, PackageLegPnl, PackageObservation, PerpetualHedge,
@@ -196,6 +197,12 @@ pub use crate::analytics::portfolio_margin::{
     MarginScenario, MarginStress, MarginVolShock, OptionDiscountRules, PortfolioMargin,
     PortfolioMarginError, PositionMargin, SkewRules, StressedPosition, UnderlyingMarginRules,
     UnderlyingStress, VolShockRules, closeout_cost, portfolio_margin, stress_margin_account,
+};
+pub use crate::analytics::standard_margin::{
+    CollateralBalance, CollateralRule, MarginManager, OpenOrder, OrderReserve, OrderedPosition,
+    PerpetualCapacity, RiskUniverse, ShortOptionRules, StandardContribution, StandardMargin,
+    StandardMarginAccount, StandardMarginRules, StandardMarket, StandardMarketRules,
+    resolve_margin_manager, standard_margin,
 };
 pub use crate::calibration::listed_vol::{
     ListedVolFit, ListedVolFitError, ListedVolResidual, ListedVolSpec, OptionChain, OptionQuote,
@@ -245,6 +252,7 @@ pub use crate::core::scalar::Scalar;
 pub use crate::core::sides::{BarrierAction, Position, ProtectionSide, TotalReturnSide, TradeSide};
 pub use crate::core::vocabulary::VocabularyParseError;
 pub use crate::curves::discount::{CurveError, PiecewiseDiscount, YieldCurve};
+pub use crate::instruments::crypto_option::{CryptoOption, CryptoOptionError};
 pub use crate::statics::listed_future::UnsupportedExercise;
 pub use crate::statics::securities::NotAPriceBasis;
 // The curve families a caller builds by hand, with the conventions a flat

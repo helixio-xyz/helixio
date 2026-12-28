@@ -177,8 +177,23 @@ pub(crate) fn days_in_month(date: Date) -> f64 {
     f64::from(date.days_in_month())
 }
 
+/// The level of `index` at `date` where no print is held: the curve's, once
+/// the store's own refusal has passed. A print the index published but the
+/// store lacks is refused by name, not read off the curve.
+fn curve_level_unheld<C: InflationCurve<f64> + ?Sized>(
+    index: &str,
+    date: Date,
+    fixings: &crate::marketdata::fixings::FixingsView<'_, f64>,
+    curve: &C,
+) -> Result<f64, crate::curves::discount::CurveError> {
+    fixings
+        .refuse_unheld(index, date, curve.base_date())
+        .map_err(|e| crate::curves::discount::CurveError::MarketData(Box::new(e)))?;
+    curve.index_level(date)
+}
+
 /// One monthly index point: a published fixing where there is one, the curve
-/// otherwise.
+/// otherwise, refused where the index printed a month the store lacks.
 fn month_point<C: InflationCurve<f64> + ?Sized>(
     index: &str,
     month_start: Date,
@@ -188,7 +203,7 @@ fn month_point<C: InflationCurve<f64> + ?Sized>(
     if let Some(published) = fixings.try_fixing(index, month_start) {
         return Ok(published);
     }
-    curve.index_level(month_start)
+    curve_level_unheld(index, month_start, fixings, curve)
 }
 
 /// The **street** reference index at `date`.
@@ -855,7 +870,8 @@ pub fn anbima_nominal_value<C: InflationCurve<f64> + ?Sized>(
     require_bullet(bond)?;
     let level = match fixings.try_fixing(&bond.index, date) {
         Some(fix) => fix,
-        None => curve.index_level(date).map_err(LinkerQuoteError::Curve)?,
+        None => curve_level_unheld(&bond.index, date, fixings, curve)
+            .map_err(LinkerQuoteError::Curve)?,
     };
     Ok(trunc_dp(1000.0 * level / bond.base_index, 6))
 }
@@ -1059,8 +1075,7 @@ pub fn australian_indexation_factor<C: InflationCurve<f64> + ?Sized>(
     let observation = bond.lagged(date);
     let level = match fixings.try_fixing(&bond.index, observation) {
         Some(fix) => fix,
-        None => curve
-            .index_level(observation)
+        None => curve_level_unheld(&bond.index, observation, fixings, curve)
             .map_err(LinkerQuoteError::Curve)?,
     };
     Ok(round_dp(100.0 * level / bond.base_index, 2))

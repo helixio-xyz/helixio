@@ -883,6 +883,51 @@ impl<'a, R: Scalar> FixingsView<'a, R> {
         self.published(index, date)
     }
 
+    /// The latest date `index` holds a print for, or `None` when the store
+    /// holds none. A print dated after a month shows that month is published,
+    /// whatever the store holds for it.
+    #[must_use]
+    pub fn latest_print(&self, index: &str) -> Option<Date> {
+        let keys = &self.data.keys;
+        let id = keys.id(index)?;
+        let after = keys.at.partition_point(|key| key.0 <= id);
+        let (held, date) = *keys.at.get(after.checked_sub(1)?)?;
+        (held == id).then_some(date)
+    }
+
+    /// The refusal for reading `index` at `month` where no print is held, and
+    /// the curve would answer with a level. `curve_base` is the first node of
+    /// the curve read.
+    ///
+    /// A month before the curve's first node was published before the curve
+    /// begins, so the curve's flat first node is not what the index printed. A
+    /// first-of-month `month` earlier than the store's latest print for `index`
+    /// was published before that print, so it is a gap in the data and not a
+    /// month to project. Every reader of an index level goes through this
+    /// check, so the refusal means one thing across products.
+    ///
+    /// # Errors
+    /// [`MarketDataError::MissingFixing`] naming `index` and `month`.
+    pub(crate) fn refuse_unheld(
+        &self,
+        index: &str,
+        month: Date,
+        curve_base: Date,
+    ) -> Result<(), MarketDataError> {
+        let before_curve = month < curve_base.first_of_month();
+        let before_latest = month.day() == 1
+            && self
+                .latest_print(index)
+                .is_some_and(|latest| month < latest);
+        if before_curve || before_latest {
+            return Err(MarketDataError::MissingFixing {
+                index: index.into(),
+                date: month,
+            });
+        }
+        Ok(())
+    }
+
     /// The sum of `index`'s prints dated in `(after, through]` — zero when
     /// none is published. How an equity's dividends over a period are read.
     #[must_use]

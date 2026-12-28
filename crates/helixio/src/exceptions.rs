@@ -219,7 +219,10 @@ pub(crate) trait CoreError: std::fmt::Display {
 
 impl CoreError for helixrs::CurveError {
     fn raise(&self, message: String) -> PyErr {
-        CurveError::new_err(message)
+        match self {
+            helixrs::CurveError::MarketData(e) => e.raise(message),
+            _ => CurveError::new_err(message),
+        }
     }
     fn is_caller_input(&self) -> bool {
         helixrs::CurveError::is_caller_input(self)
@@ -369,6 +372,19 @@ impl CoreError for helixrs::CallYieldError {
 
 impl CoreError for helixrs::instruments::bonds::linker::LinkerQuoteError {
     fn raise(&self, message: String) -> PyErr {
+        use helixrs::instruments::bonds::linker::LinkerQuoteError as E;
+        // A street quote reads the same index store a valuation does: a
+        // missing published print is the caller's missing input, raised as the
+        // pricing path raises it, with `kind` and `key` set.
+        if let E::Curve(helixrs::CurveError::MarketData(e)) = self
+            && let Some(row) = e.missing_input()
+        {
+            return with_missing(
+                MissingMarketInputError::new_err(message),
+                row,
+                Trade::Carried(None),
+            );
+        }
         if self.is_unsolved() {
             SolveError::new_err(message)
         } else {

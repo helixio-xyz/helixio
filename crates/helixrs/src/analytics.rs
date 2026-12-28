@@ -11,6 +11,7 @@
 //! than bumping; the sequential explain revalues the book as each axis group
 //! moves.
 
+pub mod crypto_option;
 pub mod delta_hedge;
 pub mod exposure;
 pub mod funding;
@@ -25,3 +26,4 @@ pub mod perpetual_ledger;
 pub mod perpetual_valuation;
 pub mod pnl;
 pub mod portfolio_margin;
+pub mod standard_margin;

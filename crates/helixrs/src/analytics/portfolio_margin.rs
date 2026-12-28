@@ -227,6 +227,10 @@ pub struct UnderlyingMarginRules {
 }
 
 /// The rules on feeds and the cash asset. They add to initial margin only.
+///
+/// [`standard_margin`](super::standard_margin::standard_margin) reads them too,
+/// with two differences: a feed exactly at the threshold is charged for, and the
+/// peg charge is on size at spot, not on a loss.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AccountMarginRules {
     /// The confidence below which a feed is charged for.
@@ -540,6 +544,36 @@ pub enum PortfolioMarginError {
         /// Why it has no value.
         cause: ListedOptionError,
     },
+    /// No manager, or more than one, has the account's manager id.
+    UnknownManager {
+        /// The id.
+        manager: String,
+    },
+    /// The account's manager has no standard margin rules.
+    NotStandard {
+        /// The manager.
+        manager: String,
+    },
+    /// The account's manager does not list a market, or a kind of contract on
+    /// it, or lend an asset the account has borrowed.
+    NotListed {
+        /// The underlying, position or asset.
+        name: String,
+        /// The manager.
+        manager: String,
+    },
+    /// Two lines of one option carry different volatilities or confidences.
+    OptionMismatch {
+        /// The second line.
+        label: String,
+    },
+    /// More orders on the options of one expiry than can be searched.
+    TooManyOrders {
+        /// The expiry.
+        expiry: Timestamp,
+        /// The most that can be.
+        limit: usize,
+    },
     /// A stress names an underlying the account does not hold.
     UnknownUnderlying {
         /// The underlying named.
@@ -569,6 +603,23 @@ impl fmt::Display for PortfolioMarginError {
                  {expiry}"
             ),
             Self::Expired { label, cause } => write!(f, "{label}: {cause}"),
+            Self::UnknownManager { manager } => {
+                write!(f, "no single risk universe has manager {manager}")
+            }
+            Self::NotStandard { manager } => {
+                write!(f, "manager {manager} has no standard margin rules")
+            }
+            Self::NotListed { name, manager } => {
+                write!(f, "manager {manager} does not list {name}")
+            }
+            Self::OptionMismatch { label } => write!(
+                f,
+                "{label} has another volatility or confidence than a line of the same option"
+            ),
+            Self::TooManyOrders { expiry, limit } => write!(
+                f,
+                "more than {limit} open orders on options expiring {expiry}"
+            ),
             Self::UnknownUnderlying { underlying } => {
                 write!(f, "the account holds nothing on {underlying}")
             }
@@ -585,9 +636,9 @@ impl std::error::Error for PortfolioMarginError {
     }
 }
 
-type Outcome<T> = Result<T, PortfolioMarginError>;
+pub(super) type Outcome<T> = Result<T, PortfolioMarginError>;
 
-fn number(input: &'static str, value: f64, valid: bool) -> Outcome<()> {
+pub(super) fn number(input: &'static str, value: f64, valid: bool) -> Outcome<()> {
     if value.is_finite() && valid {
         Ok(())
     } else {
@@ -595,19 +646,19 @@ fn number(input: &'static str, value: f64, valid: bool) -> Outcome<()> {
     }
 }
 
-fn not_negative(input: &'static str, value: f64) -> Outcome<()> {
+pub(super) fn not_negative(input: &'static str, value: f64) -> Outcome<()> {
     number(input, value, value >= 0.0)
 }
 
-fn positive(input: &'static str, value: f64) -> Outcome<()> {
+pub(super) fn positive(input: &'static str, value: f64) -> Outcome<()> {
     number(input, value, value > 0.0)
 }
 
-fn confidence(input: &'static str, value: f64) -> Outcome<()> {
+pub(super) fn confidence(input: &'static str, value: f64) -> Outcome<()> {
     number(input, value, (0.0..=1.0).contains(&value))
 }
 
-fn rate(input: &'static str, rate: MarginRate) -> Outcome<()> {
+pub(super) fn rate(input: &'static str, rate: MarginRate) -> Outcome<()> {
     not_negative(input, rate.initial)?;
     not_negative(input, rate.maintenance)
 }
@@ -660,7 +711,7 @@ impl UnderlyingMarginRules {
 }
 
 impl AccountMarginRules {
-    fn check(&self) -> Outcome<()> {
+    pub(super) fn check(&self) -> Outcome<()> {
         confidence("confidence_threshold", self.confidence_threshold)?;
         not_negative("confidence_scale", self.confidence_scale)?;
         not_negative("peg_threshold", self.peg_threshold)?;
@@ -680,7 +731,7 @@ impl AccountMarginRules {
 
 impl MarginOption {
     /// Units of the underlying, positive for long.
-    fn size(&self) -> f64 {
+    pub(super) fn size(&self) -> f64 {
         self.quantity * self.contract.terms().multiplier
     }
 
@@ -688,11 +739,16 @@ impl MarginOption {
         self.size() * self.discount * self.contract.undiscounted(forward, vol, years)
     }
 
-    fn check(&self, bucket: &MarginBucket, settlement: &str, as_of: Timestamp) -> Outcome<()> {
+    pub(super) fn check(
+        &self,
+        underlying: &str,
+        settlement: &str,
+        as_of: Timestamp,
+    ) -> Outcome<()> {
         let terms = self.contract.terms();
         same_names(
             &self.label,
-            (&terms.underlying, &bucket.underlying),
+            (&terms.underlying, underlying),
             (&terms.quote, settlement),
         )?;
         number("option quantity", self.quantity, true)?;
@@ -715,15 +771,15 @@ impl MarginOption {
 
 impl MarginPerpetual {
     /// Units of the underlying, positive for long.
-    fn size(&self) -> f64 {
+    pub(super) fn size(&self) -> f64 {
         self.quantity * self.contract.terms().multiplier
     }
 
-    fn check(&self, bucket: &MarginBucket, settlement: &str) -> Outcome<()> {
+    pub(super) fn check(&self, underlying: &str, settlement: &str) -> Outcome<()> {
         let terms = self.contract.terms();
         same_names(
             &self.label,
-            (&terms.underlying, &bucket.underlying),
+            (&terms.underlying, underlying),
             (&terms.settlement, settlement),
         )?;
         number("perpetual quantity", self.quantity, true)?;
@@ -745,7 +801,11 @@ impl MarginCollateral {
     }
 }
 
-fn same_names(label: &str, underlying: (&str, &str), settlement: (&str, &str)) -> Outcome<()> {
+pub(super) fn same_names(
+    label: &str,
+    underlying: (&str, &str),
+    settlement: (&str, &str),
+) -> Outcome<()> {
     if underlying.0 != underlying.1 {
         return Err(PortfolioMarginError::WrongUnderlying {
             label: label.to_owned(),
@@ -780,10 +840,10 @@ impl MarginAccount {
             confidence("perpetual_confidence", bucket.perpetual_confidence)?;
             bucket.rules.check(&bucket.underlying)?;
             for option in &bucket.options {
-                option.check(bucket, &self.settlement, as_of)?;
+                option.check(&bucket.underlying, &self.settlement, as_of)?;
             }
             for perpetual in &bucket.perpetuals {
-                perpetual.check(bucket, &self.settlement)?;
+                perpetual.check(&bucket.underlying, &self.settlement)?;
             }
             for collateral in &bucket.collateral {
                 collateral.check()?;
