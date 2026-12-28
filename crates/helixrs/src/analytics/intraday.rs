@@ -48,68 +48,10 @@ use std::fmt;
 use jiff::{SignedDuration, Timestamp};
 
 use crate::analytics::option_move::{OptionMove, option_move};
-use crate::instruments::listed_option::{ListedOption, ListedOptionError, OptionMarket};
-use crate::instruments::perpetual::{LinearPerpetual, PerpetualError};
-use crate::instruments::spot::SpotPair;
+use crate::instruments::listed_option::{ListedOptionError, OptionMarket};
+use crate::instruments::perpetual::PerpetualError;
+pub use crate::instruments::position::PositionContract;
 use crate::market::frame::{Column, Records};
-
-/// What a position holds: a contract worth its size times its price.
-#[derive(Clone, Debug, PartialEq)]
-#[non_exhaustive]
-pub enum PositionContract {
-    /// A linear perpetual future, long or short.
-    Perpetual(LinearPerpetual),
-    /// An asset owned outright.
-    Spot(SpotPair),
-    /// A cash-settled option, bought or written.
-    Option(ListedOption),
-}
-
-impl From<LinearPerpetual> for PositionContract {
-    fn from(contract: LinearPerpetual) -> Self {
-        Self::Perpetual(contract)
-    }
-}
-
-impl From<SpotPair> for PositionContract {
-    fn from(pair: SpotPair) -> Self {
-        Self::Spot(pair)
-    }
-}
-
-impl From<ListedOption> for PositionContract {
-    fn from(option: ListedOption) -> Self {
-        Self::Option(option)
-    }
-}
-
-impl PositionContract {
-    /// The asset P&L is in.
-    fn settlement(&self) -> &str {
-        match self {
-            Self::Perpetual(contract) => &contract.terms().settlement,
-            Self::Spot(pair) => pair.quote(),
-            Self::Option(option) => &option.terms().quote,
-        }
-    }
-
-    /// The option held, if it is one.
-    fn option(&self) -> Option<&ListedOption> {
-        match self {
-            Self::Option(option) => Some(option),
-            Self::Perpetual(_) | Self::Spot(_) => None,
-        }
-    }
-
-    /// The signed notional of `quantity` at `price`.
-    fn notional(&self, quantity: f64, price: f64) -> f64 {
-        match self {
-            Self::Perpetual(contract) => contract.notional(quantity, price),
-            Self::Spot(_) => quantity * price,
-            Self::Option(option) => option.notional(quantity, price),
-        }
-    }
-}
 
 /// A price and the time it was observed.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -807,7 +749,7 @@ pub fn explain_intraday_pnl(
 
 /// What is wrong with `mark` as the price at `at`. A mark that is not needed
 /// is not read, so it has no fault.
-fn mark_fault(
+pub(super) fn mark_fault(
     needed: bool,
     mark: Option<MarkPrice>,
     at: Timestamp,

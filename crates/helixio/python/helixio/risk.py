@@ -21,6 +21,8 @@ perpetual, spot and option positions that change in between, from marks, fills,
 transfers, funding and settlements the caller supplies. ``accrue_funding`` and
 ``periodic_funding`` work out that funding from rates or an index, and
 ``PerpetualLedger`` replays a perpetual's events into its cash and prices.
+``replay_delta_hedge`` runs such ledgers beside a ``products.OptionPackage``
+through expiry, and splits the P&L of the two by cause.
 
 ``portfolio_margin`` gives the initial and maintenance margin of a
 ``MarginAccount`` of options, perpetuals and collateral under rules the caller
@@ -63,6 +65,14 @@ from helixio._core import (
     PositionFill,
     PositionTransfer,
     explain_intraday_pnl,
+    DeltaHedgeReport,
+    HedgeAttribution,
+    HedgePnl,
+    LegExecution,
+    LegObservation,
+    PackageObservation,
+    PerpetualHedge,
+    replay_delta_hedge,
     MarginVolShock,
     MarginRate,
     MarginScenario,
@@ -152,6 +162,14 @@ __all__ = [
     "PositionFill",
     "PositionTransfer",
     "explain_intraday_pnl",
+    "DeltaHedgeReport",
+    "HedgeAttribution",
+    "HedgePnl",
+    "LegExecution",
+    "LegObservation",
+    "PackageObservation",
+    "PerpetualHedge",
+    "replay_delta_hedge",
     "MarginVolShock",
     "MarginRate",
     "MarginScenario",

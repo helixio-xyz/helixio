@@ -124,6 +124,11 @@ collapses_into  LedgerBalance                         risk.PerpetualLedger      
 collapses_into  LedgerEntry                           risk.PerpetualLedger                                                      # one row of records(), its fields the columns
 collapses_into  LedgerEventKind                       risk.LedgerEvent                                                          # one static method per kind
 collapses_into  LedgerError                           ValueError                                                                # an event or balance refused, named in the message
+collapses_into  OptionPackageError                    ValueError                                                                # legs that do not make the package or strategy, named in the message
+collapses_into  PackageLegPnl                         risk.DeltaHedgeReport                                                     # one row of leg_records(), its fields the columns
+collapses_into  HedgePeriod                           risk.DeltaHedgeReport                                                     # one row of records(), its attribution spread into columns
+collapses_into  HedgeRebalance                        risk.DeltaHedgeReport                                                     # one row of rebalance_records(), its fields the columns
+collapses_into  DeltaHedgeError                       ValueError                                                                # an input refused or a hedge not closed once, named in the message
 collapses_into  FundingError                          ValueError                                                                # an invalid, missing or stale input, named in the message
 collapses_into  BucketMargin                          risk.PortfolioMargin                                                      # one row of bucket_records(), and its scenarios the rows of scenario_records()
 collapses_into  LossSource                            risk.PortfolioMargin                                                      # the `shock` column of bucket_records()
