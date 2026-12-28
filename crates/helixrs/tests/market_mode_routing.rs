@@ -439,9 +439,12 @@ fn the_multi_direction_mode_reaches_exactly_the_entry_points_it_is_routed_to() {
     // Each SABR slice needs all strike residuals against two or three free
     // parameters. Three directions give that rectangular Jacobian in one pass,
     // including when an ATM quote fixes the volatility and one direction is idle.
+    // A listed SVI slice is the same shape with five parameters, and the joint
+    // SSVI fit reads each quote against the four its smile depends on.
     // The Bermudan quote vector uses two directions to carry both parameters of
     // the joint fit through one tree. Piecewise fits reuse the same tile.
     let routed = [
+        "crates/helixrs/src/calibration/listed_vol.rs",
         "crates/helixrs/src/calibration/sabr.rs",
         "crates/helixrs/src/calibration/sensitivity.rs",
         "crates/helixrs/src/curves/fit.rs",

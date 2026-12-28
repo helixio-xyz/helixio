@@ -103,6 +103,17 @@ collapses_into  PositionContract                      risk.PositionActivity     
 collapses_into  SpotPairError                         ValueError                                                                  # names the pair refuses: a caller input
 collapses_into  PositionPnl                           risk.IntradayPnl                                                            # one row of records(), its fields the columns
 collapses_into  OptionMove                            risk.IntradayPnl                                                            # one row of option_records(), its fields the columns
+collapses_into  ListedVolError                        ValueError                                                                 # terms, a market or a query the surface refuses: a caller input
+collapses_into  ListedVolFitError                     ValueError                                                                 # a chain that cannot be fitted, naming the expiry and its rejected quotes
+collapses_into  ListedVolSpec                         vols.calibrate_listed_vols                                                 # its fields are the vega_weighted and accept keywords
+collapses_into  OptionQuote                           vols.OptionChain                                                           # one (strike, kind, value) row of the quotes argument
+collapses_into  ArbitrageKind                         vols.ListedVolSurface                                                      # the kind column of arbitrage_records()
+collapses_into  ListedVolArbitrage                    vols.ListedVolSurface                                                      # one row of arbitrage_records(), its fields the columns
+collapses_into  ListedVolResidual                     vols.ListedVolFit                                                          # one row of residual_records(), its fields the columns
+collapses_into  RejectedQuote                         vols.ListedVolFit                                                          # one row of rejected_records(), its fields the columns
+collapses_into  RejectionReason                       vols.ListedVolFit                                                          # the reason column of rejected_records()
+collapses_into  SmileFit                              vols.ListedVolFit                                                          # the error columns of parameters()
+collapses_into  SsviParameters                        vols.ListedVolFit                                                          # ssvi_parameters, as a (rho, eta, gamma) tuple
 collapses_into  FillPnl                               risk.IntradayPnl                                                            # one row of fill_records(), its fields the columns
 collapses_into  IntradayPnlError                      ValueError                                                                  # an invalid, unreconciled or unmarked input, named in the message
 collapses_into  MarkProblem                           ValueError                                                                  # one entry of the message listing every mark that cannot be used

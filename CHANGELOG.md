@@ -24,6 +24,22 @@
 
 ### Added
 
+
+- Volatility surfaces for options that expire at a UTC time.
+  `vols.calibrate_listed_vols` fits raw SVI to each expiry and SSVI to all of
+  them from volatilities or premiums, and reports both fits, each quote's error
+  and the quotes it set aside. `vols.ListedVolSurface` keeps each expiry's
+  forward, discount factor, time and quote convention. It reads volatility by
+  strike or delta, risk reversals, butterflies and the at-the-money term
+  structure, between and beyond listed expiries, and reports butterfly, wing
+  and calendar arbitrage.
+- `ListedVolSurface.with_spot_shock` moves spot with the smile held by strike or
+  by delta. `ListedVolSurface.greeks` gives a `products.ListedOption`'s value,
+  delta, gamma, vega and theta at any time up to expiry under either, and
+  `option_market` gives the `risk.OptionMarket` that `risk.explain_intraday_pnl`
+  takes. Inverse and coin-settled options, and settlement on an average price,
+  are not covered.
+
 - In Rust, `OvernightCoupon` has a public `whole` field, the first start and
   last end of an unbroken run of observations. Code that writes the struct out
   must set it. `Product` has `model_nodes`, with a default.
