@@ -65,7 +65,8 @@ pub struct LegExecution {
     /// The price a spot or perpetual leg is closed at, at the last expiry on its
     /// underlying. An option takes none: it settles.
     pub exit_price: Option<f64>,
-    /// The fee paid then.
+    /// The fee paid then: at the exit of a spot or perpetual leg, or at an
+    /// option's settlement.
     pub exit_fee: f64,
     /// Funding paid on a perpetual leg.
     pub funding: Vec<FundingPayment>,
@@ -572,7 +573,8 @@ impl Group<'_> {
 /// `executions` has one entry per leg, in the package's order. A mark or option
 /// market may be up to `max_mark_age` old at its observation and may not come
 /// after it. `end` may be the last observation, while legs are held, or later
-/// once every leg has expired or been closed.
+/// once every leg has expired or been closed. Cash from a settled option earns
+/// interest up to `end`, so a later `end` gives a slightly different total.
 ///
 /// # Errors
 ///
@@ -995,10 +997,10 @@ impl LegState<'_> {
             let price = self.execution.exit_price.unwrap_or(mark);
             self.row.exit_cash = self.worth(price);
             self.row.closing_value = 0.0;
-            if self.leg.contract.option().is_none() {
-                self.row.fees += self.execution.exit_fee;
-                made += self.leg.value(price - mark) - self.execution.exit_fee;
-            }
+            // An option settles at its mark, so the price adds nothing; its fee
+            // is still paid.
+            self.row.fees += self.execution.exit_fee;
+            made += self.leg.value(price - mark) - self.execution.exit_fee;
         }
         made
     }

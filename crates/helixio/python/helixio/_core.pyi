@@ -6424,8 +6424,9 @@ class LegExecution:
 
     `entry_price` is paid at the first observation. `exit_price` closes a spot or
     perpetual leg at the last expiry on its underlying; an option takes none,
-    because it settles. Fees are positive when paid. `funding` holds the payments
-    on a perpetual leg."""
+    because it settles. Fees are positive when paid; `exit_fee` is paid at the exit
+    or, for an option, at its settlement. `funding` holds the payments on a
+    perpetual leg."""
 
     def __init__(
         self,

@@ -243,7 +243,8 @@ impl PyOptionPackage {
 ///
 /// `entry_price` is paid at the first observation. `exit_price` closes a spot or
 /// perpetual leg at the last expiry on its underlying; an option takes none,
-/// because it settles. Fees are positive when paid. `funding` holds the payments
+/// because it settles. Fees are positive when paid, and `exit_fee` is paid at
+/// the exit or, for an option, at its settlement. `funding` holds the payments
 /// on a perpetual leg.
 #[pyclass(name = "LegExecution", module = "helixio.risk", frozen, from_py_object)]
 #[derive(Clone)]

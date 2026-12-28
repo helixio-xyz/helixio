@@ -703,6 +703,58 @@ fn a_calendar_and_a_covered_call_settle_each_leg_at_its_own_time() {
 }
 
 #[test]
+fn an_option_settlement_fee_is_paid_at_expiry() {
+    let path = eth();
+    let (near, far) = (
+        option("ETH", OptionKind::Call, 2_000.0, 2),
+        option("ETH", OptionKind::Call, 2_000.0, 4),
+    );
+    let calendar = OptionPackage::calendar(near.clone(), far.clone(), 1.0).unwrap();
+    let observations: Vec<_> = (0..=4)
+        .map(|day| PackageObservation {
+            time: at(day),
+            legs: vec![
+                (day <= 2).then(|| observed(&near, &path, day, 2)),
+                Some(observed(&far, &path, day, 4)),
+            ],
+            hedge_marks: vec![],
+            financing_rate: 0.0,
+        })
+        .collect();
+    let run = |fee: f64| {
+        let executions = [
+            LegExecution {
+                exit_fee: fee,
+                ..entry(40.0, 0.0)
+            },
+            entry(55.0, 0.0),
+        ];
+        replay_delta_hedge(&calendar, &executions, &[], &observations, at(5), DAY).unwrap()
+    };
+    let (plain, charged) = (run(0.0), run(3.0));
+    close(
+        charged.legs[0].fees - plain.legs[0].fees,
+        3.0,
+        "the fee is booked",
+    );
+    close(
+        charged.legs[0].pnl - plain.legs[0].pnl,
+        -3.0,
+        "the fee is paid",
+    );
+    close(
+        charged.legs[1].pnl,
+        plain.legs[1].pnl,
+        "the other leg is not",
+    );
+    close(
+        charged.attribution().execution - plain.attribution().execution,
+        -3.0,
+        "the fee is in the execution cause",
+    );
+}
+
+#[test]
 fn settling_the_hedge_or_moving_cash_changes_no_pnl() {
     let mut case = Straddle::new();
     for seen in &mut case.observations {
