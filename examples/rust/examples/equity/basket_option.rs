@@ -10,7 +10,7 @@ use helixrs::{
 use std::sync::Arc;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // 1. Flat zero discount rate and two synthetic shares.
+    // --- 1. Build the USD market ---
     let today = "2026-01-01".parse()?;
     let expiry = "2027-01-01".parse()?;
     let usd: Currency = "USD".parse()?;
@@ -30,7 +30,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         yield_rate: 0.,
     };
 
-    // 2. Call values in dollars. The correlation call pays (B - 97)+ if A > 100.
+    // --- 2. Price the six calls in dollars ---
+    // The correlation call pays (B - 97)+ if A > 100.
     for (label, payoff, strike) in [
         ("basket", P::Basket, 195.),
         ("best_of", P::BestOf, 100.),

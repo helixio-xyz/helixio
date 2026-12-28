@@ -73,6 +73,7 @@ pub struct BasketOption {
     pub(crate) factor: Vec<Vec<f64>>,
     pub(crate) currency: Currency,
     pub(crate) collateral: CollateralSpec,
+    #[cfg_attr(feature = "serde", serde(with = "crate::persist::dates"))]
     pub(crate) expiry: Date,
     pub(crate) kind: OptionKind,
     pub(crate) strike: f64,

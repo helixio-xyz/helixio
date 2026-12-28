@@ -491,6 +491,9 @@ impl<'py> FromPyObject<'_, 'py> for PyBasketAsset {
 /// the option on the second only if the weighted first exceeds trigger
 /// (call) or falls below it (put). All except basket require positive units.
 /// General sums, extrema and spreads use 16,384 fixed antithetic pairs.
+/// Against quadrature, the two-asset regression tests allow 1.2% relative
+/// error for calls and 3.5% for a spread put at correlation 0.999.
+/// Sampling error can be larger for other inputs.
 /// The exchange and correlation prices use joint lognormal formulas.
 #[pyfunction]
 #[pyo3(signature=(assets,currency,*,expiry,kind,strike,payoff,correlations,trigger=None))]

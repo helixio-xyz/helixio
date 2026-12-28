@@ -238,6 +238,7 @@ grouped! {
     crate::instruments::credit::CreditError,
     crate::instruments::credit::CreditDefaultSwapOptionError,
     crate::instruments::credit_linked::CreditLinkedSwapError,
+    crate::instruments::basket::BasketOptionError,
     crate::instruments::equity::EquityOptionError,
     crate::instruments::financing::FinancingError,
     crate::instruments::fx::FxError,

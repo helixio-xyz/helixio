@@ -36,6 +36,16 @@ fn option(
     assets: Vec<BasketAsset>,
     rho: f64,
 ) -> Result<AnyInstrument, helixrs::BasketOptionError> {
+    directional_option(p, k, assets, rho, OptionKind::Call)
+}
+
+fn directional_option(
+    p: P,
+    k: f64,
+    assets: Vec<BasketAsset>,
+    rho: f64,
+    kind: OptionKind,
+) -> Result<AnyInstrument, helixrs::BasketOptionError> {
     let c = if assets.len() == 1 {
         vec![vec![1.]]
     } else {
@@ -45,7 +55,7 @@ fn option(
         helixrs::BasketTerms {
             currency: usd(),
             expiry: d(2027, 1, 1),
-            kind: OptionKind::Call,
+            kind,
             strike: k,
             payoff: p,
         },
@@ -111,6 +121,34 @@ fn invalid_correlations_and_missing_spot() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn simulated_payoffs_match_quadrature() {
+    // Integrate over independent standard normals x,y with terminal prices
+    // 100 exp(0.2 x - 0.02), 95 exp(0.3 (rho x + sqrt(1-rho²) y) - 0.045).
+    // Condition on x, price the remaining lognormal calls analytically,
+    // then use 100,000 midpoint intervals over [-10, 10] for x.
+    // Relative tolerances allow for fixed-stream sampling error. The small
+    // spread put has a larger relative error despite a smaller dollar miss.
+    use OptionKind::{Call, Put};
+    for (payoff, kind, strike, rho, reference, tolerance) in [
+        (P::Basket, Call, 195., 0.4, 16.279127, 0.012),
+        (P::BestOf, Call, 100., 0.4, 14.004620, 0.012),
+        (P::WorstOf, Call, 100., 0.9, 6.103532, 0.012),
+        (P::Spread, Call, 5., 0.4, 10.933359, 0.012),
+        (P::Spread, Put, -5., 0.999, 1.061105, 0.035),
+    ] {
+        let assets = vec![asset("A", 1., 0.2), asset("B", 1., 0.3)];
+        let pv = directional_option(payoff, strike, assets, rho, kind)
+            .unwrap()
+            .npv(&market(95.))
+            .unwrap();
+        assert!(
+            (pv - reference).abs() <= tolerance * reference,
+            "{payoff:?} {kind:?}: got {pv}, expected {reference}"
+        );
+    }
 }
 
 #[test]
