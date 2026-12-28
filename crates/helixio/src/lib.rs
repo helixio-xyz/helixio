@@ -30,6 +30,7 @@ mod arguments;
 mod book;
 mod calendars;
 mod calibration;
+mod crypto_option;
 mod curves;
 mod dates_arg;
 mod delta_hedge;
@@ -48,7 +49,10 @@ mod market_bond;
 mod measures;
 mod named_records;
 mod named_results;
+mod perpetual_contract;
+mod perpetual_definition;
 mod perpetual_ledger;
+mod perpetual_report;
 mod pickling;
 mod pnl;
 mod portfolio;
@@ -61,6 +65,7 @@ mod sabr;
 mod scenarios;
 mod securities;
 mod sources;
+mod standard_margin;
 mod stores;
 mod vocab;
 
@@ -366,6 +371,8 @@ fn helixio_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyResetPnl>()?;
     m.add_class::<intraday::PyLinearPerpetual>()?;
     m.add_class::<intraday::PySpotPair>()?;
+    m.add_class::<crypto_option::PyCryptoOption>()?;
+    m.add_class::<crypto_option::PyCryptoOptionLedger>()?;
     m.add_class::<intraday::PyListedOption>()?;
     m.add_class::<intraday::PyOptionMarket>()?;
     m.add_class::<intraday::PyOptionSettlement>()?;
@@ -397,6 +404,20 @@ fn helixio_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(funding::periodic_funding, m)?)?;
     m.add_class::<perpetual_ledger::PyLedgerEvent>()?;
     m.add_class::<perpetual_ledger::PyPerpetualLedger>()?;
+    m.add_class::<perpetual_contract::PyInversePerpetual>()?;
+    m.add_class::<perpetual_contract::PyQuantoPerpetual>()?;
+    m.add_class::<perpetual_definition::PyTermEvidence>()?;
+    m.add_class::<perpetual_definition::PyPerpetualDefinition>()?;
+    m.add_class::<perpetual_definition::PyPerpetualDefinitions>()?;
+    m.add_class::<perpetual_report::PyPerpetualPrices>()?;
+    m.add_class::<perpetual_report::PyPerpetualValuation>()?;
+    m.add_function(wrap_pyfunction!(perpetual_report::value_perpetual, m)?)?;
+    m.add_class::<perpetual_report::PyTradeAttribution>()?;
+    m.add_function(wrap_pyfunction!(perpetual_report::attribute_perpetual, m)?)?;
+    m.add_class::<perpetual_report::PySubaccountStatement>()?;
+    m.add_class::<perpetual_report::PyStatementLine>()?;
+    m.add_class::<perpetual_report::PySubaccountReconciliation>()?;
+    m.add_function(wrap_pyfunction!(perpetual_report::reconcile_subaccount, m)?)?;
     m.add_class::<delta_hedge::PyPackageLeg>()?;
     m.add_class::<delta_hedge::PyOptionPackage>()?;
     m.add_class::<delta_hedge::PyLegExecution>()?;
@@ -431,6 +452,22 @@ fn helixio_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m
     )?)?;
     m.add_function(wrap_pyfunction!(portfolio_margin::closeout_cost, m)?)?;
+    m.add_class::<standard_margin::PyShortOptionRules>()?;
+    m.add_class::<standard_margin::PyStandardMarketRules>()?;
+    m.add_class::<standard_margin::PyCollateralRule>()?;
+    m.add_class::<standard_margin::PyStandardMarginRules>()?;
+    m.add_class::<standard_margin::PyMarginManager>()?;
+    m.add_class::<standard_margin::PyRiskUniverse>()?;
+    m.add_class::<standard_margin::PyCollateralBalance>()?;
+    m.add_class::<standard_margin::PyOpenOrder>()?;
+    m.add_class::<standard_margin::PyStandardMarket>()?;
+    m.add_class::<standard_margin::PyStandardMarginAccount>()?;
+    m.add_class::<standard_margin::PyStandardMargin>()?;
+    m.add_function(wrap_pyfunction!(
+        standard_margin::resolve_margin_manager,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(standard_margin::standard_margin, m)?)?;
     m.add_function(wrap_pyfunction!(predicted_pnl, m)?)?;
     m.add_function(wrap_pyfunction!(reset_pnl, m)?)?;
     m.add_function(wrap_pyfunction!(explain_pnl, m)?)?;

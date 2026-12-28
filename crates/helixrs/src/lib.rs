@@ -151,6 +151,7 @@ pub use crate::error::{Error, Result};
 // One import line per concept, so a caller writes `helixrs::Book` without
 // knowing the module map. This block is the crate's public vocabulary.
 
+pub use crate::analytics::crypto_option::CryptoOptionLedger;
 pub use crate::analytics::delta_hedge::{
     DeltaHedgeError, DeltaHedgeReport, HedgeAttribution, HedgePeriod, HedgePnl, HedgeRebalance,
     LegExecution, LegObservation, PackageLegPnl, PackageObservation, PerpetualHedge,
@@ -171,8 +172,19 @@ pub use crate::analytics::intraday::{
 };
 pub use crate::analytics::listed_vol::ListedOptionGreeks;
 pub use crate::analytics::option_move::OptionMove;
+pub use crate::analytics::perpetual_attribution::{
+    AttributionError, StatementLine, StatementPosition, SubaccountReconciliation,
+    SubaccountStatement, TradeAttribution, attribute_perpetual, reconcile_subaccount,
+};
+pub use crate::analytics::perpetual_definition::{
+    DefinitionError, PerpetualDefinition, PerpetualDefinitionTerms, PerpetualDefinitions,
+    TermEvidence,
+};
 pub use crate::analytics::perpetual_ledger::{
     LedgerBalance, LedgerEntry, LedgerError, LedgerEvent, LedgerEventKind, PerpetualLedger,
+};
+pub use crate::analytics::perpetual_valuation::{
+    PerpetualPrices, PerpetualValuation, PerpetualValuationError, value_perpetual,
 };
 pub use crate::analytics::pnl::{
     ExplainLeg, ExplainReport, GammaTerms, LayoutMismatch, MarketDiff, PnlError, PredictedPnl,
@@ -185,6 +197,12 @@ pub use crate::analytics::portfolio_margin::{
     MarginScenario, MarginStress, MarginVolShock, OptionDiscountRules, PortfolioMargin,
     PortfolioMarginError, PositionMargin, SkewRules, StressedPosition, UnderlyingMarginRules,
     UnderlyingStress, VolShockRules, closeout_cost, portfolio_margin, stress_margin_account,
+};
+pub use crate::analytics::standard_margin::{
+    CollateralBalance, CollateralRule, MarginManager, OpenOrder, OrderReserve, OrderedPosition,
+    PerpetualCapacity, RiskUniverse, ShortOptionRules, StandardContribution, StandardMargin,
+    StandardMarginAccount, StandardMarginRules, StandardMarket, StandardMarketRules,
+    resolve_margin_manager, standard_margin,
 };
 pub use crate::calibration::listed_vol::{
     ListedVolFit, ListedVolFitError, ListedVolResidual, ListedVolSpec, OptionChain, OptionQuote,
@@ -234,6 +252,7 @@ pub use crate::core::scalar::Scalar;
 pub use crate::core::sides::{BarrierAction, Position, ProtectionSide, TotalReturnSide, TradeSide};
 pub use crate::core::vocabulary::VocabularyParseError;
 pub use crate::curves::discount::{CurveError, PiecewiseDiscount, YieldCurve};
+pub use crate::instruments::crypto_option::{CryptoOption, CryptoOptionError};
 pub use crate::statics::listed_future::UnsupportedExercise;
 pub use crate::statics::securities::NotAPriceBasis;
 // The curve families a caller builds by hand, with the conventions a flat
@@ -316,7 +335,10 @@ pub use crate::instruments::money_market::{
     MoneyMarketError, MoneyMarketKind, SimpleTerms,
 };
 pub use crate::instruments::option_package::{OptionPackage, OptionPackageError, PackageLeg};
-pub use crate::instruments::perpetual::{LinearPerpetual, LinearPerpetualTerms, PerpetualError};
+pub use crate::instruments::perpetual::{
+    InversePerpetual, InversePerpetualTerms, LinearPerpetual, LinearPerpetualTerms,
+    PerpetualContract, PerpetualError, QuantoPerpetual, QuantoPerpetualTerms,
+};
 pub use crate::instruments::pik::{
     Accretion, Capitalisation, ContractualAccretion, PaymentInKindBond, PikError,
 };

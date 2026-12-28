@@ -209,6 +209,12 @@ pub enum CurveError {
         /// The date read.
         at: Date,
     },
+    /// An index level was read off a curve where the index published a print
+    /// the store does not hold: the curve's level there is not what the index
+    /// printed, so the read is refused, naming the index and month.
+    ///
+    /// Boxed, like [`UnknownIndex`](Self::UnknownIndex): raised on a refused read only.
+    MarketData(Box<crate::marketdata::MarketDataError>),
 }
 
 impl CurveError {
@@ -230,7 +236,9 @@ impl CurveError {
             | CurveError::UnknownIndex(_)
             | CurveError::ReferenceDateMismatch(_)
             | CurveError::NonPositiveRepoFactor { .. } => true,
-            CurveError::ParameterCountMismatch { .. } | CurveError::NoSuchParameter { .. } => false,
+            CurveError::ParameterCountMismatch { .. }
+            | CurveError::NoSuchParameter { .. }
+            | CurveError::MarketData(_) => false,
         }
     }
 }
@@ -264,6 +272,7 @@ impl std::fmt::Display for CurveError {
                 "a {family} template drafts no swap; a draft takes an OIS or an IRS (vanilla swap) \
                  template"
             ),
+            CurveError::MarketData(e) => write!(f, "{e}"),
             CurveError::UnknownIndex(e) => write!(
                 f,
                 "unknown rate index {}; registered indices: {}",

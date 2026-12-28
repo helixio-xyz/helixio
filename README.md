@@ -87,7 +87,7 @@ The script receives 4.8% fixed on USD 100 million, on six synthetic quotes. NPV 
 - **Speed.** 20,000 swaps, NPV and DV01 by trade, in 29 ms. Median of 31 runs, Apple M4.
 - **Languages.** One Rust engine. Python and Rust print the same figures.
 
-The [examples index](examples/README.md) lists 125 paired examples covering 60 of the 60 instrument variants. Each pair uses the same synthetic inputs in Python and Rust.
+The [examples index](examples/README.md) lists 129 paired examples covering 60 of the 60 instrument variants. Each pair uses the same synthetic inputs in Python and Rust.
 
 ## Roadmap
 

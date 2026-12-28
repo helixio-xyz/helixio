@@ -157,6 +157,15 @@ def _listed_vols(**terms) -> hlx.vols.ListedVolSurface:
     return hlx.vols.ListedVolSurface(**{"underlying": "BTC", "quote": "USDC", **terms}, slices=[_listed_slice()])
 
 
+def _crypto_option(**terms) -> hlx.products.CryptoOption:
+    expiry = datetime.datetime(2026, 12, 25, 8, tzinfo=datetime.timezone.utc)
+    given = dict(underlying="BTC", index="BTC/USD", premium_currency="USD",
+                 settlement_currency="USDC") | terms
+    return hlx.products.CryptoOption(
+        **given, strike=100.0, expiry=expiry, trading_cutoff=expiry,
+        cash_asset="USDC", kind="call")
+
+
 def _listed_option(**terms) -> hlx.products.ListedOption:
     given = {"underlying": "BTC", "quote": "USDC"} | terms
     expiry = datetime.datetime(2026, 12, 25, 8, tzinfo=datetime.timezone.utc)
@@ -1326,6 +1335,27 @@ CLASSIFICATION: dict[str, tuple[str, str, object]] = _classify([
     ("IntradayPnl.fill_records", (OPEN, "the caller's label, and a time as RFC 3339 text", None)),
     ("FundingAccrual.records", (OPEN, "times as RFC 3339 text", None)),
     ("PerpetualLedger.records", (OPEN, "the caller's ids, an event's kind, and a time as RFC 3339 text", None)),
+    ("PerpetualDefinition.venue", (OPEN, "the venue's own wording, as the caller gave it", None)),
+    ("PerpetualDefinition.risk_universe", (OPEN, "the venue's own wording, as the caller gave it", None)),
+    ("PerpetualDefinition.instrument", (OPEN, "the venue's own wording, as the caller gave it", None)),
+    ("PerpetualDefinition.index_source", (OPEN, "the venue's own wording, as the caller gave it", None)),
+    ("PerpetualDefinition.mark_source", (OPEN, "the venue's own wording, as the caller gave it", None)),
+    ("PerpetualDefinition.collateral", (OPEN, "the venue's own wording, as the caller gave it", None)),
+    ("PerpetualDefinition.trading_calendar", (OPEN, "the venue's own wording, as the caller gave it", None)),
+    ("PerpetualDefinition.unresolved", (OPEN, "an argument name of the definition, as the caller gave it", None)),
+    ("TermEvidence.term", (OPEN, "an argument name of the definition, as the caller gave it", None)),
+    ("TermEvidence.value", (OPEN, "a source's own wording and address", None)),
+    ("TermEvidence.source", (OPEN, "a source's own wording and address", None)),
+    ("PerpetualValuation.records", (OPEN, "no spelling to trip: the argument names of PerpetualPrices", None)),
+    ("StatementLine.item", (OPEN, "no spelling to trip: argument names of SubaccountStatement", None)),
+    ("SubaccountReconciliation.records", (OPEN, "no spelling to trip: argument names of SubaccountStatement", None)),
+    ("StatementLine.instrument", (OPEN, "a name the caller gave", None)),
+    ("TradeAttribution.instrument", (OPEN, "a name the caller gave", None)),
+    ("TradeAttribution.trade", (OPEN, "a name the caller gave", None)),
+    ("SubaccountReconciliation.subaccount", (OPEN, "a name the caller gave", None)),
+    ("SubaccountReconciliation.trade_records", (OPEN, "a name the caller gave", None)),
+    ("TradeAttribution.settlement", (OPEN, "the asset the caller's contract or statement names", None)),
+    ("SubaccountReconciliation.settlement", (OPEN, "the asset the caller's contract or statement names", None)),
     ("DeltaHedgeReport.records", (OPEN, "the underlyings the caller's contracts name, and times as RFC 3339 text", None)),
     ("DeltaHedgeReport.leg_records", (OPEN, "a leg's place and contract as a label, and its underlying", None)),
     ("DeltaHedgeReport.rebalance_records", (OPEN, "the caller's ids and underlyings, and a time as RFC 3339 text", None)),
@@ -1339,6 +1369,14 @@ CLASSIFICATION: dict[str, tuple[str, str, object]] = _classify([
     ("PortfolioMargin.position_records", (OPEN, "the label the caller gave each position", None)),
     ("PortfolioMargin.bucket_records", (OPEN, "the caller's underlying, and a scenario's place in the rules", None)),
     ("PortfolioMargin.settlement", (OPEN, "the asset the caller's account names", None)),
+    ("StandardMargin.records", (OPEN, "the caller's underlying and position, and what an addend is", None)),
+    ("StandardMargin.order_records", (OPEN, "the caller's underlying and the label of each order", None)),
+    ("StandardMargin.capacity_records", (OPEN, "the caller's underlying", None)),
+    ("StandardMargin.universe", (OPEN, "the name the caller gave the universe", None)),
+    ("StandardMargin.settlement", (OPEN, "the asset the caller's universe names", None)),
+    ("RiskUniverse.name", (OPEN, "the name the caller gave the universe", None)),
+    ("RiskUniverse.settlement", (OPEN, "the asset the caller's universe names", None)),
+    ("MarginManager.id", (OPEN, "the id the caller gave the manager", None)),
     ("MarginStress.records", (OPEN, "the label the caller gave each position", None)),
     ("MarginStress.settlement", (OPEN, "the asset the caller's account names", None)),
     ("MarginVolShock.code", _rt("MarginScenario", lambda: (
@@ -1357,6 +1395,34 @@ CLASSIFICATION: dict[str, tuple[str, str, object]] = _classify([
         _perpetual().settlement,
         hlx.products.LinearPerpetual(
             "BTC", quote="USDC", settlement=_perpetual().settlement).settlement))),
+    ("InversePerpetual.underlying", _rt("InversePerpetual", lambda: (
+        hlx.products.InversePerpetual("BTC", quote="USD").underlying,
+        hlx.products.InversePerpetual(hlx.products.InversePerpetual("BTC", quote="USD").underlying, quote="USD").underlying))),
+    ("InversePerpetual.quote", _rt("InversePerpetual", lambda: (
+        hlx.products.InversePerpetual("BTC", quote="USD").quote,
+        hlx.products.InversePerpetual("BTC", quote=hlx.products.InversePerpetual("BTC", quote="USD").quote).quote))),
+    ("QuantoPerpetual.underlying", _rt("QuantoPerpetual", lambda: (
+        hlx.products.QuantoPerpetual("ETH", quote="USD", settlement="BTC", conversion_rate=0.01).underlying,
+        hlx.products.QuantoPerpetual(hlx.products.QuantoPerpetual("ETH", quote="USD", settlement="BTC", conversion_rate=0.01).underlying, quote="USD", settlement="BTC", conversion_rate=0.01).underlying))),
+    ("QuantoPerpetual.quote", _rt("QuantoPerpetual", lambda: (
+        hlx.products.QuantoPerpetual("ETH", quote="USD", settlement="BTC", conversion_rate=0.01).quote,
+        hlx.products.QuantoPerpetual("ETH", quote=hlx.products.QuantoPerpetual("ETH", quote="USD", settlement="BTC", conversion_rate=0.01).quote, settlement="BTC", conversion_rate=0.01).quote))),
+    ("QuantoPerpetual.settlement", _rt("QuantoPerpetual", lambda: (
+        hlx.products.QuantoPerpetual("ETH", quote="USD", settlement="BTC", conversion_rate=0.01).settlement,
+        hlx.products.QuantoPerpetual("ETH", quote="USD", settlement=hlx.products.QuantoPerpetual("ETH", quote="USD", settlement="BTC", conversion_rate=0.01).settlement, conversion_rate=0.01).settlement))),
+    ("CryptoOptionLedger.records", (OPEN, "caller event ids, cash labels, assets and timestamps", None)),
+    ("CryptoOption.underlying", _rt("CryptoOption", lambda: (
+        _crypto_option().underlying,
+        _crypto_option(underlying=_crypto_option().underlying).underlying))),
+    ("CryptoOption.index", _rt("CryptoOption", lambda: (
+        _crypto_option().index,
+        _crypto_option(index=_crypto_option().index).index))),
+    ("CryptoOption.premium_currency", _rt("CryptoOption", lambda: (
+        _crypto_option().premium_currency,
+        _crypto_option(premium_currency=_crypto_option().premium_currency).premium_currency))),
+    ("CryptoOption.settlement_currency", _rt("CryptoOption", lambda: (
+        _crypto_option().settlement_currency,
+        _crypto_option(settlement_currency=_crypto_option().settlement_currency).settlement_currency))),
     ("ListedOption.underlying", _rt("ListedOption", lambda: (
         _listed_option().underlying,
         _listed_option(underlying=_listed_option().underlying).underlying))),

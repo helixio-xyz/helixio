@@ -21,6 +21,9 @@ perpetual, spot and option positions that change in between, from marks, fills,
 transfers, funding and settlements the caller supplies. ``accrue_funding`` and
 ``periodic_funding`` work out that funding from rates or an index, and
 ``PerpetualLedger`` replays a perpetual's events into its cash and prices.
+``value_perpetual`` reads a ledger at each kind of price, ``attribute_perpetual``
+splits what a trade earned between two of its ledgers, and
+``reconcile_subaccount`` compares the trades with a venue's statement.
 ``replay_delta_hedge`` runs such ledgers beside a ``products.OptionPackage``
 through expiry, and splits the P&L of the two by cause.
 
@@ -28,6 +31,10 @@ through expiry, and splits the P&L of the two by cause.
 ``MarginAccount`` of options, perpetuals and collateral under rules the caller
 states. ``stress_margin_account`` and ``closeout_cost`` are stresses of the
 caller's own beside it, and are no part of the margin.
+
+``standard_margin`` charges each position on its own under the rules of the
+account's ``MarginManager`` in its ``RiskUniverse``. It reserves for open orders
+and gives the funds, leverage and perpetual sizes left.
 
 Re-exports from the native extension and defines nothing: a behaviour defined
 here would be a behaviour with no Rust twin.
@@ -55,7 +62,17 @@ from helixio._core import (
     MarkPrice,
     ListedOptionGreeks,
     OptionMarket,
+    CryptoOptionLedger,
     PerpetualLedger,
+    PerpetualPrices,
+    PerpetualValuation,
+    StatementLine,
+    SubaccountReconciliation,
+    SubaccountStatement,
+    TradeAttribution,
+    attribute_perpetual,
+    reconcile_subaccount,
+    value_perpetual,
     OptionSettlement,
     PositionActivity,
     PositionFill,
@@ -90,6 +107,19 @@ from helixio._core import (
     portfolio_margin,
     stress_margin_account,
     closeout_cost,
+    ShortOptionRules,
+    StandardMarketRules,
+    CollateralRule,
+    StandardMarginRules,
+    MarginManager,
+    RiskUniverse,
+    CollateralBalance,
+    OpenOrder,
+    StandardMarket,
+    StandardMarginAccount,
+    StandardMargin,
+    resolve_margin_manager,
+    standard_margin,
     Measure,
     PortfolioExplain,
     PredictedPnl,
@@ -139,7 +169,17 @@ __all__ = [
     "MarkPrice",
     "ListedOptionGreeks",
     "OptionMarket",
+    "CryptoOptionLedger",
     "PerpetualLedger",
+    "PerpetualPrices",
+    "PerpetualValuation",
+    "StatementLine",
+    "SubaccountReconciliation",
+    "SubaccountStatement",
+    "TradeAttribution",
+    "attribute_perpetual",
+    "reconcile_subaccount",
+    "value_perpetual",
     "OptionSettlement",
     "PositionActivity",
     "PositionFill",
@@ -174,6 +214,19 @@ __all__ = [
     "portfolio_margin",
     "stress_margin_account",
     "closeout_cost",
+    "ShortOptionRules",
+    "StandardMarketRules",
+    "CollateralRule",
+    "StandardMarginRules",
+    "MarginManager",
+    "RiskUniverse",
+    "CollateralBalance",
+    "OpenOrder",
+    "StandardMarket",
+    "StandardMarginAccount",
+    "StandardMargin",
+    "resolve_margin_manager",
+    "standard_margin",
     "Measure",
     "PortfolioExplain",
     "PredictedPnl",

@@ -5,8 +5,9 @@ use jiff::{SignedDuration, Timestamp};
 use pyo3::prelude::*;
 
 use crate::exceptions::value_err;
-use crate::funding::{PyFundingIndex, PyFundingRate, with_source};
-use crate::intraday::PyLinearPerpetual;
+use crate::funding::{PyFundingAccrual, PyFundingIndex, PyFundingRate, with_source};
+use crate::intraday::PyFundingPayment;
+use crate::perpetual_contract::PerpetualArg;
 use crate::records;
 
 /// One event of a perpetual position, made by one of the static methods.
@@ -154,7 +155,7 @@ impl PyLedgerEvent {
     }
 
     /// Funding paid as a stated amount, positive when received, where `replay`
-    /// is given no rates or index.
+    /// is given no rates or index. It is refused while no size is held.
     #[staticmethod]
     #[pyo3(signature = (id, time, amount, *, settlement_price = None, sequence = 0))]
     fn funding(
@@ -181,6 +182,35 @@ impl PyLedgerEvent {
         let kind = LedgerEventKind::Fee { amount };
         event(id, time, settlement_price, sequence, kind)
     }
+
+    /// Interest on what was borrowed to hold the position, positive when paid.
+    #[staticmethod]
+    #[pyo3(signature = (id, time, amount, *, settlement_price = None, sequence = 0))]
+    fn borrowing(
+        id: String,
+        time: Timestamp,
+        amount: f64,
+        settlement_price: Option<f64>,
+        sequence: i64,
+    ) -> Self {
+        let kind = LedgerEventKind::Borrowing { amount };
+        event(id, time, settlement_price, sequence, kind)
+    }
+
+    /// Collateral other than cash moved in, positive, or out, at its value in the
+    /// settlement asset. It changes neither cash nor P&L.
+    #[staticmethod]
+    #[pyo3(signature = (id, time, amount, *, settlement_price = None, sequence = 0))]
+    fn collateral(
+        id: String,
+        time: Timestamp,
+        amount: f64,
+        settlement_price: Option<f64>,
+        sequence: i64,
+    ) -> Self {
+        let kind = LedgerEventKind::Collateral { amount };
+        event(id, time, settlement_price, sequence, kind)
+    }
 }
 
 /// One perpetual position's size, prices and cash at one time.
@@ -189,6 +219,9 @@ impl PyLedgerEvent {
 /// `settlement_price`. The average entry is what the size was traded at; the
 /// settlement price is what its P&L was last paid up to. `replay` gives the
 /// ledger at a later time and leaves this one as it is.
+///
+/// `contract` is linear, inverse or quanto. An inverse contract's average entry
+/// and settlement price are harmonic averages, which keep its P&L.
 ///
 /// Amounts are in the contract's settlement asset. Raises `ValueError` for an
 /// invalid opening balance. `time` needs a time zone.
@@ -201,7 +234,7 @@ impl PyPerpetualLedger {
     #[pyo3(signature = (contract, time, *, quantity = 0.0, average_entry = None,
         settlement_price = None, pending_funding = 0.0, cash = 0.0))]
     fn new(
-        contract: PyLinearPerpetual,
+        contract: PerpetualArg,
         time: Timestamp,
         quantity: f64,
         average_entry: Option<f64>,
@@ -217,7 +250,7 @@ impl PyPerpetualLedger {
             cash,
             ..helixrs::LedgerBalance::default()
         };
-        helixrs::PerpetualLedger::new(contract.0, time, opening)
+        helixrs::PerpetualLedger::new(contract, time, opening)
             .map(Self)
             .map_err(value_err)
     }
@@ -327,6 +360,19 @@ impl PyPerpetualLedger {
         self.0.balance().cash_moved
     }
 
+    /// Interest paid on borrowing since the opening, positive when paid.
+    #[getter]
+    fn borrowing(&self) -> f64 {
+        self.0.balance().borrowing
+    }
+
+    /// The value of collateral other than cash moved in less that moved out since
+    /// the opening. It is no part of `cash`.
+    #[getter]
+    fn collateral_moved(&self) -> f64 {
+        self.0.balance().collateral_moved
+    }
+
     /// Unsettled P&L that left with transfers since the opening, less what
     /// arrived with them.
     #[getter]
@@ -340,6 +386,42 @@ impl PyPerpetualLedger {
     #[getter]
     fn realised(&self) -> f64 {
         self.0.balance().realised
+    }
+
+    /// The funding paid by the events in `records`, one payment per event that
+    /// paid any, in the order they applied.
+    fn funding_history(&self) -> Vec<PyFundingPayment> {
+        let history = self.0.funding_history();
+        history.into_iter().map(PyFundingPayment).collect()
+    }
+
+    /// Funding settled and pending together, positive when received.
+    fn cumulative_funding(&self) -> f64 {
+        self.0.cumulative_funding()
+    }
+
+    /// What the size held would accrue from the ledger's time to `end`, paid at
+    /// each of `payments`, if the size never changed.
+    ///
+    /// The rates or index are the caller's assumption, given as in `replay`. It
+    /// opens at zero: what is pending now is not in it, and it is in no balance.
+    /// A flat position projects nothing.
+    #[pyo3(signature = (end, *, rates = None, max_rate_age = None, index = None, payments = None))]
+    fn project_funding(
+        &self,
+        end: Timestamp,
+        rates: Option<Vec<PyFundingRate>>,
+        max_rate_age: Option<SignedDuration>,
+        index: Option<Vec<PyFundingIndex>>,
+        payments: Option<Vec<Timestamp>>,
+    ) -> PyResult<PyFundingAccrual> {
+        let payments = payments.unwrap_or_default();
+        with_source(rates, max_rate_age, index, |source| {
+            self.0
+                .project_funding(source, &payments, end)
+                .map(PyFundingAccrual)
+                .map_err(value_err)
+        })
     }
 
     /// The P&L of the size held from its settlement price to `mark`: what a
@@ -360,7 +442,7 @@ impl PyPerpetualLedger {
     }
 
     /// One row per event applied, in the order applied. `trading`, `funding` and
-    /// `cash_moved` are paid into cash and `fee` out of it. `quantity`, the
+    /// `cash_moved` are paid into cash and `fee` and `borrowing` out of it. `quantity`, the
     /// prices and `cash` are after the event. `time` is RFC 3339 text in UTC,
     /// and a price is `nan` when flat.
     fn records(&self) -> records::PyRecords {

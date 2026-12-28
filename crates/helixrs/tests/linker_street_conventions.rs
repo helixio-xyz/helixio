@@ -948,3 +948,122 @@ fn the_invoice_refuses_the_eight_month_uk() {
         other => panic!("expected a wrong-family refusal, got {other:?}"),
     }
 }
+
+// --- a missing print the index published is refused by name ------------------
+
+/// A store holding February and May 2026 and not March: a June 2026 read at a
+/// three-month lag observes March, which the index printed before May.
+fn gapped_store() -> FixingStore {
+    FixingStore::from_observations(&[(INDEX, d(2026, 2, 1), 240.0), (INDEX, d(2026, 5, 1), 241.0)])
+        .expect("prints")
+}
+
+fn missing_march() -> helixrs::MarketDataError {
+    helixrs::MarketDataError::MissingFixing {
+        index: INDEX.into(),
+        date: d(2026, 3, 1),
+    }
+}
+
+/// The Australian factor reads the same index store as the other street
+/// quotes: a missing published print is refused by name, not projected. The
+/// read is at the first of a month, the key the index publishes under.
+#[test]
+fn an_australian_indexation_gap_between_printed_months_is_refused_by_name() {
+    use helixrs::instruments::bonds::linker::LinkerQuoteError;
+
+    let bond = linker(3);
+    let curve = inflation(0.03);
+    let store = gapped_store();
+    let fixings = store.view::<f64>();
+    let c = curve.view::<f64>();
+    match australian_indexation_factor(
+        &bond,
+        LinkerConvention::AustralianKt,
+        d(2026, 6, 1),
+        &fixings,
+        &c,
+    ) {
+        Err(LinkerQuoteError::Curve(helixrs::CurveError::MarketData(e))) => {
+            assert_eq!(*e, missing_march());
+        }
+        other => panic!("expected a refusal naming US-CPI 2026-03-01, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_reference_index_gap_between_printed_months_is_refused_by_name() {
+    let bond = linker(3);
+    let curve = inflation(0.03);
+    let store = gapped_store();
+    let fixings = store.view::<f64>();
+    let c = curve.view::<f64>();
+    match reference_index(&bond, d(2026, 6, 15), MonthObservation::Flat, &fixings, &c) {
+        Err(helixrs::CurveError::MarketData(e)) => assert_eq!(*e, missing_march()),
+        other => panic!("expected a refusal naming US-CPI 2026-03-01, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_street_ratio_gap_between_printed_months_is_refused_by_name() {
+    let bond = linker(3);
+    let curve = inflation(0.03);
+    let store = gapped_store();
+    let fixings = store.view::<f64>();
+    let c = curve.view::<f64>();
+    match street_index_ratio(
+        &bond,
+        LinkerConvention::UsTipsReal,
+        d(2026, 6, 15),
+        &fixings,
+        &c,
+    ) {
+        Err(helixrs::CurveError::MarketData(e)) => assert_eq!(*e, missing_march()),
+        other => panic!("expected a refusal naming US-CPI 2026-03-01, got {other:?}"),
+    }
+}
+
+/// A month before the curve's first node is history the curve does not hold:
+/// the flat first node is refused without its print, as it always was.
+#[test]
+fn a_reference_index_before_the_curves_first_node_is_refused_by_name() {
+    let bond = linker(3);
+    let curve = inflation(0.03);
+    let store = FixingStore::from_observations(&[(INDEX, d(2025, 12, 1), 245.0)]).expect("prints");
+    let fixings = store.view::<f64>();
+    let c = curve.view::<f64>();
+    // A read at 2025-02-01 with a three-month lag observes November 2024.
+    match reference_index(&bond, d(2025, 2, 1), MonthObservation::Flat, &fixings, &c) {
+        Err(helixrs::CurveError::MarketData(e)) => assert_eq!(
+            *e,
+            helixrs::MarketDataError::MissingFixing {
+                index: INDEX.into(),
+                date: d(2024, 11, 1),
+            }
+        ),
+        other => panic!("expected a refusal naming US-CPI 2024-11-01, got {other:?}"),
+    }
+}
+
+#[test]
+fn an_anbima_nominal_value_gap_is_refused_by_name() {
+    let bond = linker(3);
+    let curve = inflation(0.03);
+    let store = gapped_store();
+    let fixings = store.view::<f64>();
+    let c = curve.view::<f64>();
+    match anbima_nominal_value(
+        &bond,
+        LinkerConvention::AnbimaBus252,
+        d(2026, 3, 1),
+        &fixings,
+        &c,
+    ) {
+        Err(helixrs::instruments::bonds::linker::LinkerQuoteError::Curve(
+            helixrs::CurveError::MarketData(e),
+        )) => {
+            assert_eq!(*e, missing_march());
+        }
+        other => panic!("expected a refusal naming US-CPI 2026-03-01, got {other:?}"),
+    }
+}

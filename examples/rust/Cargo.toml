@@ -483,12 +483,24 @@ name = "workflows-accrue_perpetual_funding"
 path = "examples/workflows/accrue_perpetual_funding.rs"
 
 [[example]]
+name = "workflows-reconcile_perpetual_subaccount"
+path = "examples/workflows/reconcile_perpetual_subaccount.rs"
+
+[[example]]
+name = "workflows-settle_perpetuals_in_other_assets"
+path = "examples/workflows/settle_perpetuals_in_other_assets.rs"
+
+[[example]]
 name = "workflows-hedge_option_package"
 path = "examples/workflows/hedge_option_package.rs"
 
 [[example]]
 name = "workflows-replay_perpetual_ledger"
 path = "examples/workflows/replay_perpetual_ledger.rs"
+
+[[example]]
+name = "workflows-margin_an_account_with_open_orders"
+path = "examples/workflows/margin_an_account_with_open_orders.rs"
 
 [[example]]
 name = "workflows-stress_portfolio_margin"
@@ -513,6 +525,10 @@ path = "examples/workflows/explain_intraday_option_pnl.rs"
 [[example]]
 name = "equity-basket_option"
 path = "examples/equity/basket_option.rs"
+
+[[example]]
+name = "workflows-book_crypto_option"
+path = "examples/workflows/book_crypto_option.rs"
 
 [[example]]
 name = "workflows-replay_intraday_fixings"

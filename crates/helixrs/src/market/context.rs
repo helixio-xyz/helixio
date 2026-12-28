@@ -2781,8 +2781,10 @@ impl<R: Scalar> crate::cashflows::legs::CurveByIndex<R> for PricingView<'_, R> {
 impl<'a, R: Scalar> PricingView<'a, R> {
     /// The price-index level a flow paying on `date` is scaled by: the level at
     /// the lagged observation, a **published fixing first** and the projected
-    /// curve otherwise. A month before the curve's first node is history the
-    /// curve does not hold: without its print the read is refused.
+    /// curve otherwise. Two months are refused without their print, since the
+    /// curve is not what the index printed there: a month before the curve's
+    /// first node, and a first-of-month earlier than the store's latest print
+    /// for the index, which the index published before that print.
     ///
     /// **One implementation, for every product that indexes.** A linker's
     /// coupons, a zero-coupon inflation swap's single ratio and a year-on-year
@@ -2794,9 +2796,9 @@ impl<'a, R: Scalar> PricingView<'a, R> {
     /// # Errors
     /// [`PricingError::UnsupportedForProduct`] where no inflation curve was
     /// resolved and no fixing covers the observation;
-    /// [`MarketDataError::MissingFixing`]
-    /// for an unpublished month before the curve's first node; otherwise
-    /// whatever the curve reports.
+    /// [`MarketDataError::MissingFixing`] for a month the store lacks where the
+    /// index published it: before the curve's first node, or before the store's
+    /// latest print; otherwise whatever the curve reports.
     pub fn observed_index_level(
         &self,
         index: &str,
@@ -2838,17 +2840,11 @@ impl<'a, R: Scalar> PricingView<'a, R> {
                     entry_point: "npv without a resolved inflation curve",
                     product,
                 })?;
-            // A month before the curve's first node was published before the
-            // curve begins. The curve holds its first node flat there, which
-            // is not what the index printed, so the print is required.
-            if month < curve.base_date().first_of_month() {
-                return Err(PricingError::MarketData(
-                    crate::marketdata::MarketDataError::MissingFixing {
-                        index: index.into(),
-                        date: month,
-                    },
-                ));
-            }
+            // A month the store does not hold but the index published is a gap
+            // in the data, not one the curve projects: refused by name.
+            self.fixings
+                .refuse_unheld(index, month, curve.base_date())
+                .map_err(PricingError::MarketData)?;
             Ok(curve.index_level(month)?)
         };
 

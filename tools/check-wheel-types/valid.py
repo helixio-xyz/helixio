@@ -200,6 +200,38 @@ def ledger(start: datetime, end: datetime) -> None:
     assert_type(replayed.records(), hlx.Records)
 
 
+def other_settlements(start: datetime) -> None:
+    inverse = hlx.products.InversePerpetual("BTC", quote="USD", multiplier=100., quantity_increment=1.)
+    quanto = hlx.products.QuantoPerpetual("ETH", quote="USD", settlement="BTC", conversion_rate=1e-6)
+    assert_type(inverse.notional(1., 50_000.), float)
+    assert_type(hlx.risk.PerpetualLedger(inverse, start).quantity, float)
+    assert_type(hlx.risk.PerpetualLedger(quanto, start).quantity, float)
+
+
+def perpetual_reports(start: datetime, end: datetime) -> None:
+    definition = hlx.products.PerpetualDefinition(
+        "Venue", "1", "SYN-PERP", start, underlying="SYN", quote="USD", settlement="USD", multiplier=1.,
+        quantity_increment=0., unresolved=["max_rate"],
+        evidence=[hlx.products.TermEvidence("max_rate", "1%", "page", start)])
+    found = hlx.products.PerpetualDefinitions([definition]).in_force("Venue", "1", "SYN-PERP", start)
+    assert_type(found, hlx.products.PerpetualDefinition)
+    opened = hlx.risk.PerpetualLedger(found.contract(), start)
+    closed = opened.replay([hlx.risk.LedgerEvent.trade("a", start, 1., 100.)], end)
+    assert_type(closed.funding_history(), list[hlx.risk.FundingPayment])
+    rate = hlx.risk.FundingRate(start, 0., 100.)
+    assert_type(
+        closed.project_funding(end + timedelta(hours=1), rates=[rate], max_rate_age=timedelta(days=9)),
+        hlx.risk.FundingAccrual)
+    prices = hlx.risk.PerpetualPrices(end, index=100., mark=101.)
+    value = hlx.risk.value_perpetual(closed, prices, funding_hours=8., max_price_age=timedelta(0))
+    assert_type(value.fair_basis, float | None)
+    row = hlx.risk.attribute_perpetual("T1", "SYN-PERP", opened, closed, closing_mark=101.)
+    assert_type(row.total(), float)
+    statement = hlx.risk.SubaccountStatement("7", "USD", start, end, positions={"SYN-PERP": 1.}, fees=0.)
+    report = hlx.risk.reconcile_subaccount([row], statement)
+    assert_type(report.differences(.01), list[hlx.risk.StatementLine])
+
+
 def delta_hedge(start: datetime, expiry: datetime, end: datetime) -> None:
     call = hlx.products.ListedOption("SYN", quote="USD", strike=100., expiry=expiry, kind="call")
     contract = hlx.products.LinearPerpetual("SYN", quote="USD", settlement="USD")
@@ -259,6 +291,31 @@ def portfolio_margin(as_of: datetime) -> None:
     assert_type(r.closeout_cost(account, [assumed], as_of=as_of), r.MarginStress)
 
 
+def standard_margin(as_of: datetime) -> None:
+    r = hlx.risk
+    rate = r.MarginRate(initial=.15, maintenance=.09)
+    rules = r.StandardMarginRules(
+        markets=[r.StandardMarketRules("SYN", perpetual_rate=rate, short_options=r.ShortOptionRules(
+            call_spot=rate, call_floor=.12, put_spot=rate, put_strike=rate, uncovered_call=rate))],
+        collateral=[r.CollateralRule("wSYN", haircut=rate, borrow_haircut=rate)],
+        contingency=r.AccountMarginRules(
+            confidence_threshold=.55, confidence_scale=1., peg_threshold=.99, peg_factor=2.))
+    universes = [r.RiskUniverse("main", settlement="USDC", managers=[r.MarginManager("1", rules), r.MarginManager("2")])]
+    assert_type(r.resolve_margin_manager(universes, "1"), tuple[r.RiskUniverse, r.MarginManager])
+    call = hlx.products.ListedOption("SYN", quote="USDC", strike=100., expiry=as_of, kind="call")
+    perpetual = hlx.products.LinearPerpetual("SYN", quote="USDC", settlement="USDC")
+    orders = [
+        r.OpenOrder(r.MarginOption("sell", call, -1., forward=100., vol=.5, discount=1.), 5.),
+        r.OpenOrder(r.MarginPerpetual("buy", perpetual, 1., price=100.), price=99.)]
+    account = r.StandardMarginAccount(
+        "1", cash=100., collateral=[r.CollateralBalance("wSYN", 1., price=100.)],
+        markets=[r.StandardMarket("SYN", spot=100., orders=orders)])
+    margin = r.standard_margin(account, universes, as_of=as_of)
+    assert_type(margin.available_funds(), float)
+    assert_type(margin.leverage(), float | None)
+    assert_type(margin.records(), hlx.Records)
+
+
 def intraday_pnl(start: datetime, end: datetime) -> None:
     contract = hlx.products.LinearPerpetual("SYN", quote="USDC", settlement="USDC")
     activity = hlx.risk.PositionActivity(
@@ -287,3 +344,14 @@ def intraday_pnl(start: datetime, end: datetime) -> None:
     assert_type(report.settlement, str | None)
     assert_type(report.option_records(), hlx.Records)
     assert_type(report.records(), hlx.Records)
+
+
+def crypto_booking(cutoff: datetime, expiry: datetime) -> None:
+    option = hlx.products.CryptoOption(
+        "BTC", strike=100., kind="put", trading_cutoff=cutoff, expiry=expiry,
+        index="BTC/USD", premium_currency="USD", settlement_currency="USD", cash_asset="USD",
+    )
+    ledger = hlx.risk.CryptoOptionLedger(option)
+    ledger.fill("buy", cutoff, quantity=1., price=4., fee=1.)
+    ledger.settle("expiry", expiry, quantity=-1., final_index=90.)
+    assert_type(ledger.cash("USD"), float)

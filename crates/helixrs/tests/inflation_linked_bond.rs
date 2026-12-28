@@ -660,3 +660,45 @@ fn a_linker_states_its_own_observation_convention() {
     assert_eq!(restated.to_bits(), plain.to_bits());
     assert!((flat - plain).abs() > 1e-6, "{flat} vs {plain}");
 }
+
+/// A linker's index ratio reads its lagged observation through the shared
+/// refusal. The index is registered, so its observation is a monthly print: a
+/// June 2026 coupon at a three-month lag observes March 2026, which the index
+/// printed before the store's May print. The store holds February and May, so
+/// March is refused by name rather than read off the curve.
+#[test]
+fn a_missing_print_the_index_published_is_refused_on_the_linker() {
+    const CPI: &str = "US-CPI-U";
+    let bond = InflationLinkedBond::new(
+        usd(),
+        CPI,
+        BASE,
+        0.01875,
+        3,
+        Frequency::SemiAnnual,
+        DayCountFraction::ActActIcma,
+        100.0,
+        d(2026, 1, 15),
+        maturity(),
+    )
+    .expect("well formed");
+    let store =
+        FixingStore::from_observations(&[(CPI, d(2026, 2, 1), 240.0), (CPI, d(2026, 5, 1), 241.0)])
+            .expect("prints");
+    let m = MarketContext::new(valuation())
+        .with_discount(CollateralSpec::Currency(usd()), Arc::new(discount()))
+        .with_inflation_curve(CPI, Arc::new(inflation(0.02)))
+        .with_fixings(store);
+    let lifted = m.lift::<f64>();
+    let view = m.view(&lifted).expect("layout");
+    let resolved = view
+        .resolve(&bond.risk_factors().expect("declares"))
+        .expect("resolves");
+    match bond.index_ratio(&resolved, d(2026, 6, 15)) {
+        Err(PricingError::MarketData(helixrs::MarketDataError::MissingFixing { index, date })) => {
+            assert_eq!(&*index, CPI);
+            assert_eq!(date, d(2026, 3, 1));
+        }
+        other => panic!("expected a refusal naming US-CPI-U 2026-03-01, got {other:?}"),
+    }
+}
