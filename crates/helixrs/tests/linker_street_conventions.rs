@@ -965,6 +965,32 @@ fn missing_march() -> helixrs::MarketDataError {
     }
 }
 
+/// The Australian factor reads the same index store as the other street
+/// quotes: a missing published print is refused by name, not projected. The
+/// read is at the first of a month, the key the index publishes under.
+#[test]
+fn an_australian_indexation_gap_between_printed_months_is_refused_by_name() {
+    use helixrs::instruments::bonds::linker::LinkerQuoteError;
+
+    let bond = linker(3);
+    let curve = inflation(0.03);
+    let store = gapped_store();
+    let fixings = store.view::<f64>();
+    let c = curve.view::<f64>();
+    match australian_indexation_factor(
+        &bond,
+        LinkerConvention::AustralianKt,
+        d(2026, 6, 1),
+        &fixings,
+        &c,
+    ) {
+        Err(LinkerQuoteError::Curve(helixrs::CurveError::MarketData(e))) => {
+            assert_eq!(*e, missing_march());
+        }
+        other => panic!("expected a refusal naming US-CPI 2026-03-01, got {other:?}"),
+    }
+}
+
 #[test]
 fn a_reference_index_gap_between_printed_months_is_refused_by_name() {
     let bond = linker(3);

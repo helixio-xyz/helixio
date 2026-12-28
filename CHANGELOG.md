@@ -39,9 +39,10 @@
 - **A missing print the index published is refused, not priced off the
   curve.** An index level a product reads (year-on-year and zero-coupon
   inflation, linkers, and the street and ANBIMA quotes) is refused with
-  `MissingFixingError` naming the index and month when the fixing store lacks
-  a first-of-month print that the index published, before the store's latest
-  print or before the curve's first node. Pricing calls on an incomplete store
+  `MissingMarketInputError` (`kind` `fixing`, `key` `INDEX@MONTH`) naming the
+  index and month when the fixing store lacks a first-of-month print that the
+  index published, before the store's latest print or before the curve's first
+  node. Pricing calls on an incomplete store
   that returned a number now raise.
 
 ### Added
