@@ -21,8 +21,8 @@ paths to the family you picked.
 3. Exercise missing inputs and boundary dates. Add expected risk axes to
    market/product_differential.rs, including zero exposures. Compare AAD
    against central differences with helixio-validate.
-4. Bind the constructor in crates/helixio/src/products/fx.rs and register in
-   products.rs. Export the name under crates/helixio/python/helixio and stub it in
+4. Bind the constructor in crates/helixio/src/products/fx.rs and register
+   it in register_listed of crates/helixio/src/lib.rs. Export the name under crates/helixio/python/helixio and stub it in
    a new file under its _stubs folder, listed in _stubs/__init__.pyi. File
    round-trip rows and typed calls as new files too. Follow “Add to a shared
    list” in CONTRIBUTING.md for every list you add a name to.
