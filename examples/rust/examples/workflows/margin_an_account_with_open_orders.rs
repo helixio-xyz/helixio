@@ -6,9 +6,9 @@
 //! account's manager, every contribution to its margin, what open orders reserve
 //! and what is left, and the charges that move initial margin only.
 //!
-//! The rules are Derive's BTC rules as its public endpoints gave them or answered
-//! with on 2026-12-28, <https://docs.derive.xyz/standard-margin>, and may have
-//! changed.
+//! The rules are Derive's published BTC parameters and the ETH borrowing rates of
+//! its worked example, as read on 2026-12-28 at
+//! <https://docs.derive.xyz/standard-margin>, and may have changed.
 //!
 //! Run:  cargo run -p helixio-examples --example workflows-margin_an_account_with_open_orders
 
@@ -35,9 +35,9 @@ fn rules() -> StandardMarginRules {
             perpetual_rate: Some(rate(0.066, 0.05)),
             short_options: Some(ShortOptionRules {
                 call_spot: rate(0.15, 0.09),
-                call_floor: 0.12,
+                call_floor: 0.13,
                 put_spot: rate(0.15, 0.09),
-                put_strike: rate(0.12, 0.09),
+                put_strike: rate(0.13, 0.09),
                 uncovered_call: rate(1.2, 1.1),
             }),
         }],
@@ -50,7 +50,7 @@ fn rules() -> StandardMarginRules {
             CollateralRule {
                 asset: "ETH".into(),
                 haircut: rate(0.25, 0.2),
-                borrow_haircut: Some(rate(0.4, 0.35)),
+                borrow_haircut: Some(rate(0.3, 0.24)),
             },
         ],
         contingency: AccountMarginRules {

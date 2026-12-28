@@ -22,9 +22,9 @@ Limitations
     orders for collateral, fees and liquidation are not worked out.
 
 Market
-    Made-up prices. The rules are Derive's BTC rules as its public endpoints gave
-    them or answered with on 2026-12-28, https://docs.derive.xyz/standard-margin,
-    and may have changed since.
+    Made-up prices. The rules are Derive's published BTC parameters and the ETH
+    borrowing rates of its worked example, as read on 2026-12-28 at
+    https://docs.derive.xyz/standard-margin, and may have changed since.
 
 Run (from examples/python)
     python -m workflows.margin_an_account_with_open_orders
@@ -51,16 +51,16 @@ rules = risk.StandardMarginRules(
             perpetual_rate=rate(0.066, 0.05),
             short_options=risk.ShortOptionRules(
                 call_spot=rate(0.15, 0.09),
-                call_floor=0.12,
+                call_floor=0.13,
                 put_spot=rate(0.15, 0.09),
-                put_strike=rate(0.12, 0.09),
+                put_strike=rate(0.13, 0.09),
                 uncovered_call=rate(1.2, 1.1),
             ),
         )
     ],
     collateral=[
         risk.CollateralRule("cbBTC", haircut=rate(0.3025, 0.25)),
-        risk.CollateralRule("ETH", haircut=rate(0.25, 0.2), borrow_haircut=rate(0.4, 0.35)),
+        risk.CollateralRule("ETH", haircut=rate(0.25, 0.2), borrow_haircut=rate(0.3, 0.24)),
     ],
     contingency=risk.AccountMarginRules(
         confidence_threshold=0.55, confidence_scale=1.0, peg_threshold=0.99, peg_factor=2.0

@@ -1,11 +1,10 @@
-//! Standard margin. The independent references are a venue's published worked
-//! examples and what its own margin endpoint answered for a made-up account.
-//! Other expected figures are worked by hand or by brute force.
+//! Standard margin. The independent reference is a venue's published worked
+//! examples. Every other account is made up, and its expected figures are worked
+//! by hand or by brute force.
 //!
-//! Source: Derive, "Standard Margin", <https://docs.derive.xyz/standard-margin>,
-//! and the public endpoints `get_risk_universes`, `get_instrument`,
-//! `get_currency`, `get_ticker` and `get_margin` of <https://api.derive.xyz/v3>,
-//! all read 2026-12-28.
+//! Source of the examples and rule values: Derive, "Standard Margin" and
+//! "Standard Margin Parameters", <https://docs.derive.xyz/standard-margin> and
+//! <https://docs.derive.xyz/standard-margin-parameters>, read 2026-12-28.
 
 use helixrs::{
     AccountMarginRules, CollateralBalance, CollateralRule, LinearPerpetual, LinearPerpetualTerms,
@@ -16,7 +15,6 @@ use helixrs::{
 };
 use jiff::{SignedDuration, Timestamp};
 
-/// When the snapshot was taken.
 fn now() -> Timestamp {
     "2026-12-28T17:36:08Z".parse().unwrap()
 }
@@ -37,17 +35,15 @@ fn both(initial: f64, maintenance: f64) -> MarginRate {
 }
 
 /// Two universes. In the first, manager 1 has standard rules and 5 does not.
-/// `least` is the floor on a call and the charge on a put's strike: the venue
-/// publishes 0.13, and its endpoint answers with 0.12.
-fn universes(least: f64) -> Vec<RiskUniverse> {
+fn universes() -> Vec<RiskUniverse> {
     let market = |underlying: &str| StandardMarketRules {
         underlying: underlying.into(),
         perpetual_rate: Some(both(0.066, 0.05)),
         short_options: Some(ShortOptionRules {
             call_spot: both(0.15, 0.09),
-            call_floor: least,
+            call_floor: 0.13,
             put_spot: both(0.15, 0.09),
-            put_strike: both(least, 0.09),
+            put_strike: both(0.13, 0.09),
             uncovered_call: both(1.2, 1.1),
         }),
     };
@@ -63,18 +59,11 @@ fn universes(least: f64) -> Vec<RiskUniverse> {
         peg_threshold: 0.99,
         peg_factor: 2.0,
     };
-    // The worked example borrows ETH at 1.30 and 1.24. The endpoint charges
-    // 1.40 and 1.35, which the published tables do not have.
-    let borrowed = if least == 0.13 {
-        both(0.30, 0.24)
-    } else {
-        both(0.40, 0.35)
-    };
     let prime = StandardMarginRules {
         markets: vec![market("BTC"), market("ETH")],
         collateral: vec![
-            collateral("cbBTC", both(0.3025, 0.25), Some(both(0.3025, 0.25))),
-            collateral("ETH", both(0.25, 0.2), Some(borrowed)),
+            collateral("cbBTC", both(0.3025, 0.25), None),
+            collateral("ETH", both(0.25, 0.2), Some(both(0.30, 0.24))),
             collateral("wstETH", both(0.28, 0.2), None),
             collateral("USDT", both(0.04058, 0.02), None),
         ],
@@ -190,12 +179,8 @@ fn account(cash: f64, markets: Vec<StandardMarket>) -> StandardMarginAccount {
     }
 }
 
-fn published(account: &StandardMarginAccount) -> StandardMargin {
-    standard_margin(account, &universes(0.13), now()).unwrap()
-}
-
-fn live(account: &StandardMarginAccount) -> StandardMargin {
-    standard_margin(account, &universes(0.12), now()).unwrap()
+fn margin(account: &StandardMarginAccount) -> StandardMargin {
+    standard_margin(account, &universes(), now()).unwrap()
 }
 
 fn item(margin: &StandardMargin, item: &str) -> (f64, f64) {
@@ -220,7 +205,7 @@ fn the_published_short_options_are_reproduced() {
     // Three 1,800 calls sold at a mark of 120, with spot at 1,900.
     let call = ("ETH", OptionKind::Call, 1_800.0, january());
     let calls = option(call, -3.0, &intrinsic(1_920.0));
-    let report = published(&account(
+    let report = margin(&account(
         2_000.0,
         vec![market("ETH", 1_900.0, vec![calls], vec![])],
     ));
@@ -230,7 +215,7 @@ fn the_published_short_options_are_reproduced() {
     // Two 2,400 puts sold at a mark of 430, with spot at 2,000.
     let put = ("ETH", OptionKind::Put, 2_400.0, january());
     let puts = option(put, -2.0, &intrinsic(1_970.0));
-    let report = published(&account(
+    let report = margin(&account(
         2_500.0,
         vec![market("ETH", 2_000.0, vec![puts], vec![])],
     ));
@@ -272,7 +257,7 @@ fn several_assets() -> StandardMarginAccount {
 
 #[test]
 fn the_published_account_of_several_assets_is_reproduced() {
-    let report = published(&several_assets());
+    let report = margin(&several_assets());
     assert_eq!((&*report.universe, &*report.settlement), ("PRIME", "USDC"));
     close(report.initial_margin, 42_645.0, 1e-9);
     close(report.maintenance_margin, 46_380.0, 1e-9);
@@ -296,12 +281,12 @@ fn the_published_account_of_several_assets_is_reproduced() {
 
 #[test]
 fn feed_and_peg_charges_are_separate_and_initial_only() {
-    let before = published(&several_assets());
+    let before = margin(&several_assets());
     assert_eq!(item(&before, "low_confidence"), (0.0, 0.0));
     let mut doubtful = several_assets();
     doubtful.markets[1].perpetual_confidence = 0.5;
     doubtful.cash_price = 0.7;
-    let report = published(&doubtful);
+    let report = margin(&doubtful);
     close(report.initial_margin, 501.0, 1e-9);
     close(report.maintenance_margin, 46_380.0, 1e-9);
     assert_eq!(item(&report, "low_confidence").1, 0.0);
@@ -319,11 +304,11 @@ fn feed_and_peg_charges_are_separate_and_initial_only() {
 
 #[test]
 fn each_feed_is_charged_for_what_reads_it() {
-    let base = published(&several_assets()).initial_margin;
+    let base = margin(&several_assets()).initial_margin;
     let charge = |change: fn(&mut StandardMarginAccount)| {
         let mut account = several_assets();
         change(&mut account);
-        published(&account).initial_margin - base
+        margin(&account).initial_margin - base
     };
     // At the threshold there is a charge, and just above it none.
     close(
@@ -367,82 +352,70 @@ fn each_feed_is_charged_for_what_reads_it() {
     close(charge(|a| a.collateral[1].confidence = 0.5), -5_250.0, 1e-9);
 }
 
-const PERPETUAL_MARK: f64 = 48_575.8;
-
-/// The snapshot's quote for each option it uses.
-fn snapshot_option(underlying: &str, kind: OptionKind, strike: f64, quantity: f64) -> MarginOption {
-    let january_quote = |vol| Quote {
-        forward: 48_737.293_6,
-        vol,
-        discount: 0.996_616_05,
+/// An option of the made-up account. With no volatility its mark is its forward
+/// less its strike, or the reverse, times the discount factor.
+fn made_up_option(underlying: &str, kind: OptionKind, strike: f64, quantity: f64) -> MarginOption {
+    let february = "2027-02-26T08:00:00Z".parse().unwrap();
+    let (expiry, forward) = match (underlying, strike > 55_000.0) {
+        ("ETH", _) => (january(), 1_610.0),
+        (_, false) => (january(), 51_000.0),
+        (_, true) => (february, 51_500.0),
     };
-    let (expiry, quote) = match format!("{underlying} {strike}").as_str() {
-        "ETH 1400" => (
-            january(),
-            Quote {
-                forward: 1_546.513_8,
-                vol: 0.6825,
-                discount: 0.996_542_26,
-            },
-        ),
-        "BTC 60000" => (
-            "2027-02-26T08:00:00Z".parse().unwrap(),
-            Quote {
-                forward: 48_840.255_6,
-                vol: 0.5591,
-                discount: 0.993_481_09,
-            },
-        ),
-        "BTC 45000" => (january(), january_quote(0.628_05)),
-        "BTC 50000" => (january(), january_quote(0.584_37)),
-        "BTC 52000" => (january(), january_quote(0.574_59)),
-        "BTC 55000" => (january(), january_quote(0.567_56)),
-        _ => unreachable!(),
+    let quote = Quote {
+        forward,
+        vol: 0.0,
+        discount: 0.99,
     };
     option((underlying, kind, strike, expiry), quantity, &quote)
 }
 
-/// A made-up account and its open orders, on the snapshot's prices.
-fn snapshot() -> StandardMarginAccount {
+fn option_order(option: MarginOption, price: f64) -> OpenOrder {
+    OpenOrder {
+        position: OrderedPosition::Option(option),
+        price,
+    }
+}
+
+fn perpetual_order(quantity: f64, price: f64) -> OpenOrder {
+    OpenOrder {
+        position: OrderedPosition::Perpetual(perpetual("BTC", quantity, 50_100.0)),
+        price,
+    }
+}
+
+/// A made-up account of mixed collateral, perpetuals and options, with four
+/// open orders.
+fn mixed_account() -> StandardMarginAccount {
     use OptionKind::{Call, Put};
     let mut bitcoin = market(
         "BTC",
-        48_573.318_424,
+        50_000.0,
         vec![
-            snapshot_option("BTC", Call, 50_000.0, -2.0),
-            snapshot_option("BTC", Call, 55_000.0, 2.0),
-            snapshot_option("BTC", Put, 45_000.0, -1.0),
-            snapshot_option("BTC", Call, 60_000.0, -0.5),
+            made_up_option("BTC", Call, 50_000.0, -2.0),
+            made_up_option("BTC", Call, 55_000.0, 2.0),
+            made_up_option("BTC", Put, 45_000.0, -1.0),
+            made_up_option("BTC", Call, 60_000.0, -0.5),
         ],
-        vec![perpetual("BTC", 0.4, PERPETUAL_MARK)],
+        vec![perpetual("BTC", 0.4, 50_100.0)],
     );
-    let perpetual_order = |quantity, price| OpenOrder {
-        position: OrderedPosition::Perpetual(perpetual("BTC", quantity, PERPETUAL_MARK)),
-        price,
-    };
-    let option_order = |strike, quantity, price| OpenOrder {
-        position: OrderedPosition::Option(snapshot_option("BTC", Call, strike, quantity)),
-        price,
-    };
     bitcoin.orders = vec![
-        perpetual_order(0.3, 48_400.0),
-        perpetual_order(-1.0, 48_900.0),
-        option_order(52_000.0, -1.0, 1_950.0),
-        option_order(50_000.0, 1.0, 2_600.0),
+        perpetual_order(0.3, 49_800.0),
+        perpetual_order(-1.0, 50_400.0),
+        option_order(made_up_option("BTC", Call, 52_000.0, -1.0), 500.0),
+        option_order(made_up_option("BTC", Call, 50_000.0, 1.0), 1_200.0),
     ];
     let ether = market(
         "ETH",
-        1_543.286_912,
-        vec![snapshot_option("ETH", Put, 1_400.0, -10.0)],
-        vec![perpetual("ETH", -5.0, 1_542.84)],
+        1_600.0,
+        vec![made_up_option("ETH", Put, 1_400.0, -10.0)],
+        vec![perpetual("ETH", -5.0, 1_601.0)],
     );
     let mut account = account(30_000.0, vec![bitcoin, ether]);
-    account.cash_price = 0.999_807;
     account.collateral = vec![
-        balance("cbBTC", 0.5, 48_582.692_956),
-        balance("wstETH", 4.0, 1_932.707_616),
-        balance("USDT", 3_000.0, 0.999_172_246),
-        balance("ETH", -2.0, 1_543.584_763),
+        balance("cbBTC", 0.5, 50_000.0),
+        balance("wstETH", 4.0, 2_000.0),
+        balance("USDT", 3_000.0, 1.0),
+        balance("ETH", -2.0, 1_600.0),
     ];
     account
 }
@@ -470,104 +443,159 @@ fn filled(account: &StandardMarginAccount, fills: usize) -> StandardMarginAccoun
     account
 }
 
-/// Initial and maintenance margin the venue answered for the snapshot with each
-/// combination of its orders filled. Bit `i` of the place is order `i`.
-const ANSWERED: [(f64, f64); 16] = [
-    (18_927.701_7, 26_945.860_9),
-    (18_018.690_0, 26_270.001_1),
-    (18_610.733_9, 26_784.327_7),
-    (19_625.225_6, 27_565.667_5),
-    (13_048.010_9, 22_523.369_7),
-    (12_138.999_2, 21_847.509_9),
-    (12_731.043_1, 22_361.836_5),
-    (13_745.534_8, 23_143.176_3),
-    (24_966.158_3, 31_496.600_1),
-    (24_057.146_5, 30_820.740_3),
-    (24_649.190_4, 31_335.066_9),
-    (25_663.682_2, 32_116.406_7),
-    (19_086.467_5, 27_074.108_9),
-    (18_177.455_8, 26_398.249_1),
-    (18_769.499_7, 26_912.575_7),
-    (19_783.991_4, 27_693.915_5),
-];
+/// Initial and maintenance margin of the made-up account with some of its orders
+/// filled, worked by hand from the published formulas. Bit `i` is order `i`.
+fn by_hand(fills: usize) -> (f64, f64) {
+    let filled = |order: usize| f64::from(u8::from(fills >> order & 1 == 1));
+    // Bitcoin's perpetual at 50,000 of spot, and ether's five at 1,600.
+    let size = (0.4 + 0.3 * filled(0) - filled(1)).abs();
+    let perpetuals = (size * 3_300.0 + 528.0, size * 2_500.0 + 400.0);
+    // A fill below or above the mark of 50,100 is a gain at once. Options are
+    // paid for in cash.
+    let cash = 30_000.0 + 0.3 * 300.0 * filled(0) + 300.0 * filled(1) + 500.0 * filled(2)
+        - 1_200.0 * filled(3);
+    // cbBTC, wstETH and USDT held, and ETH borrowed.
+    let collateral = (
+        17_437.5 + 5_760.0 + 2_878.26 - 4_160.0,
+        18_750.0 + 6_400.0 + 2_940.0 - 3_968.0,
+    );
+    // One short option each: the charge, and the mark where it is not zero.
+    let call_50 = (7_500.0 + 990.0, 4_500.0 + 990.0);
+    let call_52 = (6_500.0, 4_500.0); // 7,500 less 2,000 is below the floor.
+    let call_60 = (6_500.0, 4_500.0);
+    let put_45 = (5_850.0, 4_050.0); // The strike sets both.
+    let ether_put = (182.0, 126.0);
+    let sold = 2.0 - filled(3);
+    let options = |read: fn((f64, f64)) -> f64| {
+        sold * read(call_50)
+            + filled(2) * read(call_52)
+            + 0.5 * read(call_60)
+            + read(put_45)
+            + 10.0 * read(ether_put)
+    };
+    (
+        cash + collateral.0 - perpetuals.0 - options(|o| o.0),
+        cash + collateral.1 - perpetuals.1 - options(|o| o.1),
+    )
+}
 
-/// The spot and forwards are the endpoint's own, read back from its answers for
-/// single positions. Volatilities are the ticker's, rounded and a moment older.
-/// One 0.02 points out moves a call by about 1 USDC, so the totals are held to
-/// 2.5.
 #[test]
-fn a_dated_snapshot_is_reproduced_with_every_combination_of_fills() {
-    for (fills, (initial, maintenance)) in ANSWERED.into_iter().enumerate() {
-        let report = live(&filled(&snapshot(), fills));
-        close(report.initial_margin, initial, 2.5);
-        close(report.maintenance_margin, maintenance, 2.5);
+fn a_mixed_account_is_margined_with_every_combination_of_fills() {
+    close(by_hand(0).0, 22_167.76, 1e-9);
+    close(by_hand(0).1, 34_182.0, 1e-9);
+    for fills in 0..16 {
+        let report = margin(&filled(&mixed_account(), fills));
+        close(report.initial_margin, by_hand(fills).0, 1e-9);
+        close(report.maintenance_margin, by_hand(fills).1, 1e-9);
     }
 }
 
 #[test]
-fn the_order_reserve_is_the_worst_combination_the_venue_answered() {
-    let report = live(&snapshot());
+fn the_order_reserve_is_the_worst_combination() {
+    let report = margin(&mixed_account());
     // The positions are margined as if there were no orders.
-    close(report.initial_margin, ANSWERED[0].0, 2.5);
-    close(report.maintenance_margin, ANSWERED[0].1, 2.5);
-    let worst = ANSWERED.iter().map(|m| m.0).fold(f64::INFINITY, f64::min);
-    close(report.open_orders_margin, worst - ANSWERED[0].0, 2.5);
-    close(report.available_funds(), worst, 2.5);
+    close(report.initial_margin, by_hand(0).0, 1e-9);
+    close(report.maintenance_margin, by_hand(0).1, 1e-9);
+    let worst = (0..16).map(|f| by_hand(f).0).fold(f64::INFINITY, f64::min);
+    close(report.available_funds(), worst, 1e-9);
+    // The bid for perpetuals takes 990 less 90, and the call sold 6,500 less 500.
+    close(report.open_orders_margin, -6_900.0, 1e-9);
     let fills: Vec<_> = report.orders.iter().map(|o| o.fills).collect();
     assert_eq!(fills, [true, false, true, false]);
 }
 
-/// What the endpoint answered a minute later for a spread, and for ten calls
-/// sold against nine bought, where the one uncovered is charged on its forward.
+/// Calls sold at 50,000 against calls bought at 52,000, and what else is given.
+fn call_spread(sold: f64, bought: f64, vol: f64, others: &[(f64, f64)]) -> StandardMarket {
+    let legs = [(50_000.0, -sold), (52_000.0, bought)];
+    let legs = legs.iter().chain(others);
+    let legs = legs.map(|&(strike, quantity)| january_call(strike, quantity, vol));
+    market("BTC", 50_000.0, legs.collect(), vec![])
+}
+
+fn january_call(strike: f64, quantity: f64, vol: f64) -> MarginOption {
+    let quote = Quote {
+        forward: 50_200.0,
+        vol,
+        discount: 1.0,
+    };
+    let call = ("BTC", OptionKind::Call, strike, january());
+    option(call, quantity, &quote)
+}
+
 #[test]
 fn an_expiry_is_margined_on_its_payoff_where_that_is_lower() {
-    let margin = |sold: f64, bought: f64| {
-        let forward = |mut o: MarginOption| {
-            o.forward = 48_739.0;
-            o
-        };
-        let legs = vec![
-            forward(snapshot_option("BTC", OptionKind::Call, 50_000.0, -sold)),
-            forward(snapshot_option("BTC", OptionKind::Call, 52_000.0, bought)),
-        ];
-        live(&account(0.0, vec![market("BTC", 48_570.0, legs, vec![])]))
-    };
-    let spread = margin(1.0, 1.0);
+    let spread = margin(&account(0.0, vec![call_spread(1.0, 1.0, 0.6, &[])]));
     close(spread.initial_margin, -2_000.0, 1e-9);
     close(spread.maintenance_margin, -2_000.0, 1e-9);
-    // The forward is quoted to a dollar and moved by four.
-    close(margin(10.0, 9.0).initial_margin, -78_482.17, 5.0);
-    // Maintenance is lower on the isolated charges.
-    let isolated = margin(10.0, 0.0);
-    close(
-        margin(10.0, 9.0).maintenance_margin,
-        isolated.maintenance_margin,
-        1e-9,
-    );
+    // Ten sold and nine bought lose 20,000 at 52,000, and the one uncovered is
+    // charged 1.2 or 1.1 of the forward.
+    let uncovered = margin(&account(0.0, vec![call_spread(10.0, 9.0, 0.6, &[])]));
+    close(uncovered.initial_margin, -20_000.0 - 60_240.0, 1e-9);
+    close(uncovered.maintenance_margin, -20_000.0 - 55_220.0, 1e-9);
+    // At a mark of 200, ten charges of 4,700 are lower for maintenance.
+    let cheap = margin(&account(0.0, vec![call_spread(10.0, 9.0, 0.0, &[])]));
+    close(cheap.initial_margin, -10.0 * 7_700.0, 1e-9);
+    close(cheap.maintenance_margin, -10.0 * 4_700.0, 1e-9);
+}
+
+/// The payoff of more calls sold than bought falls with every higher price, so
+/// a strike that is not held must not be read.
+#[test]
+fn an_option_of_no_size_does_not_change_the_margin() {
+    let bare = margin(&account(0.0, vec![call_spread(10.0, 9.0, 0.6, &[])]));
+    let mut bid = call_spread(10.0, 9.0, 0.6, &[]);
+    bid.orders = vec![option_order(january_call(60_000.0, 1.0, 0.6), 1_000.0)];
+    let mut accounts = vec![bid];
+    // The last three do not sum to exactly zero in binary.
+    for netted in [&[1.0, -1.0][..], &[0.1, 0.2, -0.3]] {
+        let lines: Vec<_> = netted.iter().map(|&q| (60_000.0, q)).collect();
+        accounts.push(call_spread(10.0, 9.0, 0.6, &lines));
+    }
+    for market in accounts {
+        let report = margin(&account(0.0, vec![market]));
+        close(report.initial_margin, bare.initial_margin, 1e-9);
+        close(report.maintenance_margin, bare.maintenance_margin, 1e-9);
+        // The bid covers the call, so it is worst for it not to fill.
+        close(report.available_funds(), bare.available_funds(), 1e-9);
+    }
 }
 
 #[test]
 fn contributions_sum_to_both_figures() {
-    let report = live(&snapshot());
+    let report = margin(&mixed_account());
     let total = |read: fn(&helixrs::StandardContribution) -> f64| -> f64 {
         report.contributions.iter().map(read).sum()
     };
     close(total(|c| c.initial), report.initial_margin, 1e-9);
     close(total(|c| c.maintenance), report.maintenance_margin, 1e-9);
     assert_eq!(report.records().len(), report.contributions.len());
-    // 0.9 of BTC perpetual and 5.5 of BTC options, and 15 of ETH.
-    let notional = 48_573.318_424 * 5.9 + 1_543.286_912 * 15.0;
+    // 0.4 of BTC perpetual and 5.5 of BTC options, and 15 of ETH.
+    let notional = 50_000.0 * 5.9 + 1_600.0 * 15.0;
     close(report.gross_notional, notional, 1e-6);
     let leverage = report.leverage().unwrap();
     close(leverage, notional / report.mark_to_market, 1e-12);
     // Worth nothing or less, an account has no leverage to speak of.
-    let mut owing = snapshot();
+    let mut owing = mixed_account();
     owing.cash = -200_000.0;
-    assert_eq!(live(&owing).leverage(), None);
+    assert_eq!(margin(&owing).leverage(), None);
 }
 
-/// The reserve against every combination margined from scratch, with several
-/// expiries, both sides, and charges that depend on size switched on.
+/// The reserve against every combination margined from scratch.
+fn check_against_brute_force(account: &StandardMarginAccount) {
+    let report = margin(account);
+    let without = margin(&filled(account, 0));
+    close(report.initial_margin, without.initial_margin, 1e-6);
+    close(report.maintenance_margin, without.maintenance_margin, 1e-6);
+    let worst = (0..1 << report.orders.len())
+        .map(|fills| margin(&filled(account, fills)).initial_margin)
+        .fold(f64::INFINITY, f64::min);
+    close(report.available_funds(), worst, 1e-6);
+    let fills = report.orders.iter().enumerate();
+    let fills = fills.map(|(i, o)| usize::from(o.fills) << i).sum();
+    close(margin(&filled(account, fills)).initial_margin, worst, 1e-6);
+}
+
+/// Several expiries, both sides, and charges that depend on size switched on.
 #[test]
 fn the_reserve_matches_brute_force() {
     for (perpetual_held, cash_price, confidence) in [
@@ -576,7 +604,7 @@ fn the_reserve_matches_brute_force() {
         (0.0, 0.95, 1.0),
         (2.0, 1.0, 0.3),
     ] {
-        let mut account = snapshot();
+        let mut account = mixed_account();
         account.cash_price = cash_price;
         let bitcoin = &mut account.markets[0];
         bitcoin.perpetuals[0].quantity = perpetual_held;
@@ -586,37 +614,50 @@ fn the_reserve_matches_brute_force() {
             (60_000.0, -1.0, 900.0),
             (55_000.0, -3.0, 1_200.0),
         ] {
-            let order = snapshot_option("BTC", OptionKind::Call, strike, quantity);
-            bitcoin.orders.push(OpenOrder {
-                position: OrderedPosition::Option(order),
-                price,
-            });
+            let order = made_up_option("BTC", OptionKind::Call, strike, quantity);
+            bitcoin.orders.push(option_order(order, price));
         }
-        let report = live(&account);
-        let worst = (0..1 << 7)
-            .map(|fills| live(&filled(&account, fills)).initial_margin)
-            .fold(f64::INFINITY, f64::min);
-        close(report.available_funds(), worst, 1e-6);
-        let fills = report.orders.iter().enumerate();
-        let fills = fills.map(|(i, o)| usize::from(o.fills) << i).sum();
-        close(live(&filled(&account, fills)).initial_margin, worst, 1e-6);
+        check_against_brute_force(&account);
+    }
+}
+
+/// More calls sold than bought, with orders at and above the highest strike
+/// held.
+#[test]
+fn the_reserve_of_uncovered_calls_matches_brute_force() {
+    for (cash_price, confidence) in [(1.0, 1.0), (0.9, 0.5)] {
+        let mut market = call_spread(10.0, 9.0, 0.6, &[]);
+        market.spot_confidence = confidence;
+        for (strike, quantity, price) in [
+            (60_000.0, 1.0, 1_000.0),
+            (65_000.0, -2.0, 400.0),
+            (70_000.0, 3.0, 300.0),
+            (52_000.0, -1.0, 2_500.0),
+            (50_000.0, 2.0, 3_600.0),
+        ] {
+            let order = january_call(strike, quantity, 0.6);
+            market.orders.push(option_order(order, price));
+        }
+        let mut account = account(100_000.0, vec![market]);
+        account.cash_price = cash_price;
+        check_against_brute_force(&account);
     }
 }
 
 #[test]
 fn capacity_is_where_available_funds_run_out() {
     for held in [0.4, -0.4, -3.0] {
-        let mut account = snapshot();
+        let mut account = mixed_account();
         account.cash = 60_000.0;
         account.markets[0].perpetuals[0].quantity = held;
-        let report = live(&account);
+        let report = margin(&account);
         for (market, capacity) in report.capacities.iter().enumerate() {
             assert!(capacity.buy > 0.0 && capacity.sell > 0.0);
             for size in [capacity.buy, -capacity.sell] {
                 let left = |size: f64| {
                     let mut traded = account.clone();
                     traded.markets[market].perpetuals[0].quantity += size;
-                    live(&traded).available_funds()
+                    margin(&traded).available_funds()
                 };
                 close(left(size), 0.0, 1e-6);
                 assert!(left(size * 1.01) < 0.0 && left(size * 0.99) > 0.0);
@@ -633,12 +674,12 @@ fn capacity_is_where_available_funds_run_out() {
             vec![perpetual("BTC", 1.0, 50_000.0)],
         )],
     );
-    let report = live(&short);
+    let report = margin(&short);
     close(report.available_funds(), 100.0 - 3_300.0, 1e-9);
     assert_eq!(report.capacities[0].buy, 0.0);
     close(report.capacities[0].sell, 1.0 + 100.0 / 3_300.0, 1e-12);
     short.cash = -100.0;
-    let report = live(&short);
+    let report = margin(&short);
     assert_eq!(
         (report.capacities[0].buy, report.capacities[0].sell),
         (0.0, 0.0)
@@ -647,22 +688,22 @@ fn capacity_is_where_available_funds_run_out() {
 
 #[test]
 fn the_manager_settles_what_counts() {
-    let universes = universes(0.12);
+    let universes = universes();
     let (universe, manager) = resolve_margin_manager(&universes, "3").unwrap();
     assert_eq!((&*universe.name, &*manager.id), ("ALT", "3"));
 
     // An asset only another universe lists earns nothing, and says so.
     let mut held = account(1_000.0, vec![]);
     held.collateral = vec![balance("SOL", 10.0, 100.0)];
-    let report = live(&held);
+    let report = margin(&held);
     close(report.initial_margin, 1_000.0, 0.0);
     close(report.mark_to_market, 2_000.0, 0.0);
     assert_eq!(report.contributions[1].item, "ineligible_collateral");
     held.manager = "3".into();
-    close(live(&held).initial_margin, 1_604.5, 1e-9);
+    close(margin(&held).initial_margin, 1_604.5, 1e-9);
 
     let refused = |change: fn(&mut StandardMarginAccount)| {
-        let mut account = snapshot();
+        let mut account = mixed_account();
         change(&mut account);
         standard_margin(&account, &universes, now()).unwrap_err()
     };
@@ -710,9 +751,9 @@ fn the_manager_settles_what_counts() {
 #[test]
 fn lines_that_disagree_or_make_no_sense_are_refused() {
     let refused = |change: fn(&mut StandardMarket)| {
-        let mut account = snapshot();
+        let mut account = mixed_account();
         change(&mut account.markets[0]);
-        standard_margin(&account, &universes(0.12), now())
+        standard_margin(&account, &universes(), now())
             .unwrap_err()
             .to_string()
     };
@@ -736,8 +777,8 @@ fn lines_that_disagree_or_make_no_sense_are_refused() {
         .contains("more than 16 open orders")
     );
     let late = standard_margin(
-        &snapshot(),
-        &universes(0.12),
+        &mixed_account(),
+        &universes(),
         january() + SignedDuration::from_secs(1),
     );
     assert!(matches!(late, Err(PortfolioMarginError::Expired { .. })));
@@ -747,12 +788,12 @@ fn lines_that_disagree_or_make_no_sense_are_refused() {
 fn lines_of_one_contract_net_and_a_negative_rate_is_none() {
     let split = |quantities: &[f64], discount: f64| {
         let legs = quantities.iter().map(|&q| {
-            let mut o = snapshot_option("BTC", OptionKind::Put, 45_000.0, q);
+            let mut o = made_up_option("BTC", OptionKind::Put, 55_000.0, q);
             o.discount = discount;
             o
         });
         let legs = legs.collect();
-        live(&account(0.0, vec![market("BTC", 48_570.0, legs, vec![])])).initial_margin
+        margin(&account(0.0, vec![market("BTC", 50_000.0, legs, vec![])])).initial_margin
     };
     close(split(&[-3.0, 2.0], 0.99), split(&[-1.0], 0.99), 1e-9);
     close(split(&[-3.0, 3.0], 0.99), 0.0, 1e-9);

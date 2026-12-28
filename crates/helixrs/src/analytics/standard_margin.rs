@@ -357,6 +357,17 @@ struct ExpiryMargin {
     margin: MarginRate,
 }
 
+/// Two sizes summed, and exactly zero where only rounding is left. A strike
+/// counts however small the size at it, so a residue would not be harmless.
+fn net(a: f64, b: f64) -> f64 {
+    let sum = a + b;
+    if sum.abs() <= 1e-12 * (a.abs() + b.abs()) {
+        0.0
+    } else {
+        sum
+    }
+}
+
 impl Contract<'_> {
     fn payoff(&self, price: f64) -> f64 {
         let terms = self.option.contract.terms();
@@ -385,12 +396,15 @@ impl ExpiryBook<'_> {
             let legs = self.contracts.iter().zip(sizes);
             legs.map(|(c, size)| size * c.payoff(price)).sum()
         };
-        // The payoff bends only at a strike, and above the last one the charge
-        // on uncovered calls stands in for it.
+        // The payoff bends only at the strike of an option held, and above the
+        // last one the charge on uncovered calls stands in for it. The strike of
+        // an order not filled, or of lines that net to nothing, is not read.
         let lowest = self
             .contracts
             .iter()
-            .map(|c| payoff(c.option.contract.terms().strike))
+            .zip(sizes)
+            .filter(|(_, size)| **size != 0.0)
+            .map(|(c, _)| payoff(c.option.contract.terms().strike))
             .fold(payoff(0.0).min(0.0), f64::min);
         let uncovered = calls.min(0.0) * self.contracts.first().map_or(0.0, |c| c.option.forward);
         let best = |isolated: f64, rate: f64| isolated.max(lowest + uncovered * rate);
@@ -434,7 +448,7 @@ impl ExpiryBook<'_> {
             let mut cash = 0.0;
             for (i, &(contract, size, price, _)) in self.orders.iter().enumerate() {
                 if fills >> i & 1 == 1 {
-                    sizes[contract] += size;
+                    sizes[contract] = net(sizes[contract], size);
                     cash -= size * price;
                 }
             }
@@ -649,7 +663,10 @@ impl<'a> Reading<'a> {
                 book.contracts.len() - 1
             };
             match order {
-                None => book.contracts[contract].held += option.size(),
+                None => {
+                    let held = &mut book.contracts[contract].held;
+                    *held = net(*held, option.size());
+                }
                 Some((price, i)) => book.orders.push((contract, option.size(), price, i)),
             }
         }
