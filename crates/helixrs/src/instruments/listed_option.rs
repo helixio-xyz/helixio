@@ -10,6 +10,7 @@ use jiff::Timestamp;
 
 use crate::core::scalar::Scalar;
 use crate::models::analytic::{OptionKind, black76};
+use crate::qad::SecondOrderForward;
 
 /// Seconds in the 365-day year that option time is measured in.
 const YEAR_SECONDS: f64 = 365.0 * 86_400.0;
@@ -175,6 +176,23 @@ impl ListedOption {
             });
         }
         Ok(market.discount * self.undiscounted(market.forward, market.vol, years))
+    }
+
+    /// The change in [`model_price`](Self::model_price) per unit change in the
+    /// forward. At expiry, where the payoff has a kink, it is the slope on the
+    /// side the forward is on.
+    ///
+    /// # Errors
+    ///
+    /// As [`model_price`](Self::model_price).
+    pub fn delta(&self, market: &OptionMarket, at: Timestamp) -> Result<f64, ListedOptionError> {
+        self.model_price(market, at)?;
+        let value = self.undiscounted(
+            SecondOrderForward::with_derivatives(market.forward, 1.0, 0.0),
+            SecondOrderForward::with_derivatives(market.vol, 0.0, 0.0),
+            SecondOrderForward::with_derivatives(self.expiry_years(at), 0.0, 0.0),
+        );
+        Ok(market.discount * value.first_derivative())
     }
 
     /// Black-76 before discounting, differentiable in the time left too. The
