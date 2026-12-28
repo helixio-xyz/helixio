@@ -529,3 +529,7 @@ path = "examples/equity/basket_option.rs"
 [[example]]
 name = "workflows-book_crypto_option"
 path = "examples/workflows/book_crypto_option.rs"
+
+[[example]]
+name = "workflows-replay_intraday_fixings"
+path = "examples/workflows/replay_intraday_fixings.rs"

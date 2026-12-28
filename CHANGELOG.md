@@ -4,6 +4,9 @@
 
 ### Added
 
+- `IntradayFixings.at` selects the latest observation published by a UTC
+  cutoff for a requested sample. It preserves corrections and provenance,
+  with optional age limits and gaps on a continuous calendar.
 - `products.PerpetualDefinition` holds what a venue stated about a perpetual, by
   risk universe and effective time, and `products.PerpetualDefinitions` finds the
   version in force. A time with no version, a term left out and a term the

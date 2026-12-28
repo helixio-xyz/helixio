@@ -119,6 +119,7 @@ collapses_into  RejectionReason                       vols.ListedVolFit         
 collapses_into  SmileFit                              vols.ListedVolFit                                                          # the error columns of parameters()
 collapses_into  SsviParameters                        vols.ListedVolFit                                                          # ssvi_parameters, as a (rho, eta, gamma) tuple
 collapses_into  FillPnl                               risk.IntradayPnl                                                            # one row of fill_records(), its fields the columns
+collapses_into  IntradayFixingError                   ValueError                                                                  # invalid history or unavailable observation
 collapses_into  IntradayPnlError                      ValueError                                                                  # an invalid, unreconciled or unmarked input, named in the message
 collapses_into  MarkProblem                           ValueError                                                                  # one entry of the message listing every mark that cannot be used
 collapses_into  MarkFault                             ValueError                                                                  # why that mark cannot be used, in the same message

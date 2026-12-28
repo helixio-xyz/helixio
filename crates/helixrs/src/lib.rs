@@ -500,6 +500,7 @@ pub use crate::curves::spread::{FlatSpread, PiecewiseSpread};
 pub use crate::curves::survival::{DensitySurvival, FlatHazard, ScaledSurvival, Survival};
 pub use crate::marketdata::fixings::{FixingHistory, FixingKey, FixingStore};
 pub use crate::marketdata::fx::{CurrencyPair, FxRates};
+pub use crate::marketdata::intraday::{IntradayFixing, IntradayFixingError, IntradayFixings};
 pub use crate::products::nds_calibration_instrument;
 pub use crate::statics::calc_methods::{
     LinkerConvention, NoSingleBasis, YieldKernel, YieldQuoteConvention,
