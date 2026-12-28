@@ -455,3 +455,81 @@ fn bond_basket(constituents: Vec<PyConstituentInput>) -> PyResult<helixrs::BondB
     )
     .map_err(value_err)
 }
+
+pub(crate) struct PyBasketAsset(pub helixrs::BasketAsset);
+
+impl<'py> FromPyObject<'_, 'py> for PyBasketAsset {
+    type Error = PyErr;
+    fn extract(row: pyo3::Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        let row = crate::named_records::Record::of(
+            &row,
+            "a basket asset",
+            &["name", "currency", "weight", "volatility", "yield_rate"],
+            &[],
+        )?;
+        Ok(Self(helixrs::BasketAsset {
+            name: row.field("name", |v| v.extract())?,
+            currency: row.field("currency", |v| crate::currency(&v.extract::<String>()?))?,
+            weight: row.field("weight", |v| v.extract())?,
+            volatility: row.field("volatility", |v| v.extract())?,
+            yield_rate: row.field("yield_rate", |v| v.extract())?,
+        }))
+    }
+}
+
+/// One European option. All assets fix and cash settle at expiry (Act/365F).
+/// Supply each name via with_equity_spot in payout currency per share or
+/// foreign unit. Each asset row has name, currency, weight (units), volatility
+/// (annual decimal) and yield_rate (continuous dividend or foreign rate).
+/// No conversion. Correlations are a symmetric positive semidefinite matrix
+/// of log-return correlations in row order, unit diagonal, entries in [-1,1].
+/// Flat vols, yields and correlations are fixed at construction.
+///
+/// basket sums signed units without normalization and drops zero weights.
+/// best_of and worst_of take extrema of weighted prices. spread subtracts
+/// second from first. exchange is a zero-strike spread. correlation pays
+/// the option on the second only if the weighted first exceeds trigger
+/// (call) or falls below it (put). All except basket require positive units.
+/// General sums, extrema and spreads use 16,384 fixed antithetic pairs.
+/// The exchange and correlation prices use joint lognormal formulas.
+#[pyfunction]
+#[pyo3(signature=(assets,currency,*,expiry,kind,strike,payoff,correlations,trigger=None))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn basket_option(
+    assets: Vec<PyBasketAsset>,
+    currency: &str,
+    #[pyo3(from_py_with=crate::dates_arg::date)] expiry: Date,
+    kind: Named<helixrs::OptionKind>,
+    strike: f64,
+    payoff: &str,
+    correlations: Vec<Vec<f64>>,
+    trigger: Option<f64>,
+) -> PyResult<PyInstrument> {
+    use helixrs::BasketPayoff;
+    let payoff = match (payoff, trigger) {
+        ("basket", None) => BasketPayoff::Basket,
+        ("best_of", None) => BasketPayoff::BestOf,
+        ("worst_of", None) => BasketPayoff::WorstOf,
+        ("spread", None) => BasketPayoff::Spread,
+        ("exchange", None) => BasketPayoff::Exchange,
+        ("correlation", Some(t)) => BasketPayoff::Correlation(t),
+        _ => {
+            return Err(PyValueError::new_err(
+                "expected basket, best_of, worst_of, spread, exchange or correlation (trigger required for correlation only)",
+            ));
+        }
+    };
+    let option = helixrs::BasketOption::new(
+        helixrs::BasketTerms {
+            currency: crate::currency(currency)?,
+            expiry,
+            kind: kind.value(),
+            strike,
+            payoff,
+        },
+        assets.into_iter().map(|a| a.0).collect(),
+        &correlations,
+    )
+    .map_err(value_err)?;
+    Ok(wrap(AnyInstrument::from(option)))
+}

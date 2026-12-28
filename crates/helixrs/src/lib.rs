@@ -233,6 +233,9 @@ pub use crate::fpml::{PartySelector, ReadOptions, ReferenceKind};
 pub use crate::instruments::asset_swap::{
     AssetSwap, AssetSwapError, AssetSwapKind, CrossCurrencyAssetSwap, CrossCurrencyAssetSwapError,
 };
+pub use crate::instruments::basket::{
+    BasketAsset, BasketOption, BasketOptionError, BasketPayoff, BasketTerms,
+};
 pub use crate::instruments::bond_derivatives::{
     BondFuture, BondFutureAnalysis, BondFutureError, BondFutureOption, BondFutureOptionDiagnostics,
     BondFutureOptionError, BondFuturePosition, BondOption, BondOptionDiagnostics, BondOptionEngine,

@@ -607,6 +607,10 @@ collapses_into  CreditLinkedSwapError                 ValueError
 collapses_into  RoleLeg                               products.credit_linked_swap                                                # one leg, built from the swap's arguments
 collapses_into  Barrier                               products.equity_option                                                     # the barrier terms as keyword arguments
 collapses_into  FxBarrier                             Instrument.with_fx_barrier                                                 # the barrier levels as keyword arguments
+collapses_into  BasketTerms                           products.basket_option
+collapses_into  BasketOptionError                     ValueError
+collapses_into  BasketAsset                           products.basket_option
+collapses_into  BasketPayoff                          products.basket_option
 collapses_into  EquityOptionError                     ValueError
 collapses_into  OvernightFunding                      products.equity_total_return_swap                                          # the funding leg's terms as keyword arguments
 collapses_into  SimpleTerms                           products.money_market                                                      # the simple-rate terms as keyword arguments

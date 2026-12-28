@@ -13,6 +13,7 @@ mod base_correlation_calibration;
 mod basis_leg_payments;
 mod basis_notional_exchange;
 mod basis_segment;
+mod basket_option;
 mod bond_basket;
 mod bond_bootstrap_calibration_instrument;
 mod bond_cashflow_variants;
