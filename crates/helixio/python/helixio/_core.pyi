@@ -5952,6 +5952,273 @@ class OptionMarket:
         discount: float = 1.0,
     ) -> None: ...
 
+class OptionQuoteConvention:
+    """What an option quote states: a lognormal ``Vol``, a decimal per year of
+    365 days, or a ``Premium`` in the quote asset per unit of the underlying."""
+
+    Vol: OptionQuoteConvention
+    Premium: OptionQuoteConvention
+
+    def __init__(self, spelling: str) -> None: ...
+    def __str__(self) -> str: ...
+    def code(self) -> str:
+        """The core's canonical code — the string the parser would take."""
+    @staticmethod
+    def members() -> list["OptionQuoteConvention"]:
+        """Every member, in the core's declaration order."""
+    @staticmethod
+    def parse(spelling: str) -> "OptionQuoteConvention":
+        """The member a spelling names — any string the core's parser takes —
+        or `ValueError` listing the accepted spellings."""
+
+class SmileDynamics:
+    """What a smile does when spot moves: each strike keeps its volatility
+    (``StickyStrike``), or each delta does (``StickyDelta``)."""
+
+    StickyStrike: SmileDynamics
+    StickyDelta: SmileDynamics
+
+    def __init__(self, spelling: str) -> None: ...
+    def __str__(self) -> str: ...
+    def code(self) -> str:
+        """The core's canonical code — the string the parser would take."""
+    @staticmethod
+    def members() -> list["SmileDynamics"]:
+        """Every member, in the core's declaration order."""
+    @staticmethod
+    def parse(spelling: str) -> "SmileDynamics":
+        """The member a spelling names — any string the core's parser takes —
+        or `ValueError` listing the accepted spellings."""
+
+class SviParameters:
+    """Raw SVI parameters of one expiry's total variance in log-moneyness
+    `k = ln(strike / forward)`:
+    `a + b * (rho * (k - m) + sqrt((k - m)**2 + sigma**2))`.
+
+    Raises `ValueError` unless `b >= 0`, `|rho| < 1`, `sigma > 0` and the least
+    total variance is positive. Arbitrage is reported by the surface and not
+    refused here."""
+
+    def __init__(
+        self,
+        a: float,
+        b: float,
+        rho: float,
+        m: float,
+        sigma: float,
+    ) -> None: ...
+    @property
+    def a(self) -> float:
+        """The level."""
+    @property
+    def b(self) -> float:
+        """The average wing slope."""
+    @property
+    def rho(self) -> float:
+        """The tilt."""
+    @property
+    def m(self) -> float:
+        """The centre, in log-moneyness."""
+    @property
+    def sigma(self) -> float:
+        """The width of the bend at the centre."""
+    def least_variance(self) -> float:
+        """The smallest total variance on the smile."""
+    def total_variance(self, k: float) -> float:
+        """Total variance at log-moneyness `k`."""
+    def butterfly(self, k: float) -> float:
+        """Gatheral's `g` at log-moneyness `k`: the implied density is negative
+        where it is."""
+
+class ListedVolSlice:
+    """One expiry's smile and the market it was read from.
+
+    `svi` is total variance from `time`, when the quotes were observed, to
+    `expiry`. `forward` is the underlying's forward price for the expiry and
+    `discount` the factor from `time` to the payment. `quote_convention` records
+    what the quotes stated. Both times need a time zone."""
+
+    def __init__(
+        self,
+        expiry: datetime.datetime,
+        time: datetime.datetime,
+        forward: float,
+        svi: SviParameters,
+        *,
+        discount: float = 1.0,
+        quote_convention: OptionQuoteConvention | str = "vol",
+    ) -> None: ...
+    @property
+    def expiry(self) -> datetime.datetime:
+        """The instant the options expire, in UTC."""
+    @property
+    def time(self) -> datetime.datetime:
+        """When the quotes were observed, in UTC."""
+    @property
+    def forward(self) -> float:
+        """The forward price for the expiry."""
+    @property
+    def discount(self) -> float:
+        """The discount factor from `time` to the payment."""
+    @property
+    def quote_convention(self) -> OptionQuoteConvention:
+        """What the quotes behind the smile stated."""
+    @property
+    def svi(self) -> SviParameters:
+        """The smile."""
+
+class ListedVolSurface:
+    """The volatility surface of one underlying's listed options, from one
+    `ListedVolSlice` per expiry.
+
+    It is read as of `time`, the latest observation. At fixed log-moneyness,
+    total variance is linear in time between expiries and volatility is flat
+    beyond them; wings are linear in total variance. A delta is named `"25P"`,
+    `"ATM"` (the delta-neutral straddle) or `"25C"`, under `delta_convention`,
+    which must be a forward delta. Every `expiry` is a time with a time zone."""
+
+    def __init__(
+        self,
+        underlying: str,
+        slices: list[ListedVolSlice],
+        *,
+        quote: str,
+        delta_convention: DeltaConvention | str = "forward",
+    ) -> None: ...
+    @property
+    def underlying(self) -> str:
+        """What the options are on."""
+    @property
+    def quote(self) -> str:
+        """The asset strikes and premiums are in."""
+    @property
+    def delta_convention(self) -> DeltaConvention:
+        """The convention deltas are read under."""
+    @property
+    def time(self) -> datetime.datetime:
+        """The latest observation, in UTC, which the surface is read as of."""
+    @property
+    def slices(self) -> list[ListedVolSlice]:
+        """The smiles, earliest expiry first."""
+    def forward(self, expiry: datetime.datetime) -> float:
+        """The forward price for `expiry`."""
+    def discount(self, expiry: datetime.datetime) -> float:
+        """The discount factor from the surface's time to `expiry`."""
+    def vol(self, strike: float, expiry: datetime.datetime) -> float:
+        """The lognormal volatility at `strike` for `expiry`, listed or not."""
+    def strike_at(self, quote: str, expiry: datetime.datetime) -> float:
+        """The strike the market names `quote`. Where a premium-adjusted call
+        delta has two strikes, the higher."""
+    def vol_at(self, quote: str, expiry: datetime.datetime) -> float:
+        """The volatility at the strike the market names `quote`."""
+    def risk_reversal(self, delta: float, expiry: datetime.datetime) -> float:
+        """The call volatility less the put volatility at the unsigned `delta`, a
+        decimal such as `0.25`."""
+    def butterfly(self, delta: float, expiry: datetime.datetime) -> float:
+        """The average of the call and put volatilities at the unsigned `delta`,
+        less the delta-neutral volatility."""
+    def term_structure(self) -> Records:
+        """One row per listed expiry, at the strike equal to the forward.
+        `forward_vol` covers the time since the expiry before, and is `nan`
+        where total variance falls."""
+    def arbitrage_records(self) -> Records:
+        """One row per no-arbitrage condition the listed smiles fail, at its worst
+        point: a `butterfly`, a `wing` past Lee's bound or a `calendar`.
+        `amount` is negative. The table is empty when none fails."""
+    def with_spot_shock(self, relative: float, dynamics: SmileDynamics | str) -> ListedVolSurface:
+        """The surface after spot and every forward move by `relative`, a decimal
+        (`0.05` is up 5%), with the smile moving as `dynamics` says."""
+    def option_market(self, option: ListedOption, at: datetime.datetime) -> OptionMarket:
+        """The market `option` is valued on at `at`: its expiry's forward, the
+        volatility at its strike and the discount factor from `at`. Raises
+        `ValueError` before the surface's time and after expiry."""
+    def greeks(self, option: ListedOption, at: datetime.datetime, dynamics: SmileDynamics | str) -> ListedOptionGreeks:
+        """The value and sensitivities of `option` at `at`, by automatic
+        differentiation, with the smile moving as `dynamics` says."""
+
+class ListedOptionGreeks:
+    """A listed option's value and sensitivities, per unit of the underlying, in
+    the quote asset.
+
+    `delta` and `gamma` are against the forward for the option's expiry. For
+    spot Greeks, multiply `delta` by `forward / spot` and `gamma` by its square."""
+    @property
+    def market(self) -> OptionMarket:
+        """The market the option was valued on."""
+    @property
+    def forward(self) -> float:
+        """The forward price the option was valued on."""
+    @property
+    def vol(self) -> float:
+        """The volatility the option was valued on."""
+    @property
+    def discount(self) -> float:
+        """The discount factor the option was valued on."""
+    @property
+    def price(self) -> float:
+        """The discounted Black-76 value."""
+    @property
+    def delta(self) -> float:
+        """The change in value per unit move of the forward."""
+    @property
+    def gamma(self) -> float:
+        """The change in `delta` per unit move of the forward."""
+    @property
+    def vega(self) -> float:
+        """The change in value per unit of volatility: divide by 100 for a point."""
+    @property
+    def theta(self) -> float:
+        """The rate the value changes as time passes, per day. Within the last day
+        it can exceed the value left."""
+
+class OptionChain:
+    """One expiry's quotes and the market they were observed in.
+
+    `quotes` holds `(strike, kind, value)` rows in any order, with `kind` `call`
+    or `put` and `value` a volatility or a premium as `quote_convention` says.
+    `forward` is the underlying's forward price for the expiry and `discount`
+    the factor from `time` to the payment. Both times need a time zone."""
+
+    def __init__(
+        self,
+        expiry: datetime.datetime,
+        time: datetime.datetime,
+        forward: float,
+        quotes: list[tuple[float, OptionKind | str, float]],
+        *,
+        discount: float = 1.0,
+        quote_convention: OptionQuoteConvention | str = "vol",
+    ) -> None: ...
+
+class ListedVolFit:
+    """Raw SVI and constrained SSVI surfaces fitted to the same quotes.
+
+    Raw SVI fits each expiry on its own and can hold arbitrage, which
+    `arbitrage_records` reports. SSVI fits all expiries together under bounds
+    that rule out butterfly and calendar arbitrage."""
+    @property
+    def svi(self) -> ListedVolSurface:
+        """The raw SVI surface."""
+    @property
+    def ssvi(self) -> ListedVolSurface:
+        """The SSVI surface."""
+    @property
+    def ssvi_parameters(self) -> tuple[float, float, float]:
+        """The `(rho, eta, gamma)` all SSVI expiries share. One expiry does not
+        determine `eta` and `gamma` separately."""
+    def parameters(self) -> Records:
+        """One row per surface (`svi` or `ssvi`) and expiry: the market the smile
+        keeps, its SVI parameters, its volatility errors and whether it was
+        accepted."""
+    def residual_records(self) -> Records:
+        """One row per fitted quote: its volatility and premium, and each
+        surface's error, model less market."""
+    def rejected_records(self) -> Records:
+        """One row per quote that was not fitted, and the reason."""
+    def arbitrage_records(self) -> Records:
+        """One row per no-arbitrage condition that fails, with a `source` of
+        `quotes`, `svi` or `ssvi`."""
+
 class OptionSettlement:
     """An expired option paid out. `quantity` is the signed change in size, the
     opposite of the size held, which must all settle. `price` is the cash per
@@ -8744,6 +9011,22 @@ def calibrate_sabr_with_atm(
     """Fits SABR on a dense ATM matrix with a sparse smile cube: ATM vol from
     the matrix at every node, rho and nu fitted at the cube's nodes and read
     onto the matrix's. Every cube node must be a matrix node."""
+def calibrate_listed_vols(
+    underlying: str,
+    chains: list[OptionChain],
+    *,
+    quote: str,
+    delta_convention: DeltaConvention | str = "forward",
+    vega_weighted: bool = True,
+    accept: float = 0.01,
+) -> ListedVolFit:
+    """Fits raw SVI and SSVI to `chains`, one per expiry, of options on
+    `underlying` quoted in `quote`.
+
+    Quotes that cannot be used are set aside with a reason; each expiry needs
+    five usable strikes. `vega_weighted` weights quotes by vega and not equally.
+    An expiry is accepted when its RMS volatility error is at most `accept`
+    times its mean volatility; a poor fit is returned, not refused."""
 def sabr_implied_vol(
     formula: SabrFormula | str,
     forward: float,
@@ -9249,6 +9532,36 @@ def fee(
     a EUR CSA discounts on `USD-CSA-EUR`, as a draft under the same CSA does.
     Stating both raises `ValueError`. Its cashflow table is one `Fee` row
     worth its `npv`."""
+def basket_option(
+    assets: list[dict[str, Any]],
+    currency: str,
+    *,
+    expiry: datetime.date | str,
+    kind: OptionKind | str,
+    strike: float,
+    payoff: str,
+    correlations: list[list[float]],
+    trigger: float | None = None,
+) -> Instrument:
+    """One European option. All assets fix and cash settle at expiry (Act/365F).
+    Supply each name via with_equity_spot in payout currency per share or
+    foreign unit. Each asset row has name, currency, weight (units), volatility
+    (annual decimal) and yield_rate (continuous dividend or foreign rate).
+    No conversion. Correlations are a symmetric positive semidefinite matrix
+    of log-return correlations in row order, unit diagonal, entries in [-1,1].
+    Flat vols, yields and correlations are fixed at construction.
+
+    basket sums signed units without normalization and drops zero weights.
+    best_of and worst_of take extrema of weighted prices. spread subtracts
+    second from first. exchange is a zero-strike spread. correlation pays
+    the option on the second only if the weighted first exceeds trigger
+    (call) or falls below it (put). All except basket require positive units.
+    General sums, extrema and spreads use 16,384 fixed antithetic pairs.
+    Against quadrature, the two-asset regression tests allow 1.2% relative
+    error for calls and 3.5% for a spread put at correlation 0.999.
+    Sampling error can be larger for other inputs.
+    The exchange and correlation prices use joint lognormal formulas."""
+
 def equity_option(
     equity: str,
     currency: str,
@@ -12903,6 +13216,7 @@ class ProductKind:
     RepackNote: ProductKind
     CallableSwap: ProductKind
     EquityTotalReturnSwap: ProductKind
+    BasketOption: ProductKind
     EquityOption: ProductKind
     Fee: ProductKind
     MoneyMarket: ProductKind

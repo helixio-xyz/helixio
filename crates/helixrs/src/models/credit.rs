@@ -984,7 +984,7 @@ impl<R: Scalar> GaussianCap<R> {
 /// the bivariate normal density over correlation from zero to r.
 /// With u = √(1−r), the singularity cancels. Halve the panel toward
 /// zero for nearly perfect correlation to resolve the (x−y)/u term.
-fn covariance_nodes<R: Scalar>(end: R) -> Vec<(R, R, R)> {
+pub(crate) fn covariance_nodes<R: Scalar>(end: R) -> Vec<(R, R, R)> {
     static GRID: OnceLock<Vec<(f64, f64)>> = OnceLock::new();
     let grid = GRID.get_or_init(|| gauss_legendre(12));
     let mut nodes = Vec::with_capacity(grid.len());

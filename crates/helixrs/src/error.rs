@@ -238,6 +238,7 @@ grouped! {
     crate::instruments::credit::CreditError,
     crate::instruments::credit::CreditDefaultSwapOptionError,
     crate::instruments::credit_linked::CreditLinkedSwapError,
+    crate::instruments::basket::BasketOptionError,
     crate::instruments::equity::EquityOptionError,
     crate::instruments::financing::FinancingError,
     crate::instruments::fx::FxError,
@@ -314,6 +315,7 @@ grouped! {
     crate::marketdata::fixings::FixingSourceError,
     crate::marketdata::fx::CurrencyPairParseError,
     crate::marketdata::fx_vol::FxVolError,
+    crate::marketdata::listed_vol::ListedVolError,
     crate::marketdata::rate_vol::RateVolError,
 }
 
@@ -322,6 +324,7 @@ grouped! {
     crate::calibration::ProvenanceShape,
     crate::calibration::RecipeQuoteError,
     crate::calibration::BondCalibrationInstrumentError,
+    crate::calibration::listed_vol::ListedVolFitError,
     crate::calibration::sabr::SabrCalibrationError,
     crate::curves::fit::FitError,
     crate::models::analytic::ModelError,

@@ -164,6 +164,7 @@ pub use crate::analytics::intraday::{
     MarkProblem, OptionSettlement, PositionActivity, PositionContract, PositionFill, PositionPnl,
     PositionTransfer, explain_intraday_pnl,
 };
+pub use crate::analytics::listed_vol::ListedOptionGreeks;
 pub use crate::analytics::option_move::OptionMove;
 pub use crate::analytics::perpetual_ledger::{
     LedgerBalance, LedgerEntry, LedgerError, LedgerEvent, LedgerEventKind, PerpetualLedger,
@@ -179,6 +180,10 @@ pub use crate::analytics::portfolio_margin::{
     MarginScenario, MarginStress, MarginVolShock, OptionDiscountRules, PortfolioMargin,
     PortfolioMarginError, PositionMargin, SkewRules, StressedPosition, UnderlyingMarginRules,
     UnderlyingStress, VolShockRules, closeout_cost, portfolio_margin, stress_margin_account,
+};
+pub use crate::calibration::listed_vol::{
+    ListedVolFit, ListedVolFitError, ListedVolResidual, ListedVolSpec, OptionChain, OptionQuote,
+    RejectedQuote, RejectionReason, SmileFit, SsviParameters, calibrate_listed_vols,
 };
 pub use crate::calibration::sabr::{
     SabrCalibrationError, SabrFit, SabrSliceFit, SabrSpec, calibrate_sabr, calibrate_sabr_with_atm,
@@ -239,6 +244,9 @@ pub use crate::curves::survival::PiecewiseSurvival;
 pub use crate::fpml::{PartySelector, ReadOptions, ReferenceKind};
 pub use crate::instruments::asset_swap::{
     AssetSwap, AssetSwapError, AssetSwapKind, CrossCurrencyAssetSwap, CrossCurrencyAssetSwapError,
+};
+pub use crate::instruments::basket::{
+    BasketAsset, BasketOption, BasketOptionError, BasketPayoff, BasketTerms,
 };
 pub use crate::instruments::bond_derivatives::{
     BondFuture, BondFutureAnalysis, BondFutureError, BondFutureOption, BondFutureOptionDiagnostics,
@@ -388,6 +396,10 @@ pub use crate::marketdata::fx_vol::{
     smile_from_market_quotes,
 };
 pub use crate::marketdata::inflation_vol::{CpiVolSurface, InflationVolView, YoyVolSurface};
+pub use crate::marketdata::listed_vol::{
+    ArbitrageKind, ListedVolArbitrage, ListedVolError, ListedVolSlice, ListedVolSurface,
+    OptionQuoteConvention, SmileDynamics, SviParameters,
+};
 pub use crate::marketdata::rate_vol::{
     RateSmile, RateSmileView, RateVolError, RateVolSurface, RateVolView, StrikeAxis, VolConvention,
 };

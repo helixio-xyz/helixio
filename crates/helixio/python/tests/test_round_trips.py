@@ -146,6 +146,17 @@ def _perpetual() -> hlx.products.LinearPerpetual:
     return hlx.products.LinearPerpetual("BTC", quote="USDC", settlement="USDC")
 
 
+def _listed_slice(quote_convention="vol") -> hlx.vols.ListedVolSlice:
+    time = datetime.datetime(2026, 12, 28, 8, tzinfo=datetime.timezone.utc)
+    svi = hlx.vols.SviParameters(1e-4, 0.01, -0.3, 0.0, 0.03)
+    return hlx.vols.ListedVolSlice(
+        time + datetime.timedelta(days=1), time, 100.0, svi, quote_convention=quote_convention)
+
+
+def _listed_vols(**terms) -> hlx.vols.ListedVolSurface:
+    return hlx.vols.ListedVolSurface(**{"underlying": "BTC", "quote": "USDC", **terms}, slices=[_listed_slice()])
+
+
 def _listed_option(**terms) -> hlx.products.ListedOption:
     given = {"underlying": "BTC", "quote": "USDC"} | terms
     expiry = datetime.datetime(2026, 12, 25, 8, tzinfo=datetime.timezone.utc)
@@ -1342,6 +1353,23 @@ CLASSIFICATION: dict[str, tuple[str, str, object]] = _classify([
         _listed_option(underlying=_listed_option().underlying).underlying))),
     ("ListedOption.quote", _rt("ListedOption", lambda: (
         _listed_option().quote, _listed_option(quote=_listed_option().quote).quote))),
+    ("ListedVolSurface.underlying", _rt("ListedVolSurface", lambda: (
+        _listed_vols().underlying,
+        _listed_vols(underlying=_listed_vols().underlying).underlying))),
+    ("ListedVolSurface.quote", _rt("ListedVolSurface", lambda: (
+        _listed_vols().quote, _listed_vols(quote=_listed_vols().quote).quote))),
+    ("OptionQuoteConvention.code", _rt("ListedVolSlice", lambda: (
+        _listed_slice(hlx.vols.OptionQuoteConvention.Premium).quote_convention,
+        _listed_slice(hlx.vols.OptionQuoteConvention.Premium.code()).quote_convention))),
+    ("SmileDynamics.code", _rt("ListedVolSurface.with_spot_shock", lambda: tuple(
+        _listed_vols().with_spot_shock(0.1, dynamics).slices[0].svi.m
+        for dynamics in (hlx.vols.SmileDynamics.StickyStrike, hlx.vols.SmileDynamics.StickyStrike.code())))),
+    ("ListedVolSurface.term_structure", (OPEN, "times as RFC 3339 text", None)),
+    ("ListedVolSurface.arbitrage_records", (OPEN, "the condition that fails, and times as RFC 3339 text", None)),
+    ("ListedVolFit.arbitrage_records", (OPEN, "the surface and condition that fail, and times as RFC 3339 text", None)),
+    ("ListedVolFit.parameters", (OPEN, "the surface, a true/false flag, and times as RFC 3339 text", None)),
+    ("ListedVolFit.residual_records", (OPEN, "the quote's kind, and times as RFC 3339 text", None)),
+    ("ListedVolFit.rejected_records", (OPEN, "the quote's kind, a reason, and times as RFC 3339 text", None)),
     ("SpotPair.base", _rt("SpotPair", lambda: (
         hlx.products.SpotPair("ETH", "USDC").base,
         hlx.products.SpotPair(hlx.products.SpotPair("ETH", "USDC").base, "USDC").base))),

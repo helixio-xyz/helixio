@@ -142,6 +142,19 @@ The FpML reader covers the single-name swap, the index swap and the swap option.
 The two inflation swaps are defined in the rates contract file, and the two option strips have a file each.
 The FpML reader covers the swaps only.
 
+## Basket options
+
+- **Products:** `BasketOption`
+- **Contract:** `crates/helixrs/src/instruments/basket.rs`
+- **Pricing:** `crates/helixrs/src/market/pricers/basket.rs`
+- **Risk tests:** `crates/helixrs/src/market/product_differential.rs`, `crates/helixrs/tests/basket_option.rs`
+- **Binding:** `crates/helixio/src/products/equity.rs`, `crates/helixio/python/helixio/products.py`
+- **Parity tests:** `crates/helixio/src/product_parity/equity.rs`
+- **Python tests:** `crates/helixio/python/tests/test_basket_option.py`
+- **Examples:** `examples/python/equity/basket_option.py`, `examples/rust/examples/equity/basket_option.rs`
+- **Templates:** none
+- **FpML reader:** none
+
 ## Equity
 
 - **Products:** `EquityOption`, `EquityTotalReturnSwap`
