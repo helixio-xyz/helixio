@@ -883,6 +883,18 @@ impl<'a, R: Scalar> FixingsView<'a, R> {
         self.published(index, date)
     }
 
+    /// The latest date `index` holds a print for, or `None` when the store
+    /// holds none. A print dated after a month shows that month is published,
+    /// whatever the store holds for it.
+    #[must_use]
+    pub fn latest_print(&self, index: &str) -> Option<Date> {
+        let keys = &self.data.keys;
+        let id = keys.id(index)?;
+        let after = keys.at.partition_point(|key| key.0 <= id);
+        let (held, date) = *keys.at.get(after.checked_sub(1)?)?;
+        (held == id).then_some(date)
+    }
+
     /// The sum of `index`'s prints dated in `(after, through]` — zero when
     /// none is published. How an equity's dividends over a period are read.
     #[must_use]

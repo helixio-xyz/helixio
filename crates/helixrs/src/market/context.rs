@@ -2831,6 +2831,24 @@ impl<'a, R: Scalar> PricingView<'a, R> {
             if let Some(published) = self.fixings.try_fixing(index, month) {
                 return Ok(published);
             }
+            // A month (keyed on its first) earlier than the store's latest
+            // print was published before that print, so a missing one is a gap
+            // in the data, not a month the curve projects: the curve would price
+            // it silently. A date that is no month key of an unregistered index
+            // is read as given, and is not judged here.
+            if month.day() == 1
+                && self
+                    .fixings
+                    .latest_print(index)
+                    .is_some_and(|latest| month < latest)
+            {
+                return Err(PricingError::MarketData(
+                    crate::marketdata::MarketDataError::MissingFixing {
+                        index: index.into(),
+                        date: month,
+                    },
+                ));
+            }
             let curve = self
                 .inflation
                 .as_ref()

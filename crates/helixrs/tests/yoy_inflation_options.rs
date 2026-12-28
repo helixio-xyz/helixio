@@ -629,3 +629,89 @@ fn a_rolled_strip_pays_its_saturday_period_on_monday() {
     let parity = r - price(&roll(dated(CapFloorKind::Floor)), &m).expect("a floor");
     assert!((parity - zc).abs() < 1e-8 * NOTIONAL, "{parity} vs {zc}");
 }
+
+/// The opening observation of a YoY period starting 2025-02-01 at a 3-month lag
+/// is November 2024, published more than a year before the valuation date. The
+/// store holds only the Sep–Nov 2025 prints, and the curve's base is November
+/// 2025, so the curve would return its base level for November 2024. That must
+/// be refused by name, not priced off the curve.
+#[test]
+fn a_missing_published_print_is_refused_by_name() {
+    let one: Vec<Date> = vec![d(2025, 2, 1), d(2026, 2, 1)];
+    let terms = |kind| helixrs::YoyInflationCapFloorTerms {
+        currency: usd(),
+        index: INDEX.into(),
+        base_date: one[0],
+        maturity: one[1],
+        notional: NOTIONAL,
+        strike: 0.02,
+        kind,
+        lag_months: LAG,
+    };
+    let cap = YoyInflationCapFloor::from_dates(terms(CapFloorKind::Cap), &one).expect("a cap");
+    let floor =
+        YoyInflationCapFloor::from_dates(terms(CapFloorKind::Floor), &one).expect("a floor");
+    let m = market(Some(flat(VolConvention::Normal)));
+    for product in [&cap, &floor] {
+        match price(product, &m) {
+            Err(PricingError::MarketData(helixrs::MarketDataError::MissingFixing {
+                index,
+                date,
+            })) => {
+                assert_eq!(&*index, INDEX);
+                assert_eq!(date, d(2024, 11, 1));
+            }
+            other => panic!("expected a refusal naming US-CPI-U 2024-11-01, got {other:?}"),
+        }
+    }
+    // With the print held, the same trades price.
+    let with_print = m.with_fixings(
+        FixingStore::from_observations(&[
+            (INDEX, d(2024, 11, 1), 316.0),
+            (INDEX, d(2025, 9, 1), 322.0),
+            (INDEX, d(2025, 10, 1), 323.2),
+            (INDEX, d(2025, 11, 1), 324.0),
+        ])
+        .expect("prints"),
+    );
+    assert!(price(&cap, &with_print).is_ok());
+    assert!(price(&floor, &with_print).is_ok());
+}
+
+/// A month after the curve's base, published before the store's latest print,
+/// missing from the store: the curve holds a level there, but the print is
+/// what the index published, so the read is refused rather than projected.
+#[test]
+fn a_missing_print_after_the_curve_base_is_refused_by_name() {
+    let one: Vec<Date> = vec![d(2026, 2, 1), d(2027, 2, 1)];
+    let cap = YoyInflationCapFloor::from_dates(
+        helixrs::YoyInflationCapFloorTerms {
+            currency: usd(),
+            index: INDEX.into(),
+            base_date: one[0],
+            maturity: one[1],
+            notional: NOTIONAL,
+            strike: 0.02,
+            kind: CapFloorKind::Cap,
+            lag_months: LAG,
+        },
+        &one,
+    )
+    .expect("a cap");
+    // November 2025 (the curve's base) is absent, December 2025 is printed.
+    let m = market(Some(flat(VolConvention::Normal))).with_fixings(
+        FixingStore::from_observations(&[
+            (INDEX, d(2025, 9, 1), 322.0),
+            (INDEX, d(2025, 10, 1), 323.2),
+            (INDEX, d(2025, 12, 1), 324.5),
+        ])
+        .expect("prints"),
+    );
+    match price(&cap, &m) {
+        Err(PricingError::MarketData(helixrs::MarketDataError::MissingFixing { index, date })) => {
+            assert_eq!(&*index, INDEX);
+            assert_eq!(date, d(2025, 11, 1));
+        }
+        other => panic!("expected a refusal naming US-CPI-U 2025-11-01, got {other:?}"),
+    }
+}
