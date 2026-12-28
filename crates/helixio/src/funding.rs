@@ -13,6 +13,7 @@ use crate::records;
 /// Divide a rate quoted for eight hours by eight. With `p` the premium divided
 /// by `convergence_hours`, the hourly rate is `p` plus `interest_rate - p` held
 /// within `interest_bound` of zero, then held between `min_rate` and `max_rate`.
+/// That bound is the clamp some venues call dampening.
 #[pyclass(
     name = "FundingPolicy",
     module = "helixio.risk",
@@ -20,7 +21,7 @@ use crate::records;
     from_py_object
 )]
 #[derive(Clone)]
-pub struct PyFundingPolicy(helixrs::FundingPolicy);
+pub struct PyFundingPolicy(pub(crate) helixrs::FundingPolicy);
 
 #[pymethods]
 impl PyFundingPolicy {
@@ -104,7 +105,7 @@ impl PyFundingIndex {
 /// The funding of one position over a window. Amounts are in the settlement
 /// asset, positive when received.
 #[pyclass(name = "FundingAccrual", module = "helixio.risk", frozen)]
-pub struct PyFundingAccrual(helixrs::FundingAccrual);
+pub struct PyFundingAccrual(pub(crate) helixrs::FundingAccrual);
 
 #[pymethods]
 impl PyFundingAccrual {

@@ -165,8 +165,19 @@ pub use crate::analytics::intraday::{
     PositionTransfer, explain_intraday_pnl,
 };
 pub use crate::analytics::option_move::OptionMove;
+pub use crate::analytics::perpetual_attribution::{
+    AttributionError, StatementLine, StatementPosition, SubaccountReconciliation,
+    SubaccountStatement, TradeAttribution, attribute_perpetual, reconcile_subaccount,
+};
+pub use crate::analytics::perpetual_definition::{
+    DefinitionError, PerpetualDefinition, PerpetualDefinitionTerms, PerpetualDefinitions,
+    TermEvidence,
+};
 pub use crate::analytics::perpetual_ledger::{
     LedgerBalance, LedgerEntry, LedgerError, LedgerEvent, LedgerEventKind, PerpetualLedger,
+};
+pub use crate::analytics::perpetual_valuation::{
+    PerpetualPrices, PerpetualValuation, PerpetualValuationError, value_perpetual,
 };
 pub use crate::analytics::pnl::{
     ExplainLeg, ExplainReport, GammaTerms, LayoutMismatch, MarketDiff, PnlError, PredictedPnl,

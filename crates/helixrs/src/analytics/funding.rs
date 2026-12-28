@@ -36,6 +36,9 @@ const HOUR_SECONDS: f64 = 3_600.0;
 
 /// How a funding rate follows from a premium.
 ///
+/// `interest_bound` is the clamp some venues call dampening: near a zero
+/// premium the rate stays at the interest part.
+///
 /// With `p` the premium divided by `convergence_hours`, the hourly rate is `p`
 /// plus `interest_rate − p` held within `interest_bound` of zero, then held
 /// between `min_rate` and `max_rate`.
@@ -319,6 +322,18 @@ pub fn accrue_funding(
     let held = Held::read(activity, start, end)?;
     number("opening_accrued", opening_accrued, true)?;
     let book = SourceBook::read(source)?;
+    accrue_held(&held, &book, settlements, opening_accrued, start, end)
+}
+
+/// Accrues on the sizes `held` from `start` to `end`.
+pub(crate) fn accrue_held(
+    held: &Held<'_>,
+    book: &SourceBook,
+    settlements: &[Timestamp],
+    opening_accrued: f64,
+    start: Timestamp,
+    end: Timestamp,
+) -> Result<FundingAccrual, FundingError> {
     let mut due = BTreeSet::new();
     for &time in settlements {
         inside(time, start, end)?;
@@ -413,7 +428,7 @@ fn inside(time: Timestamp, start: Timestamp, end: Timestamp) -> Result<(), Fundi
 }
 
 /// The size of a perpetual through a window.
-struct Held<'a> {
+pub(crate) struct Held<'a> {
     settlement: &'a str,
     multiplier: f64,
     opening: f64,
@@ -422,6 +437,16 @@ struct Held<'a> {
 }
 
 impl<'a> Held<'a> {
+    /// One size held throughout.
+    pub(crate) fn steady(settlement: &'a str, multiplier: f64, quantity: f64) -> Self {
+        Self {
+            settlement,
+            multiplier,
+            opening: quantity,
+            sizes: BTreeMap::new(),
+        }
+    }
+
     fn read(
         activity: &'a PositionActivity,
         start: Timestamp,

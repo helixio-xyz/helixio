@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `products.PerpetualDefinition` holds what a venue stated about a perpetual, by
+  risk universe and effective time, and `products.PerpetualDefinitions` finds the
+  version in force. A time with no version, a term left out and a term the
+  sources disagree on are refused, with each reading kept as
+  `products.TermEvidence`.
+- `risk.value_perpetual` reads a `risk.PerpetualLedger` at index, spot, last, mid,
+  impact, mark, settlement and theoretical prices, each its own input. It gives
+  the mark and fair basis, mark-to-market P&L and funding sensitivity.
+- `risk.PerpetualLedger` gives its funding history, cumulative funding and a
+  projection that is in no balance, and takes borrowing interest and collateral
+  movements as events.
+- `risk.attribute_perpetual` splits what a trade earned between two of its ledgers
+  into trading, funding, fees and borrowing. `risk.reconcile_subaccount` compares
+  the trades of a subaccount with its venue's statement and keeps the trades.
+
+### Changed
+
+- `risk.PerpetualLedger.replay` refuses a stated funding amount while no size is
+  held, so none is paid after a close.
+
 ## 0.2.3
 
 ### Added

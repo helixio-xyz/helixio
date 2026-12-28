@@ -6018,7 +6018,8 @@ class FundingPolicy:
     Every rate is a decimal per hour, positive when a long position pays.
     Divide a rate quoted for eight hours by eight. With `p` the premium divided
     by `convergence_hours`, the hourly rate is `p` plus `interest_rate - p` held
-    within `interest_bound` of zero, then held between `min_rate` and `max_rate`."""
+    within `interest_bound` of zero, then held between `min_rate` and `max_rate`.
+    That bound is the clamp some venues call dampening."""
 
     def __init__(
         self,
@@ -6204,7 +6205,7 @@ class LedgerEvent:
         sequence: int = 0,
     ) -> LedgerEvent:
         """Funding paid as a stated amount, positive when received, where `replay`
-        is given no rates or index."""
+        is given no rates or index. It is refused while no size is held."""
     @staticmethod
     def fee(
         id: str,
@@ -6215,6 +6216,27 @@ class LedgerEvent:
         sequence: int = 0,
     ) -> LedgerEvent:
         """A fee apart from any trade, positive when paid."""
+    @staticmethod
+    def borrowing(
+        id: str,
+        time: datetime.datetime,
+        amount: float,
+        *,
+        settlement_price: float | None = None,
+        sequence: int = 0,
+    ) -> LedgerEvent:
+        """Interest on what was borrowed to hold the position, positive when paid."""
+    @staticmethod
+    def collateral(
+        id: str,
+        time: datetime.datetime,
+        amount: float,
+        *,
+        settlement_price: float | None = None,
+        sequence: int = 0,
+    ) -> LedgerEvent:
+        """Collateral other than cash moved in, positive, or out, at its value in the
+        settlement asset. It changes neither cash nor P&L."""
 
 class PerpetualLedger:
     """One perpetual position's size, prices and cash at one time.
@@ -6291,6 +6313,13 @@ class PerpetualLedger:
     def cash_moved(self) -> float:
         """Cash paid in less cash withdrawn since the opening."""
     @property
+    def borrowing(self) -> float:
+        """Interest paid on borrowing since the opening, positive when paid."""
+    @property
+    def collateral_moved(self) -> float:
+        """The value of collateral other than cash moved in less that moved out since
+        the opening. It is no part of `cash`."""
+    @property
     def unsettled_transferred(self) -> float:
         """Unsettled P&L that left with transfers since the opening, less what
         arrived with them."""
@@ -6299,6 +6328,26 @@ class PerpetualLedger:
         """P&L since the opening on sizes closed by trades, from the average entry
         and before fees. `trading_settled` also counts P&L settled on a size
         still held."""
+    def funding_history(self) -> list[FundingPayment]:
+        """The funding paid by the events in `records`, one payment per event that
+        paid any, in the order they applied."""
+    def cumulative_funding(self) -> float:
+        """Funding settled and pending together, positive when received."""
+    def project_funding(
+        self,
+        end: datetime.datetime,
+        *,
+        rates: list[FundingRate] | None = None,
+        max_rate_age: datetime.timedelta | None = None,
+        index: list[FundingIndex] | None = None,
+        payments: list[datetime.datetime] | None = None,
+    ) -> FundingAccrual:
+        """What the size held would accrue from the ledger's time to `end`, paid at
+        each of `payments`, if the size never changed.
+
+        The rates or index are the caller's assumption, given as in `replay`. It
+        opens at zero: what is pending now is not in it, and it is in no balance.
+        A flat position projects nothing."""
     def unsettled(self, mark: float) -> float:
         """The P&L of the size held from its settlement price to `mark`: what a
         settlement there would pay, funding apart."""
@@ -6309,9 +6358,367 @@ class PerpetualLedger:
         """Cash, accrued funding and unsettled P&L at `mark` together."""
     def records(self) -> Records:
         """One row per event applied, in the order applied. `trading`, `funding` and
-        `cash_moved` are paid into cash and `fee` out of it. `quantity`, the
+        `cash_moved` are paid into cash and `fee` and `borrowing` out of it. `quantity`, the
         prices and `cash` are after the event. `time` is RFC 3339 text in UTC,
         and a price is `nan` when flat."""
+
+class TermEvidence:
+    """What one source said a term was, and when it was read. `term` is an argument
+    name of `PerpetualDefinition`, and `value` is as the source wrote it, with its
+    units. `read_at` needs a time zone."""
+
+    def __init__(
+        self,
+        term: str,
+        value: str,
+        source: str,
+        read_at: datetime.datetime,
+    ) -> None: ...
+
+    @property
+    def term(self) -> str:
+        """The term's name."""
+    @property
+    def value(self) -> str:
+        """The value as the source wrote it."""
+    @property
+    def source(self) -> str:
+        """Where it was read."""
+    @property
+    def read_at(self) -> datetime.datetime:
+        """When it was read."""
+
+class PerpetualDefinition:
+    """What a venue stated about one perpetual, in one risk universe, from
+    `effective_from` until a later version or `effective_to`, excluded.
+
+    A term left out, or named in `unresolved` because its sources disagree, is
+    refused when it is read: the methods raise `ValueError` and quote the
+    `evidence`. No other value is used in its place.
+
+    Rates are decimals per hour. `quantity_increment` is zero where there is no
+    step, `funding_interval_hours` is zero where funding accrues continuously, and
+    `min_rate` and `max_rate` are infinite where there is no cap.
+    `trading_calendar` is kept and not interpreted. Times need a time zone."""
+
+    def __init__(
+        self,
+        venue: str,
+        risk_universe: str,
+        instrument: str,
+        effective_from: datetime.datetime,
+        *,
+        underlying: str,
+        quote: str,
+        settlement: str | None = None,
+        multiplier: float | None = None,
+        quantity_increment: float | None = None,
+        index_source: str | None = None,
+        mark_source: str | None = None,
+        collateral: list[str] | None = None,
+        trading_calendar: str | None = None,
+        funding_interval_hours: float | None = None,
+        convergence_hours: float | None = None,
+        interest_rate: float | None = None,
+        interest_bound: float | None = None,
+        min_rate: float | None = None,
+        max_rate: float | None = None,
+        effective_to: datetime.datetime | None = None,
+        unresolved: list[str] | None = None,
+        evidence: list[TermEvidence] | None = None,
+    ) -> None: ...
+
+    @property
+    def venue(self) -> str:
+        """The venue."""
+    @property
+    def risk_universe(self) -> str:
+        """The venue's risk universe."""
+    @property
+    def instrument(self) -> str:
+        """The venue's name for the instrument."""
+    @property
+    def effective_from(self) -> datetime.datetime:
+        """When it takes effect."""
+    @property
+    def effective_to(self) -> datetime.datetime | None:
+        """When it stops, excluded, or `None`."""
+    @property
+    def unresolved(self) -> list[str]:
+        """The terms its sources do not settle."""
+    @property
+    def evidence(self) -> list[TermEvidence]:
+        """What each source said."""
+    def contract(self) -> LinearPerpetual:
+        """The contract, ready for a position."""
+    def funding_policy(self) -> FundingPolicy:
+        """The rule that turns a premium into a funding rate."""
+    def funding_interval_hours(self) -> float:
+        """Hours between funding payments, zero where funding accrues continuously."""
+    def index_source(self) -> str:
+        """Where the index price comes from."""
+    def mark_source(self) -> str:
+        """Where the mark price comes from."""
+    def collateral(self) -> list[str]:
+        """The assets accepted as collateral."""
+    def trading_calendar(self) -> str:
+        """The hours it trades, as written."""
+
+class PerpetualDefinitions:
+    """Every version of a set of perpetual definitions, in any order. Raises
+    `ValueError` where two versions of one take effect together."""
+
+    def __init__(self, definitions: list[PerpetualDefinition]) -> None: ...
+
+    def in_force(
+        self, venue: str, risk_universe: str, instrument: str, at: datetime.datetime
+    ) -> PerpetualDefinition:
+        """The version in force at `at`: the latest to have taken effect, unless it
+        has ended. Raises `ValueError` where there is none, and never gives a
+        later one."""
+
+class PerpetualPrices:
+    """Prices of one perpetual at one time, by kind, in its quote asset.
+
+    `index` is what funding and basis are measured from and `spot` the
+    underlying's spot price. `last`, `mid`, `impact_bid` and `impact_ask` are the
+    contract's. `mark` is the venue's, `settlement` is what a settlement under
+    the contract pays up to, and `theoretical` is the caller's fair price. None is
+    ever read in place of another. `time` needs a time zone."""
+
+    def __init__(
+        self,
+        time: datetime.datetime,
+        *,
+        index: float | None = None,
+        spot: float | None = None,
+        last: float | None = None,
+        mid: float | None = None,
+        impact_bid: float | None = None,
+        impact_ask: float | None = None,
+        mark: float | None = None,
+        settlement: float | None = None,
+        theoretical: float | None = None,
+    ) -> None: ...
+
+
+class PerpetualValuation:
+    """A perpetual position at one set of prices. Amounts are in the settlement
+    asset. A figure whose price was not given is `None`."""
+
+    @property
+    def quantity(self) -> float:
+        """The signed size held."""
+    @property
+    def notional(self) -> float:
+        """The signed notional at the mark."""
+    @property
+    def unrealised(self) -> float:
+        """The mark-to-market P&L from the average entry to the mark. Part of it may
+        be settled already."""
+    @property
+    def unsettled(self) -> float:
+        """The P&L from the last settlement price to the mark."""
+    @property
+    def equity(self) -> float:
+        """Cash, accrued funding and unsettled P&L together."""
+    @property
+    def mark_basis(self) -> float | None:
+        """The mark less the index."""
+    @property
+    def fair_basis(self) -> float | None:
+        """The theoretical price less the index."""
+    @property
+    def premium(self) -> float | None:
+        """The premium of the impact prices to spot, a decimal of spot."""
+    @property
+    def funding_sensitivity(self) -> float | None:
+        """The change in funding received over `funding_hours` if the hourly rate
+        were one basis point higher, on the notional at the index. It is negative
+        for a long position."""
+    @property
+    def settlement_amount(self) -> float | None:
+        """What a settlement at the settlement price would pay, accrued funding
+        included."""
+    def records(self) -> Records:
+        """One row per price given: its `kind`, the `price`, its `basis` to the index
+        and the `unrealised` P&L it gives. The basis is `nan` without an index."""
+
+def value_perpetual(
+    ledger: PerpetualLedger,
+    prices: PerpetualPrices,
+    *,
+    funding_hours: float,
+    max_price_age: datetime.timedelta,
+) -> PerpetualValuation:
+    """Values the position in `ledger` at `prices`, which may be up to
+    `max_price_age` old at the ledger's time. `funding_hours` is how long the
+    size is held for in `funding_sensitivity`.
+
+    Raises `ValueError` for a price that is not positive, too old or later than
+    the ledger, and for a size held without a mark."""
+
+class TradeAttribution:
+    """One perpetual trade's P&L and movements between two times, in the settlement
+    asset. `fees` and `borrowing` are positive when paid, and the rest when
+    received.
+
+    `closing_cash` is `opening_cash` plus `trading_settled`, `funding_settled` and
+    `cash_moved` less `fees` and `borrowing`."""
+
+    @property
+    def trade(self) -> str:
+        """The caller's name for the trade."""
+    @property
+    def instrument(self) -> str:
+        """The instrument, as the venue's statement names it."""
+    @property
+    def settlement(self) -> str:
+        """The asset every amount is in."""
+    @property
+    def start(self) -> datetime.datetime:
+        """The time it opens at."""
+    @property
+    def end(self) -> datetime.datetime:
+        """The time it closes at."""
+    @property
+    def quantity(self) -> float:
+        """The signed size at the end."""
+    @property
+    def trading_settled(self) -> float:
+        """Trading P&L paid into cash."""
+    @property
+    def trading_unsettled(self) -> float:
+        """Trading P&L earned and not paid: the change in unsettled P&L, with what
+        left in transfers added back."""
+    @property
+    def funding_settled(self) -> float:
+        """Funding paid into cash."""
+    @property
+    def funding_unsettled(self) -> float:
+        """The change in funding accrued and not paid."""
+    @property
+    def pending_funding(self) -> float:
+        """Funding accrued and not paid at the end."""
+    @property
+    def fees(self) -> float:
+        """Fees paid."""
+    @property
+    def borrowing(self) -> float:
+        """Interest paid on borrowing."""
+    @property
+    def cash_moved(self) -> float:
+        """Cash paid in less cash withdrawn. It is not P&L."""
+    @property
+    def collateral_moved(self) -> float:
+        """Collateral other than cash moved in less that moved out. It is neither
+        P&L nor cash."""
+    @property
+    def opening_cash(self) -> float:
+        """The settled cash at the start."""
+    @property
+    def closing_cash(self) -> float:
+        """The settled cash at the end."""
+    def trading(self) -> float:
+        """Trading P&L, settled or not, before fees."""
+    def funding(self) -> float:
+        """Funding, settled or not."""
+    def total(self) -> float:
+        """The P&L: trading and funding less fees and borrowing."""
+
+def attribute_perpetual(
+    trade: str,
+    instrument: str,
+    opening: PerpetualLedger,
+    closing: PerpetualLedger,
+    *,
+    opening_mark: float | None = None,
+    closing_mark: float | None = None,
+) -> TradeAttribution:
+    """Splits what `trade` earned between two of its ledgers. `closing` is `opening`
+    replayed further, and a mark is needed at an end where a size is held.
+
+    Raises `ValueError` where the ledgers are not one trade's or a mark is
+    missing."""
+
+class SubaccountStatement:
+    """A venue's statement of one subaccount from `start` to `end`.
+
+    `positions` gives the signed size of every instrument held at the end, and one
+    left out is taken as flat. An amount left as `None` is one the venue does not
+    state, and is not compared. Names and signs are as in `TradeAttribution`.
+    Times need a time zone."""
+
+    def __init__(
+        self,
+        subaccount: str,
+        settlement: str,
+        start: datetime.datetime,
+        end: datetime.datetime,
+        *,
+        positions: dict[str, float],
+        opening_cash: float | None = None,
+        trading_settled: float | None = None,
+        funding_settled: float | None = None,
+        fees: float | None = None,
+        borrowing: float | None = None,
+        cash_moved: float | None = None,
+        collateral_moved: float | None = None,
+        closing_cash: float | None = None,
+        pending_funding: float | None = None,
+    ) -> None: ...
+
+
+class StatementLine:
+    """One figure of a subaccount beside its statement's."""
+
+    @property
+    def item(self) -> str:
+        """`quantity`, or the name of an amount in `SubaccountStatement`."""
+    @property
+    def instrument(self) -> str | None:
+        """The instrument, for a quantity."""
+    @property
+    def trades(self) -> float:
+        """The trades summed."""
+    @property
+    def statement(self) -> float | None:
+        """The statement's figure, or `None` where it states none."""
+    def difference(self) -> float | None:
+        """The statement less the trades. `None` where the statement is silent."""
+
+class SubaccountReconciliation:
+    """A subaccount's trades beside its statement, with the trades kept."""
+
+    @property
+    def subaccount(self) -> str:
+        """The subaccount."""
+    @property
+    def settlement(self) -> str:
+        """The asset every amount is in."""
+    @property
+    def trades(self) -> list[TradeAttribution]:
+        """The trades, as given."""
+    def differences(self, tolerance: float) -> list[StatementLine]:
+        """The lines that differ from the statement by more than `tolerance`, either
+        way. A line the statement is silent on is not among them."""
+    def records(self) -> Records:
+        """One row per line. `difference` is the statement less the trades. It and
+        `statement` are `nan` where the statement is silent, and `instrument` is
+        empty for an amount."""
+    def trade_records(self) -> Records:
+        """One row per trade, its P&L in `total` and the parts of it beside the cash
+        and collateral moved."""
+
+def reconcile_subaccount(
+    trades: list[TradeAttribution], statement: SubaccountStatement
+) -> SubaccountReconciliation:
+    """Compares the `trades` of one subaccount with its `statement`. Cash that
+    belongs to no trade can be held in a ledger that never trades and given as a
+    trade of its own.
+
+    Raises `ValueError` for a repeated trade, or one in another asset or over
+    another window than the statement."""
 
 class FeePayment:
     """A fee charged on a position apart from any fill, such as a liquidation

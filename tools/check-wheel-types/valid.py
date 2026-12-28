@@ -192,6 +192,30 @@ def ledger(start: datetime, end: datetime) -> None:
     assert_type(replayed.records(), hlx.Records)
 
 
+def perpetual_reports(start: datetime, end: datetime) -> None:
+    definition = hlx.products.PerpetualDefinition(
+        "Venue", "1", "SYN-PERP", start, underlying="SYN", quote="USD", settlement="USD", multiplier=1.,
+        quantity_increment=0., unresolved=["max_rate"],
+        evidence=[hlx.products.TermEvidence("max_rate", "1%", "page", start)])
+    found = hlx.products.PerpetualDefinitions([definition]).in_force("Venue", "1", "SYN-PERP", start)
+    assert_type(found, hlx.products.PerpetualDefinition)
+    opened = hlx.risk.PerpetualLedger(found.contract(), start)
+    closed = opened.replay([hlx.risk.LedgerEvent.trade("a", start, 1., 100.)], end)
+    assert_type(closed.funding_history(), list[hlx.risk.FundingPayment])
+    rate = hlx.risk.FundingRate(start, 0., 100.)
+    assert_type(
+        closed.project_funding(end + timedelta(hours=1), rates=[rate], max_rate_age=timedelta(days=9)),
+        hlx.risk.FundingAccrual)
+    prices = hlx.risk.PerpetualPrices(end, index=100., mark=101.)
+    value = hlx.risk.value_perpetual(closed, prices, funding_hours=8., max_price_age=timedelta(0))
+    assert_type(value.fair_basis, float | None)
+    row = hlx.risk.attribute_perpetual("T1", "SYN-PERP", opened, closed, closing_mark=101.)
+    assert_type(row.total(), float)
+    statement = hlx.risk.SubaccountStatement("7", "USD", start, end, positions={"SYN-PERP": 1.}, fees=0.)
+    report = hlx.risk.reconcile_subaccount([row], statement)
+    assert_type(report.differences(.01), list[hlx.risk.StatementLine])
+
+
 def intraday_pnl(start: datetime, end: datetime) -> None:
     contract = hlx.products.LinearPerpetual("SYN", quote="USDC", settlement="USDC")
     activity = hlx.risk.PositionActivity(
