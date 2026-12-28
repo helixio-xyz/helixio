@@ -181,6 +181,12 @@ pub use crate::analytics::portfolio_margin::{
     PortfolioMarginError, PositionMargin, SkewRules, StressedPosition, UnderlyingMarginRules,
     UnderlyingStress, VolShockRules, closeout_cost, portfolio_margin, stress_margin_account,
 };
+pub use crate::analytics::standard_margin::{
+    CollateralBalance, CollateralRule, MarginManager, OpenOrder, OrderReserve, OrderedPosition,
+    PerpetualCapacity, RiskUniverse, ShortOptionRules, StandardContribution, StandardMargin,
+    StandardMarginAccount, StandardMarginRules, StandardMarket, StandardMarketRules,
+    resolve_margin_manager, standard_margin,
+};
 pub use crate::calibration::listed_vol::{
     ListedVolFit, ListedVolFitError, ListedVolResidual, ListedVolSpec, OptionChain, OptionQuote,
     RejectedQuote, RejectionReason, SmileFit, SsviParameters, calibrate_listed_vols,

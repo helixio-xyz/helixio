@@ -487,6 +487,10 @@ name = "workflows-replay_perpetual_ledger"
 path = "examples/workflows/replay_perpetual_ledger.rs"
 
 [[example]]
+name = "workflows-margin_an_account_with_open_orders"
+path = "examples/workflows/margin_an_account_with_open_orders.rs"
+
+[[example]]
 name = "workflows-stress_portfolio_margin"
 path = "examples/workflows/stress_portfolio_margin.rs"
 

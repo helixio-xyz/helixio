@@ -6968,6 +6968,233 @@ def closeout_cost(
     assumption given twice, negative, with no depth, or on an underlying with no
     bucket."""
 
+class ShortOptionRules:
+    """The charge on a short option, before its value.
+
+    With `otm` how far the option is out of the money, a call's initial charge is
+    `max(call_spot * spot - otm, call_floor * spot)` and a put's is
+    `max(put_spot * spot - otm, put_strike * strike)`. The maintenance charge is
+    `call_spot * spot` for a call, and the lower of `put_spot * spot` and
+    `put_strike * strike` for a put. `uncovered_call` is charged on the forward,
+    for each call sold beyond those bought in one expiry, where the expiry is
+    margined on its payoff."""
+
+    def __init__(
+        self,
+        *,
+        call_spot: MarginRate,
+        call_floor: float,
+        put_spot: MarginRate,
+        put_strike: MarginRate,
+        uncovered_call: MarginRate,
+    ) -> None: ...
+
+class StandardMarketRules:
+    """What one market is charged. `perpetual_rate` is on a perpetual's size, as a
+    decimal of spot. A kind of contract with no rules is not listed."""
+
+    def __init__(
+        self,
+        underlying: str,
+        *,
+        perpetual_rate: MarginRate | None = None,
+        short_options: ShortOptionRules | None = None,
+    ) -> None: ...
+
+class CollateralRule:
+    """An asset that counts as collateral. `haircut` is the part of its value not
+    credited when held, and `borrow_haircut` the part charged on top of its value
+    when borrowed. Without the second it cannot be borrowed."""
+
+    def __init__(
+        self,
+        asset: str,
+        *,
+        haircut: MarginRate,
+        borrow_haircut: MarginRate | None = None,
+    ) -> None: ...
+
+class StandardMarginRules:
+    """The standard margin rules of one manager: the markets it lists, the assets
+    that count as collateral other than the cash asset, and the charges for low
+    confidence and a cash asset below its peg.
+
+    A feed at or below the threshold in `contingency` is charged for. The peg
+    charge is `peg_factor` times the shortfall, on size at spot."""
+
+    def __init__(
+        self,
+        *,
+        markets: list[StandardMarketRules],
+        contingency: AccountMarginRules,
+        collateral: list[CollateralRule] | None = None,
+    ) -> None: ...
+
+class MarginManager:
+    """One way of margining an account within a `RiskUniverse`. No other manager in
+    any universe shares its `id`. Leave `rules` out where it margins another way,
+    such as by portfolio."""
+
+    def __init__(
+        self,
+        id: str,
+        rules: StandardMarginRules | None = None,
+    ) -> None: ...
+    @property
+    def id(self) -> str:
+        """Its id."""
+    @property
+    def rules(self) -> StandardMarginRules | None:
+        """Its standard margin rules, or `None` where it margins another way."""
+
+class RiskUniverse:
+    """Markets and collateral kept apart from every other universe's. `settlement`
+    is its cash asset."""
+
+    def __init__(
+        self,
+        name: str,
+        *,
+        settlement: str,
+        managers: list[MarginManager],
+    ) -> None: ...
+    @property
+    def name(self) -> str:
+        """Its name."""
+    @property
+    def settlement(self) -> str:
+        """Its cash asset."""
+
+class CollateralBalance:
+    """A balance of an asset other than the cash asset, negative when borrowed.
+    `price` is of one unit, in the cash asset, and `confidence`, zero to one, is
+    of its feed."""
+
+    def __init__(
+        self,
+        asset: str,
+        quantity: float,
+        *,
+        price: float,
+        confidence: float = 1.0,
+    ) -> None: ...
+
+class OpenOrder:
+    """An open limit order, as the part not yet filled. `position` is what it
+    trades, a `MarginOption` or a `MarginPerpetual` with nothing unsettled, whose
+    quantity is the order's, positive to buy. `price` is the limit price of one
+    unit of the underlying."""
+
+    def __init__(
+        self,
+        position: MarginOption | MarginPerpetual,
+        price: float,
+    ) -> None: ...
+
+class StandardMarket:
+    """The positions and open orders on one underlying. Lines of one option net, and
+    so do perpetuals. Every charge is on `spot`. The confidences, zero to one, are
+    of the spot and perpetual feeds."""
+
+    def __init__(
+        self,
+        underlying: str,
+        *,
+        spot: float,
+        options: list[MarginOption] | None = None,
+        perpetuals: list[MarginPerpetual] | None = None,
+        orders: list[OpenOrder] | None = None,
+        spot_confidence: float = 1.0,
+        perpetual_confidence: float = 1.0,
+    ) -> None: ...
+
+class StandardMarginAccount:
+    """An account under one manager, named by its id. `cash` is the balance of the
+    universe's cash asset, negative when borrowed, and `cash_price` its price,
+    one at its peg."""
+
+    def __init__(
+        self,
+        manager: str,
+        *,
+        cash: float = 0.0,
+        cash_price: float = 1.0,
+        collateral: list[CollateralBalance] | None = None,
+        markets: list[StandardMarket] | None = None,
+    ) -> None: ...
+
+class StandardMargin:
+    """The standard margin of an account at one time. Both margin figures are what
+    is left after a requirement, so they are positive while it is covered."""
+
+    @property
+    def universe(self) -> str:
+        """The risk universe the account's manager belongs to."""
+    @property
+    def settlement(self) -> str:
+        """The asset every amount is in."""
+    @property
+    def mark_to_market(self) -> float:
+        """The value of the account before any haircut or requirement."""
+    @property
+    def initial_margin(self) -> float:
+        """What is left after the initial requirement, before open orders."""
+    @property
+    def maintenance_margin(self) -> float:
+        """What is left after the maintenance requirement."""
+    @property
+    def open_orders_margin(self) -> float:
+        """What open orders take from initial margin, zero or negative."""
+    @property
+    def gross_notional(self) -> float:
+        """Net perpetuals and options, long and short alike, at spot."""
+    def available_funds(self) -> float:
+        """Initial margin after open orders. New risk needs it to be positive."""
+    def leverage(self) -> float | None:
+        """Gross notional over the account's value, or `None` where the account is
+        worth nothing or less."""
+    def records(self) -> Records:
+        """The addends, one row each, with `underlying` blank for the whole account.
+        `initial` and `maintenance` sum to the two margin figures.
+
+        `depeg` and `low_confidence` rows are there only when charged, and add to
+        initial margin alone. An `expiry_offset` row gives back what an expiry's
+        options are charged beyond the most they can lose."""
+    def order_records(self) -> Records:
+        """Every open order. `fills` is one where it fills in the combination that
+        takes the most from initial margin, and zero where it does not."""
+    def capacity_records(self) -> Records:
+        """Units of each perpetual that can still be bought and sold at its mark
+        price before available funds run out, open orders and closing trades
+        counted and fees not. Each is on its own: using one uses up the others."""
+
+def resolve_margin_manager(
+    universes: list[RiskUniverse],
+    manager: str,
+) -> tuple[RiskUniverse, MarginManager]:
+    """The universe and manager with the id `manager`. Raises `ValueError` unless
+    exactly one has it."""
+
+def standard_margin(
+    account: StandardMarginAccount,
+    universes: list[RiskUniverse],
+    *,
+    as_of: datetime.datetime,
+) -> StandardMargin:
+    """The standard margin of `account` at `as_of`, a time with a time zone, from
+    which every option's time left runs. `universes` are those in force then.
+
+    The account's manager settles the cash asset, the markets it may hold and the
+    collateral that counts. Each position is charged on its own, with offsets
+    only between options of one expiry. Low confidence, a cash asset below its
+    peg and open orders add to the initial requirement only.
+
+    Raises `ValueError` for an account whose manager is not in one universe or has
+    no standard rules, a market, contract or borrowed asset the manager does not
+    list, a number outside its range, a contract in the wrong market or cash
+    asset, options that disagree on their forward, discount or volatility, an
+    option that has expired, or more than 16 orders on one expiry's options."""
+
 class FeePayment:
     """A fee charged on a position apart from any fill, such as a liquidation
     penalty, in the settlement asset. `amount` is positive when paid."""

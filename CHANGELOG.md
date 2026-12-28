@@ -36,6 +36,15 @@
 - `risk.stress_margin_account` and `risk.closeout_cost` stress the same account
   under the caller's own joint moves and trading costs. They are not part of
   the margin.
+- `risk.standard_margin` gives the initial and maintenance margin of an account
+  whose positions are each charged on their own, with offsets only between
+  options of one expiry. The account's `risk.MarginManager`, found in its
+  `risk.RiskUniverse`, settles the markets it may hold and the collateral that
+  counts. The report explains every contribution, and has the reserve for open
+  orders, the funds, leverage and perpetual sizes left. Charges for low
+  confidence in a feed and for a cash asset below its peg have rows of their own
+  and add to initial margin only. The caller states the rules. Settled expiries,
+  orders for collateral and liquidation are not covered.
 - Volatility surfaces for options that expire at a UTC time.
   `vols.calibrate_listed_vols` fits raw SVI to each expiry and SSVI to all of
   them from volatilities or premiums, and reports both fits, each quote's error

@@ -235,6 +235,31 @@ def portfolio_margin(as_of: datetime) -> None:
     assert_type(r.closeout_cost(account, [assumed], as_of=as_of), r.MarginStress)
 
 
+def standard_margin(as_of: datetime) -> None:
+    r = hlx.risk
+    rate = r.MarginRate(initial=.15, maintenance=.09)
+    rules = r.StandardMarginRules(
+        markets=[r.StandardMarketRules("SYN", perpetual_rate=rate, short_options=r.ShortOptionRules(
+            call_spot=rate, call_floor=.12, put_spot=rate, put_strike=rate, uncovered_call=rate))],
+        collateral=[r.CollateralRule("wSYN", haircut=rate, borrow_haircut=rate)],
+        contingency=r.AccountMarginRules(
+            confidence_threshold=.55, confidence_scale=1., peg_threshold=.99, peg_factor=2.))
+    universes = [r.RiskUniverse("main", settlement="USDC", managers=[r.MarginManager("1", rules), r.MarginManager("2")])]
+    assert_type(r.resolve_margin_manager(universes, "1"), tuple[r.RiskUniverse, r.MarginManager])
+    call = hlx.products.ListedOption("SYN", quote="USDC", strike=100., expiry=as_of, kind="call")
+    perpetual = hlx.products.LinearPerpetual("SYN", quote="USDC", settlement="USDC")
+    orders = [
+        r.OpenOrder(r.MarginOption("sell", call, -1., forward=100., vol=.5, discount=1.), 5.),
+        r.OpenOrder(r.MarginPerpetual("buy", perpetual, 1., price=100.), price=99.)]
+    account = r.StandardMarginAccount(
+        "1", cash=100., collateral=[r.CollateralBalance("wSYN", 1., price=100.)],
+        markets=[r.StandardMarket("SYN", spot=100., orders=orders)])
+    margin = r.standard_margin(account, universes, as_of=as_of)
+    assert_type(margin.available_funds(), float)
+    assert_type(margin.leverage(), float | None)
+    assert_type(margin.records(), hlx.Records)
+
+
 def intraday_pnl(start: datetime, end: datetime) -> None:
     contract = hlx.products.LinearPerpetual("SYN", quote="USDC", settlement="USDC")
     activity = hlx.risk.PositionActivity(

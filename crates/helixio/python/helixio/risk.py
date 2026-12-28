@@ -27,6 +27,10 @@ transfers, funding and settlements the caller supplies. ``accrue_funding`` and
 states. ``stress_margin_account`` and ``closeout_cost`` are stresses of the
 caller's own beside it, and are no part of the margin.
 
+``standard_margin`` charges each position on its own under the rules of the
+account's ``MarginManager`` in its ``RiskUniverse``. It reserves for open orders
+and gives the funds, leverage and perpetual sizes left.
+
 Re-exports from the native extension and defines nothing: a behaviour defined
 here would be a behaviour with no Rust twin.
 """
@@ -80,6 +84,19 @@ from helixio._core import (
     portfolio_margin,
     stress_margin_account,
     closeout_cost,
+    ShortOptionRules,
+    StandardMarketRules,
+    CollateralRule,
+    StandardMarginRules,
+    MarginManager,
+    RiskUniverse,
+    CollateralBalance,
+    OpenOrder,
+    StandardMarket,
+    StandardMarginAccount,
+    StandardMargin,
+    resolve_margin_manager,
+    standard_margin,
     Measure,
     PortfolioExplain,
     PredictedPnl,
@@ -156,6 +173,19 @@ __all__ = [
     "portfolio_margin",
     "stress_margin_account",
     "closeout_cost",
+    "ShortOptionRules",
+    "StandardMarketRules",
+    "CollateralRule",
+    "StandardMarginRules",
+    "MarginManager",
+    "RiskUniverse",
+    "CollateralBalance",
+    "OpenOrder",
+    "StandardMarket",
+    "StandardMarginAccount",
+    "StandardMargin",
+    "resolve_margin_manager",
+    "standard_margin",
     "Measure",
     "PortfolioExplain",
     "PredictedPnl",
