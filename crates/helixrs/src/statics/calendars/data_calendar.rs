@@ -76,6 +76,11 @@ impl BusinessDayGrid {
         }
     }
 
+    /// Number of days covered.
+    pub(crate) fn days(&self) -> u32 {
+        self.days
+    }
+
     /// The grid's first covered day.
     pub(crate) fn start(&self) -> Date {
         self.start
@@ -88,7 +93,7 @@ impl BusinessDayGrid {
 
     /// The day index of `date`, or `None` outside the horizon.
     pub(crate) fn day_index(&self, date: Date) -> Option<u32> {
-        let offset = i64::from((date - self.start).get_days());
+        let offset = i64::from(crate::dates::ordinal(date) - crate::dates::ordinal(self.start));
         if (0..i64::from(self.days)).contains(&offset) {
             Some(days_to_index(offset))
         } else {
@@ -278,6 +283,28 @@ impl Calendar for DataCalendar {
             Some(idx) => !self.grid.is_business(idx) && !self.is_weekend(date),
             None => false,
         }
+    }
+
+    /// The trait's walk, reading one running day index inside the horizon
+    /// instead of deriving it again for each day.
+    fn next_business_day(&self, date: Date) -> Date {
+        let mut d = date;
+        if let Some(from) = self.grid.day_index(date) {
+            for idx in from..self.grid.days() {
+                if self.grid.is_business(idx) {
+                    return d;
+                }
+                d = d
+                    .tomorrow()
+                    .expect("date overflow advancing to business day");
+            }
+        }
+        while !self.is_business_day(d) {
+            d = d
+                .tomorrow()
+                .expect("date overflow advancing to business day");
+        }
+        d
     }
 
     fn is_business_day(&self, date: Date) -> bool {

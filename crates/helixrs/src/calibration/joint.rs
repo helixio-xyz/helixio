@@ -7,9 +7,11 @@ use crate::core::linear::inverse;
 use crate::curves::discount::{PiecewiseDiscount, year_fraction};
 use crate::curves::family::Curve;
 use crate::curves::interp::Interpolation;
+use crate::market::context::PricingRiskFactors;
 use crate::market::store::MarketContext;
 use crate::marketdata::fixings::FixingStore;
 use crate::marketdata::fx::FxRates;
+use crate::statics::money::Currency;
 use jiff::civil::Date;
 
 /// One curve of a joint solve: the roles it is pinned under — a discount key,
@@ -307,30 +309,68 @@ pub fn calibrate_jointly_on(
         .flat_map(|c| c.calibration_instruments.iter())
         .collect();
 
+    // The calibration instruments as books, one per currency: each is valued in
+    // its own, so a gradient carries no FX row. Beside each trade, its row.
+    let mut books: Vec<(Currency, Vec<usize>, crate::trading::Book)> = Vec::new();
+    let mut reads_a_spread = false;
+    for (i, calibration_instrument) in calibration_instruments.iter().enumerate() {
+        let instrument = &calibration_instrument.instrument;
+        // An instrument that cannot state its inputs is refused by the pass.
+        reads_a_spread |= instrument
+            .risk_factors()
+            .is_ok_and(|factors| factors.security_spread.is_some());
+        let currency = instrument.currency();
+        let trade = crate::trading::Trade::new(
+            "CALIBRATION_INSTRUMENT",
+            std::sync::Arc::clone(instrument),
+            1.0,
+        );
+        match books.iter_mut().find(|(c, _, _)| *c == currency) {
+            Some((_, rows, book)) => {
+                rows.push(i);
+                *book = std::mem::take(book).with(trade);
+            }
+            None => books.push((currency, vec![i], crate::trading::Book::new().with(trade))),
+        }
+    }
+    // Pinning a trial discount curve solves the spread of every bond quote
+    // held on it again, which only an instrument reading one has a use for.
+    let trial_base = if reads_a_spread {
+        std::borrow::Cow::Borrowed(base)
+    } else {
+        std::borrow::Cow::Owned(base.clone().without_requotes())
+    };
+
     // Every calibration instrument's residual and its gradient over the stacked nodes.
     let linearise = |z: &[f64]| -> Result<(Vec<f64>, Vec<Vec<f64>>), CalibrationError> {
-        let market = joint_market(base, curves, &joint_curves(reference, curves, z, scheme)?);
-        let mut residuals = Vec::with_capacity(n);
+        let trial = joint_curves(reference, curves, z, scheme)?;
+        let market = joint_market(&trial_base, curves, &trial);
+        let mut residuals = vec![0.0; n];
         let mut jacobian = vec![vec![0.0; n]; n];
-        for (i, calibration_instrument) in calibration_instruments.iter().enumerate() {
-            let book = crate::trading::Book::new().with(crate::trading::Trade::new(
-                "CALIBRATION_INSTRUMENT",
-                (*calibration_instrument.instrument).clone(),
-                1.0,
-            ));
-            let (value, risk) = book.risk_on(&market).map_err(|e| match e {
-                crate::market::risk::RiskError::Pricing(p) => CalibrationError::from(p),
-                _ => CalibrationError::Malformed("a joint solve needs every curve's adjoint"),
-            })?;
-            residuals.push(value - calibration_instrument.target());
-            for entry in risk.entries() {
-                if let MarketInputId::CurveNode {
-                    curve, node_index, ..
-                } = &entry.id
-                    && let Some(k) = curves.iter().position(|c| c.roles.contains(curve))
-                {
-                    jacobian[i][offsets[k] + node_index] += entry.value;
-                }
+        for (currency, rows, book) in &books {
+            // One recording for the book, swept once per instrument: each
+            // gradient is the one a book of that instrument alone reports.
+            let readings = book
+                .risk_by_trade(&market, *currency, |value, risk| {
+                    let mut gradient = vec![0.0; n];
+                    for entry in risk.entries() {
+                        if let MarketInputId::CurveNode {
+                            curve, node_index, ..
+                        } = &entry.id
+                            && let Some(k) = curves.iter().position(|c| c.roles.contains(curve))
+                        {
+                            gradient[offsets[k] + node_index] += entry.value;
+                        }
+                    }
+                    Ok((value, gradient))
+                })
+                .map_err(|e| match e {
+                    crate::market::risk::RiskError::Pricing(p) => CalibrationError::from(p),
+                    _ => CalibrationError::Malformed("a joint solve needs every curve's adjoint"),
+                })?;
+            for (&i, (value, gradient)) in rows.iter().zip(readings) {
+                residuals[i] = value - calibration_instruments[i].target();
+                jacobian[i] = gradient;
             }
         }
         Ok((residuals, jacobian))

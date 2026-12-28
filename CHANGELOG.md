@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+### Changed
+
+- Risk on a book of callable bonds, Bermudans, callable swaps or loans, lattice
+  convertibles or finite-pool tranches is shared out by how much each trade
+  costs, not by the count of trades. It uses more cores and far less memory:
+  recordings held at once stay near 1 GiB unless one trade alone needs more.
+  **The last digits of the risk of such a book can change**; values do not.
+- `Book.npv` uses threads from 2,048 swaps, or fewer trades where they are
+  costlier. `npv_by_trade`, `carry_roll` and `carry_roll_by_trade` use threads
+  too. Results are the same to the bit on any number of threads.
+- Credit bump risk reprices only the trades that read the bumped curve, joint
+  calibration takes each trade's risk from one pass, and several bonds read
+  from one market share it.
+- Building overnight swaps, calibrating overnight curves, by-trade reports and
+  bond yields take less time.
+- `MarketContext.under`, `with_bond_quote`, pickling, `Records.to_csv` and bond
+  readings let other Python threads run.
+- **Saved state is format 27.** State saved by an earlier build is refused, as
+  the message says; rebuild it from the inputs.
+
 ### Added
 
 - `risk.portfolio_margin` gives the initial and maintenance margin of options,
@@ -11,10 +31,14 @@
   underlying offset one another, and the report has the offset, each
   position's part in the worst loss and how concentrated the risk is. Low
   confidence in a price feed and a cash asset below its peg add to initial
-  margin only. Open orders and liquidation are not covered.
+  margin only. Up and down volatility shocks each have a floor of their own.
+  Open orders and liquidation are not covered.
 - `risk.stress_margin_account` and `risk.closeout_cost` stress the same account
   under the caller's own joint moves and trading costs. They are not part of
   the margin.
+- In Rust, `OvernightCoupon` has a public `whole` field, the first start and
+  last end of an unbroken run of observations. Code that writes the struct out
+  must set it. `Product` has `model_nodes`, with a default.
 
 ## 0.2.3
 
