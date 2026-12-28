@@ -69,6 +69,7 @@ mod cross_currency_asset_swap;
 mod cross_currency_calibration;
 mod cross_currency_dynamics;
 mod cross_settlement_rates;
+mod crypto_option;
 mod csa_for_currency;
 mod curve_helpers;
 mod curve_pin_calibration_instrument;

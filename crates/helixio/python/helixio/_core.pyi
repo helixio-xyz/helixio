@@ -5889,6 +5889,71 @@ class SpotPair:
     def quote(self) -> str:
         """The asset it is priced in."""
 
+class CryptoOption:
+    """Linear BTC or ETH call or put. The index ends in BTC/USD or ETH/USD.
+    Times require a time zone. Fees and settlement use the declared cash asset.
+    Each USD point pays one cash unit per underlying unit."""
+
+    def __init__(
+        self,
+        underlying: str,
+        *,
+        strike: float,
+        kind: OptionKind | str,
+        trading_cutoff: datetime.datetime,
+        expiry: datetime.datetime,
+        index: str,
+        premium_currency: str,
+        settlement_currency: str,
+        cash_asset: str,
+        multiplier: float = 1.0,
+    ) -> None: ...
+    @property
+    def underlying(self) -> str:
+        """Underlying coin."""
+    @property
+    def strike(self) -> float:
+        """Strike in USD per unit."""
+    @property
+    def kind(self) -> OptionKind:
+        """Call or put."""
+    @property
+    def multiplier(self) -> float:
+        """Units per contract."""
+    @property
+    def expiry(self) -> datetime.datetime:
+        """Expiry instant."""
+    @property
+    def trading_cutoff(self) -> datetime.datetime:
+        """Last permitted fill time."""
+    @property
+    def index(self) -> str:
+        """Reference index."""
+    @property
+    def premium_currency(self) -> str:
+        """Premium asset."""
+    @property
+    def settlement_currency(self) -> str:
+        """Cash asset for fees and settlement."""
+
+class CryptoOptionLedger:
+    """Apply events in time order. Identical replays have no effect."""
+
+    def __init__(self, contract: CryptoOption) -> None: ...
+    @property
+    def quantity(self) -> float:
+        """Signed contracts open."""
+    def value(self, mark: float) -> float:
+        """Signed value at a mark per underlying unit."""
+    def cash(self, currency: str) -> float:
+        """Net receipts in one currency, realised P&L when flat."""
+    def fill(self, id: str, time: datetime.datetime, *, quantity: float, price: float, fee: float) -> None:
+        """Buy with positive quantity. Price is premium per unit, fee is total paid."""
+    def settle(self, id: str, time: datetime.datetime, *, quantity: float, final_index: float | None) -> None:
+        """Offset the whole holding using the final index at or after expiry."""
+    def records(self) -> Records:
+        """Event id, time, kind, currency and signed amount for each entry."""
+
 class ListedOption:
     """A cash-settled `kind` (`call` or `put`) that expires at an instant.
 

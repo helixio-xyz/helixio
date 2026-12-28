@@ -98,6 +98,7 @@ collapses_into  ResetRow                              risk.ResetPnl             
 collapses_into  LinearPerpetualTerms                  products.LinearPerpetual                                                    # the constructor's keywords, read back as its properties
 collapses_into  ListedOptionTerms                     products.ListedOption                                                    # the constructor's keywords, read back as its properties
 collapses_into  PerpetualError                        ValueError                                                                  # terms or a size the contract refuses: a caller input
+collapses_into  CryptoOptionError                     ValueError                                                                  # invalid terms or booking instructions
 collapses_into  ListedOptionError                     ValueError                                                                  # terms or a size the contract refuses: a caller input
 collapses_into  PositionContract                      risk.PositionActivity                                                       # the contract argument: a LinearPerpetual, a SpotPair or a ListedOption
 collapses_into  SpotPairError                         ValueError                                                                  # names the pair refuses: a caller input

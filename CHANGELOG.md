@@ -73,6 +73,9 @@
   All prices fix together in the payout currency. Spot and discount risk
   use the market. Flat yields, volatilities and correlations are inputs
   to the constructor. General baskets and spreads use fixed-seed simulation.
+- `products.CryptoOption` and `risk.CryptoOptionLedger` book BTC and ETH
+  options on USD indices. Premium, fees and expiry cash have separate rows.
+  Repeating an event with the same id and terms leaves balances unchanged.
 
 ## 0.2.3
 
