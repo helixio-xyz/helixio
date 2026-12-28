@@ -468,10 +468,19 @@ impl Book {
         let reporting = self.reporting_currency()?;
         let (mut ids, mut legs, mut values, mut bps) =
             (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-        for trade in &self.trades {
-            let own = self
-                .alone(trade, reporting)
-                .carry_roll_on(&markets, repo_spread)?;
+        // Every trade's values and DV01 from whole-book passes. Where one
+        // refuses, each trade is valued alone and reports its own failure.
+        let together = self.carry_values(&markets).ok().zip(
+            reporting.and_then(|reporting| self.dv01_by_trade(&markets.today, reporting).ok()),
+        );
+        for (i, trade) in self.trades.iter().enumerate() {
+            let alone = self.alone(trade, reporting);
+            let own = match &together {
+                Some((values, dv01)) => {
+                    alone.carry_roll_from(&markets, repo_spread, &values.at(i), || Ok(dv01[i]))?
+                }
+                None => alone.carry_roll_on(&markets, repo_spread)?,
+            };
             for (leg, value) in &own.legs {
                 ids.push(trade.id.clone());
                 legs.push(leg.label().to_owned());
@@ -534,34 +543,71 @@ impl Book {
         markets: &HorizonMarkets,
         repo_spread: f64,
     ) -> Result<CarryRollReport, BookPnlError> {
+        self.carry_roll_from(markets, repo_spread, &self.carry_values(markets)?, || {
+            Ok(self
+                .report_on(&markets.today, &[presets::DV01])
+                .map_err(BookPnlError::Risk)?
+                .iter()
+                .map(|row| row.value)
+                .sum())
+        })
+    }
+
+    /// Each trade's value on each of the three markets.
+    fn carry_values(&self, markets: &HorizonMarkets) -> Result<CarryValues, PricingError> {
+        Ok(CarryValues {
+            today: self.amounts_on(&markets.today)?,
+            realised: self.amounts_on(&markets.realised)?,
+            static_curve: self.amounts_on(&markets.static_curve)?,
+        })
+    }
+
+    /// Each trade's own DV01 in `reporting` on `market`.
+    fn dv01_by_trade(
+        &self,
+        market: &MarketContext,
+        reporting: Currency,
+    ) -> Result<Vec<f64>, RiskError> {
+        self.risk_by_trade(market, reporting, |npv, risk| {
+            let rows = super::rows_of(&[presets::DV01.into()], &self.scales, market, npv, risk)?;
+            Ok(rows.iter().map(|row| row.value).sum())
+        })
+    }
+
+    /// The carry and roll of this book on `markets`, from its trades'
+    /// `values` there and its `dv01` today.
+    fn carry_roll_from(
+        &self,
+        markets: &HorizonMarkets,
+        repo_spread: f64,
+        values: &CarryValues,
+        dv01: impl FnOnce() -> Result<f64, BookPnlError>,
+    ) -> Result<CarryRollReport, BookPnlError> {
         let HorizonMarkets {
             today,
             realised,
-            static_curve,
+            static_curve: _,
             held,
         } = markets;
         let as_of = today.reference_date();
         let horizon = realised.reference_date();
-        let now = self.npv_on(today)?;
-        let on_realised = self.npv_on(realised)?;
-        let on_static = self.npv_on(static_curve)?;
+        // Folded from zero in booking order, as a book's value is.
+        let folded = |amounts: &[f64]| amounts.iter().fold(0.0, |total, amount| total + amount);
+        let now = folded(&values.today);
+        let on_realised = folded(&values.realised);
+        let on_static = folded(&values.static_curve);
         let cash = self.cash_paid(today, horizon, None)?;
-        let (funding, mut assumed) = self.funding_cost(today, horizon, repo_spread)?;
+        let (funding, mut assumed) =
+            self.funding_cost(today, &values.today, horizon, repo_spread)?;
         // A bullet bond carries at its yield, not on forwards realised: its
         // value at the horizon is read at today's yield, and that reading
         // stands in for its forwards-realised one in both carry and roll.
-        let (realised_bonds, yield_held_bonds, unheld) =
-            self.yield_held(today, realised, horizon)?;
+        let (realised_bonds, yield_held_bonds, unheld) = self.yield_held(today, values, horizon)?;
         assumed.extend(unheld);
         let carried = on_realised - realised_bonds + yield_held_bonds;
         let carry = carried - now - funding;
         let roll = on_static - carried;
-        let dv01 = self
-            .report_on(today, &[presets::DV01])
-            .map_err(BookPnlError::Risk)?
-            .iter()
-            .map(|row| row.value)
-            .sum::<f64>();
+        let dv01 = dv01()?;
         Ok(CarryRollReport {
             as_of,
             horizon,
@@ -589,7 +635,7 @@ impl Book {
     fn yield_held(
         &self,
         today: &MarketContext,
-        realised: &MarketContext,
+        values: &CarryValues,
         horizon: Date,
     ) -> Result<(f64, f64, Vec<String>), BookPnlError> {
         use crate::statics::calc_methods::YieldQuoteConvention;
@@ -597,7 +643,7 @@ impl Book {
         let reporting = self.reporting_currency()?;
         let as_of = today.reference_date();
         let (mut on_realised, mut at_yield, mut unheld) = (0.0, 0.0, Vec::new());
-        for trade in &self.trades {
+        for (i, trade) in self.trades.iter().enumerate() {
             if !is_cash_bond(&trade.instrument) {
                 continue;
             }
@@ -614,10 +660,14 @@ impl Book {
                 }
             };
             let currency = trade.instrument.currency();
-            let mut one = self.alone(trade, reporting);
-            on_realised += one.npv_on(realised).map_err(named)?;
-            one.reporting = Some(currency);
-            let own = one.npv_on(today).map_err(named)?;
+            on_realised += values.realised[i];
+            let own = if reporting == Some(currency) {
+                values.today[i]
+            } else {
+                self.alone(trade, Some(currency))
+                    .npv_on(today)
+                    .map_err(named)?
+            };
             let units = trade.quantity * bullet.face / 100.0;
             if units == 0.0 {
                 continue;
@@ -662,19 +712,26 @@ impl Book {
     fn funding_cost(
         &self,
         today: &MarketContext,
+        values: &[f64],
         horizon: Date,
         repo_spread: f64,
     ) -> Result<(f64, Vec<String>), BookPnlError> {
-        let reporting = self.reporting_currency()?;
         let as_of = today.reference_date();
         let tau = DayCountFraction::Act365Fixed.year_fraction(as_of, horizon);
         let mut cost = 0.0;
         let mut assumed: Vec<String> = Vec::new();
-        for trade in &self.trades {
+        // One reading per currency: the horizon and the spread are the same
+        // for every bond.
+        let mut financing: Vec<(Currency, f64)> = Vec::new();
+        for (trade, pv) in self.trades.iter().zip(values) {
             if !is_cash_bond(&trade.instrument) {
                 continue;
             }
             let currency = trade.instrument.currency();
+            if let Some((_, financed)) = financing.iter().find(|(c, _)| *c == currency) {
+                cost += pv * (1.0 / financed - 1.0);
+                continue;
+            }
             let code = currency.to_string();
             let financed = if today.holds_term(&CurveId::Repo(code.clone())) {
                 today.repo_discount(&code, horizon)?
@@ -689,8 +746,7 @@ impl Book {
                 }
                 1.0 / (1.0 / base + repo_spread * tau)
             };
-            let one = self.alone(trade, reporting);
-            let pv = one.npv_on(today).map_err(|e| e.in_trade(&trade.id))?;
+            financing.push((currency, financed));
             cost += pv * (1.0 / financed - 1.0);
         }
         Ok((cost, assumed))
@@ -763,6 +819,25 @@ impl Book {
             self.market = kept;
         }
         result
+    }
+}
+
+/// Each trade's value in the book's reporting currency, in booking order, on
+/// the three markets a carry and roll reads.
+struct CarryValues {
+    today: Vec<f64>,
+    realised: Vec<f64>,
+    static_curve: Vec<f64>,
+}
+
+impl CarryValues {
+    /// The values of the trade at `i` alone.
+    fn at(&self, i: usize) -> CarryValues {
+        CarryValues {
+            today: vec![self.today[i]],
+            realised: vec![self.realised[i]],
+            static_curve: vec![self.static_curve[i]],
+        }
     }
 }
 

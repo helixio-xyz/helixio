@@ -1218,8 +1218,9 @@ impl PyBook {
     ///
     /// A report that asks for no derivative — `"npv"` alone — is the plain
     /// valuation: nothing is recorded, and the value is `npv()` to the bit.
-    /// A book of more than 256 trades is risked in blocks of that many,
-    /// spread over the machine's cores. Its value is still `npv()` to the
+    /// A book of more than 256 trades is risked in blocks of up to that many,
+    /// spread over the machine's cores; trades valued on a lattice, a tree or
+    /// a finite pool fill a block sooner. Its value is still `npv()` to the
     /// bit and its derivatives are the same on any machine and any number of
     /// threads; they agree with a single pass over the whole book to
     /// rounding (twelve digits), not to the bit.

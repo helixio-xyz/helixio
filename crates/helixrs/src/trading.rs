@@ -50,6 +50,7 @@ mod risk_blocks;
 mod risk_pool;
 mod scenario;
 mod settlement;
+mod workload;
 pub(crate) use incremental::Dependency;
 pub use incremental::{BookCache, ScenarioPool};
 pub use risk_pool::RiskPool;
@@ -384,11 +385,16 @@ impl BookMeta {
 /// probe's is not.
 const PROBE_LIMIT: usize = 32;
 
-/// The fewest trades worth a thread of their own in a passive book valuation.
-///
-/// Amortize startup over thousands of cheap swap valuations. Smaller books
-/// stay on the calling thread until there is work for two full blocks.
-const TRADES_PER_WORKER: usize = 4096;
+/// The least work worth a thread of its own in a book valuation without a
+/// recording, in swaps as [`workload::cost`] counts a trade: about a
+/// millisecond, some tens of times what starting the thread costs. A smaller
+/// book stays on the calling thread until there is work for two.
+const WORK_PER_WORKER: usize = 1024;
+
+/// The work one claimed span of a threaded valuation holds. Four to a
+/// worker's least share, so a slow core or a dear trade holds up one span and
+/// not a whole share of the book.
+const WORK_PER_SPAN: usize = WORK_PER_WORKER / 4;
 
 /// Brent halves the bracket at worst; a lognormal bracket of five vols to a
 /// 1e-12 step is under fifty halvings.
@@ -851,67 +857,71 @@ impl Book {
     pub fn npv_by_trade_on(&self, market: &MarketContext) -> Result<Records, PricingError> {
         let pnl = self.reporting_currency()?;
         let lifted = market.lift::<f64>();
-        let view = market.view(&lifted)?;
+        // Checked once here, so an empty book on a market no view can be
+        // taken of refuses as a full one does.
+        market.view(&lifted)?;
         let n = self.trades.len();
-        let (mut ids, mut ccys, mut local, mut converted) = (
-            Vec::with_capacity(n),
-            Vec::with_capacity(n),
-            Vec::with_capacity(n),
-            Vec::with_capacity(n),
-        );
-        // One resolution per distinct set of risk factors, found as
-        // `npv_with` finds it: a probe while the keys are few, an index once
-        // they pass `PROBE_LIMIT`.
-        let mut resolved: Vec<crate::market::context::PricingView<'_, f64>> = Vec::new();
-        let mut at_key: HashMap<RiskFactors<'_>, usize> = HashMap::new();
-        let mut rates: Vec<(Currency, Currency, f64)> = Vec::new();
-        // The book's kept keys, as `npv_with` routes by them: a key's first
-        // trade declares and resolves it, the rest take its view by number.
         let groups = self
             .key_groups
             .get_or_init(|| KeyGroups::of(&self.trades))
             .as_ref();
-        for (i, trade) in self.trades.iter().enumerate() {
-            let named = |e: PricingError| e.in_trade(&trade.id);
-            let at = if let Some(groups) = groups {
-                let key = groups.of[i] as usize;
-                if key == resolved.len() {
-                    let factors = trade.risk_factors().map_err(named)?;
-                    resolved.push(view.resolve(&factors).map_err(named)?);
+        // Each span's local and converted values. The rates a thread has
+        // read stay with it from span to span.
+        let work = |rates: &mut Vec<(Currency, Currency, f64)>, span: std::ops::Range<usize>| {
+            let view = market.view(&lifted)?;
+            // One resolution per distinct set of risk factors, found as
+            // `npv_with` finds it: by the book's kept key where there is one,
+            // else a probe while the keys are few and an index once they
+            // pass `PROBE_LIMIT`.
+            let mut resolved: Vec<crate::market::context::PricingView<'_, f64>> = Vec::new();
+            let mut at_key: HashMap<RiskFactors<'_>, usize> = HashMap::new();
+            let mut slots: Option<Vec<usize>> = None;
+            let mut values = Vec::with_capacity(span.len());
+            for i in span {
+                let trade = &self.trades[i];
+                let named = |e: PricingError| e.in_trade(&trade.id);
+                let at = if let Some(groups) = groups {
+                    let key = groups.of[i] as usize;
+                    Self::kept_key_view(trade, key, &view, &mut resolved, &mut slots)?
+                } else {
+                    Self::resolve_probed(trade, &view, &mut resolved, &mut at_key)?
+                };
+                let pv = trade.npv(&resolved[at]).map_err(named)?;
+                let currency = trade.instrument.currency();
+                // `pnl` is `None` only for an empty book, which has no trade here.
+                let pnl = pnl.unwrap_or(currency);
+                if currency == pnl {
+                    values.push((pv, pv));
+                    continue;
                 }
-                key
-            } else {
-                Self::resolve_probed(trade, &view, &mut resolved, &mut at_key)?
-            };
-            let pv = trade.npv(&resolved[at]).map_err(named)?;
-            let currency = trade.instrument.currency();
-            // `pnl` is `None` only for an empty book, which has no trade here.
-            let pnl = pnl.unwrap_or(currency);
-            ids.push(trade.id.clone());
-            ccys.push(currency.code().to_owned());
-            local.push(pv);
-            if currency == pnl {
-                converted.push(pv);
-                continue;
+                // Today's rate per (currency, collateral) pair, read once per
+                // pair: it depends on nothing else.
+                let collateral =
+                    crate::market::store::collateral_currency_of(&trade.instrument, currency);
+                let known = rates
+                    .iter()
+                    .find(|(c, k, _)| *c == currency && *k == collateral)
+                    .map(|&(_, _, rate)| rate);
+                let rate = if let Some(rate) = known {
+                    rate
+                } else {
+                    let rate =
+                        converted_today(market, 1.0, currency, pnl, collateral).map_err(named)?;
+                    rates.push((currency, collateral, rate));
+                    rate
+                };
+                values.push((pv, pv * rate));
             }
-            // Today's rate per (currency, collateral) pair, read once per
-            // pair: it depends on nothing else.
-            let collateral =
-                crate::market::store::collateral_currency_of(&trade.instrument, currency);
-            let known = rates
-                .iter()
-                .find(|(c, k, _)| *c == currency && *k == collateral)
-                .map(|&(_, _, rate)| rate);
-            let rate = if let Some(rate) = known {
-                rate
-            } else {
-                let rate =
-                    converted_today(market, 1.0, currency, pnl, collateral).map_err(named)?;
-                rates.push((currency, collateral, rate));
-                rate
-            };
-            converted.push(pv * rate);
-        }
+            Ok(values)
+        };
+        let values = self.in_spans(market.as_of(), self.workers(market.as_of()), Vec::new, work)?;
+        let (local, converted) = values.into_iter().flatten().unzip();
+        let ids = self.trades.iter().map(|t| t.id.clone()).collect();
+        let ccys = self
+            .trades
+            .iter()
+            .map(|t| t.instrument.currency().code().to_owned())
+            .collect();
         let pnl = pnl.map_or_else(String::new, |c| c.code().to_owned());
         Ok(Records::new(vec![
             ("trade", Column::Text(ids)),
@@ -953,72 +963,113 @@ impl Book {
             return Ok(R::additive_identity());
         };
         let mut total = R::additive_identity();
-        let workers = self.workers_for::<R>();
-        let keys = self
-            .key_groups
-            .get_or_init(|| KeyGroups::of(&self.trades))
-            .as_ref()
-            .map(|groups| groups.of.as_slice());
+        // A recording mode writes to its own thread's tape, and a span valued
+        // elsewhere would record nothing.
+        let workers = if records_nothing::<R>() {
+            self.workers(view.market().as_of())
+        } else {
+            1
+        };
         if workers == 1 {
-            Self::value_trades(&self.trades, keys, view, reporting, |amount| {
+            Self::value_trades(&self.trades, self.kept_keys(), view, reporting, |amount| {
                 total = total + amount;
             })?;
             return Ok(total);
         }
-        // A passive valuation of a large book: the trades are independent, so
-        // they are valued in blocks, each thread on a view of its own over the
-        // caller's market and lift, and summed here in booking order. The
-        // total is the serial fold's, bit for bit, whatever the thread count,
-        // and an error is the earliest trade's.
-        let (market, lifted) = (view.market(), view.lifted());
-        let per_worker = self.trades.len().div_ceil(workers);
-        let blocks: Vec<Result<Vec<R>, PricingError>> = std::thread::scope(|scope| {
-            let handles: Vec<_> = self
-                .trades
-                .chunks(per_worker)
-                .enumerate()
-                .map(|(b, block)| {
-                    // The block's own stretch of the book's kept keys.
-                    let keys = keys.map(|of| &of[b * per_worker..b * per_worker + block.len()]);
-                    scope.spawn(move || {
-                        let view = market.view(lifted)?;
-                        let mut amounts = Vec::with_capacity(block.len());
-                        Self::value_trades(block, keys, &view, reporting, |amount| {
-                            amounts.push(amount);
-                        })?;
-                        Ok(amounts)
-                    })
-                })
-                .collect();
-            handles
-                .into_iter()
-                .map(|h| {
-                    h.join()
-                        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-                })
-                .collect()
-        });
-        for block in blocks {
-            for amount in block? {
+        // The total is the serial fold's, bit for bit, whatever the thread
+        // count, and an error is the earliest trade's.
+        for amounts in self.amounts_in_spans(view, reporting, workers)? {
+            for amount in amounts {
                 total = total + amount;
             }
         }
         Ok(total)
     }
 
-    /// How many threads value this book in mode `R`: one unless the mode is
-    /// passive `f64` — a recording mode writes to its own thread's tape, and
-    /// a block valued elsewhere would record nothing — and otherwise what the
-    /// machine offers, at no more than one per [`TRADES_PER_WORKER`] trades.
-    fn workers_for<R: Scalar>(&self) -> usize {
-        // Below two full blocks the valuation is always serial. Avoid probing
+    /// Each trade's value in the reporting currency against `market`, in
+    /// booking order: what [`npv_on`](Self::npv_on) sums. Empty for an empty
+    /// book.
+    fn amounts_on(&self, market: &MarketContext) -> Result<Vec<f64>, PricingError> {
+        let lifted = market.lift::<f64>();
+        let view = market.view(&lifted)?;
+        let Some(reporting) = self.reporting_currency()? else {
+            return Ok(Vec::new());
+        };
+        let spans = self.amounts_in_spans(&view, reporting, self.workers(market.as_of()))?;
+        Ok(spans.concat())
+    }
+
+    /// The trades' values in `reporting`, a span of the book at a time over
+    /// `workers` threads, each span on a view of its own over the caller's
+    /// market and lift.
+    fn amounts_in_spans<R: Scalar>(
+        &self,
+        view: &MarketView<'_, R>,
+        reporting: Currency,
+        workers: usize,
+    ) -> Result<Vec<Vec<R>>, PricingError> {
+        let (market, lifted) = (view.market(), view.lifted());
+        let keys = self.kept_keys();
+        self.in_spans(
+            market.as_of(),
+            workers,
+            || (),
+            |(), span| {
+                let view = market.view(lifted)?;
+                let mut amounts = Vec::with_capacity(span.len());
+                Self::value_trades(
+                    &self.trades[span.clone()],
+                    keys.map(|of| &of[span]),
+                    &view,
+                    reporting,
+                    |amount| amounts.push(amount),
+                )?;
+                Ok(amounts)
+            },
+        )
+    }
+
+    /// `work` over the whole book: one span on one thread, else spans of
+    /// about [`WORK_PER_SPAN`] claimed by `workers` threads, each with a
+    /// state of its own. In booking order, or the earliest span's failure.
+    fn in_spans<S, T: Send>(
+        &self,
+        as_of: Option<Date>,
+        workers: usize,
+        fresh: impl Fn() -> S + Sync,
+        work: impl Fn(&mut S, std::ops::Range<usize>) -> Result<T, PricingError> + Sync,
+    ) -> Result<Vec<T>, PricingError> {
+        if workers == 1 {
+            return Ok(vec![work(&mut fresh(), 0..self.trades.len())?]);
+        }
+        let spans = workload::valuation_spans(&self.trades, WORK_PER_SPAN, as_of);
+        workload::in_order(spans.len(), workers, &mut fresh(), &fresh, |state, i| {
+            work(state, spans[i].clone())
+        })
+    }
+
+    /// Each trade's kept key, where the book's keys could be kept.
+    fn kept_keys(&self) -> Option<&[u32]> {
+        self.key_groups
+            .get_or_init(|| KeyGroups::of(&self.trades))
+            .as_ref()
+            .map(|groups| groups.of.as_slice())
+    }
+
+    /// How many threads value this book without a recording: what the machine
+    /// offers, at no more than one per [`WORK_PER_WORKER`] of work or per
+    /// trade.
+    fn workers(&self, as_of: Option<Date>) -> usize {
+        let work: usize = self.trades.iter().map(|t| workload::cost(t, as_of)).sum();
+        let shares = (work / WORK_PER_WORKER).min(self.trades.len());
+        // Below two shares the valuation is always serial. Avoid probing
         // CPU quotas in that path: reading Linux cgroup limits can allocate.
-        let blocks = self.trades.len() / TRADES_PER_WORKER;
-        if blocks < 2 || std::any::TypeId::of::<R>() != std::any::TypeId::of::<f64>() {
+        if shares < 2 {
             return 1;
         }
-        let offered = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-        offered.min(blocks)
+        std::thread::available_parallelism()
+            .map_or(1, std::num::NonZero::get)
+            .min(shares)
     }
 
     /// Each of `trades`' values in the reporting currency, handed to `take`
@@ -1212,9 +1263,11 @@ impl Book {
     /// never paying for growth twice. A caller that wants to own the tape
     /// uses [`risk_with`](Self::risk_with).
     ///
-    /// **A book of more than 256 trades is risked in blocks.** Past one
-    /// block the book is cut into consecutive blocks of that many trades,
-    /// each a pass of its own on its own tape, spread over the machine's
+    /// **A book of more than 256 trades is risked in blocks**, and a smaller
+    /// one where it holds trades valued on a lattice, a tree or a finite
+    /// pool, whose recordings are hundreds of times a swap's. The book is cut
+    /// into consecutive blocks of up to 256 trades, fewer where such trades
+    /// fill one sooner, each a pass of its own on its own tape, spread over the machine's
     /// cores; the value is every trade's amount folded in booking order and
     /// the vector is the blocks' adjoints added in block order. The value is
     /// the passive value to the bit at any size. The derivatives are a
@@ -1223,6 +1276,8 @@ impl Book {
     /// single recording to rounding, not to the bit. A book of one block or
     /// fewer is that single recording exactly. The calling thread's share
     /// runs on its warm tape; each other worker's tape lives for the call.
+    /// Blocks of model trades wait for one another where recording them
+    /// together would take more than about a gibibyte.
     ///
     /// # Errors
     /// [`RiskError`] from the valuation or the read-back; where several
@@ -1232,7 +1287,8 @@ impl Book {
     /// If another recording is already open on this thread, including a
     /// re-entrant `risk` from inside a valuation.
     pub fn risk_on(&self, market: &MarketContext) -> Result<(f64, RiskVector), RiskError> {
-        if self.trades.len() <= risk_blocks::RISK_BLOCK {
+        let first = workload::block_from(&self.trades, 0, risk_blocks::RISK_BLOCK, market.as_of());
+        if first.span.end == self.trades.len() {
             with_warm_tape(|tape| self.risk_with(market, tape))
         } else {
             self.risk_in_blocks(market, None)
@@ -1923,21 +1979,15 @@ impl Book {
         // in. Anything it cannot answer, a failure included, is left to the
         // trade-by-trade passes below, which report it themselves.
         let requests: Vec<Request> = measures.iter().map(|m| (*m).into()).collect();
-        let derivative = requests.iter().any(|r| !matches!(r.measure, Measure::Npv));
-        if derivative
-            && in_one_pass(&requests).is_ok()
+        if in_one_pass(&requests).is_ok()
             && let Ok(Some(reporting)) = self.reporting_currency()
-            && let Ok(by_trade) = self.risk_by_trade(&market, reporting, |npv, risk| {
-                rows_of(&requests, &self.scales, &market, npv, risk)
-            })
+            && let Ok(by_trade) = self.rows_by_trade(&market, reporting, &requests)
         {
             for (trade, own) in self.trades.iter().zip(by_trade) {
                 ids.extend(std::iter::repeat_n(trade.id.clone(), own.len()));
                 rows.extend(own);
             }
-            let mut columns = vec![("trade", Column::Text(ids))];
-            columns.extend(report_records(&rows).iter().cloned());
-            return Ok(Records::new(columns));
+            return Ok(by_trade_records(ids, &rows));
         }
         for trade in &self.trades {
             let own = self
@@ -1946,9 +1996,26 @@ impl Book {
             ids.extend(std::iter::repeat_n(trade.id.clone(), own.len()));
             rows.extend(own);
         }
-        let mut columns = vec![("trade", Column::Text(ids))];
-        columns.extend(report_records(&rows).iter().cloned());
-        Ok(Records::new(columns))
+        Ok(by_trade_records(ids, &rows))
+    }
+
+    /// Each trade's rows of `requests` in `reporting`: from the values alone
+    /// where no measure is a derivative, else from one risk pass a block.
+    fn rows_by_trade(
+        &self,
+        market: &MarketContext,
+        reporting: Currency,
+        requests: &[Request],
+    ) -> Result<Vec<Vec<Row>>, RiskError> {
+        let rows = |npv, risk: &RiskVector| rows_of(requests, &self.scales, market, npv, risk);
+        if requests.iter().any(|r| !matches!(r.measure, Measure::Npv)) {
+            return self.risk_by_trade(market, reporting, rows);
+        }
+        let none = RiskVector::default();
+        self.amounts_on(market)?
+            .into_iter()
+            .map(|npv| rows(npv, &none))
+            .collect()
     }
 
     /// The one flat volatility the book's options reprice to `premium` at,
@@ -2024,6 +2091,13 @@ impl Book {
     }
 }
 
+/// A report's `rows` under a leading column of their trades' `ids`.
+fn by_trade_records(ids: Vec<String>, rows: &[Row]) -> Records {
+    let mut columns = vec![("trade", Column::Text(ids))];
+    columns.extend(report_records(rows));
+    Records::new(columns)
+}
+
 /// Whether `given` asks for everything `current` does.
 fn demand_covers(
     given: &crate::market::source::Demand,
@@ -2045,6 +2119,17 @@ fn demand_covers(
             .iter()
             .all(|id| given.bond_quotes.contains(id))
         && current.credit.iter().all(|c| given.credit.contains(c))
+}
+
+/// Whether valuing in mode `R` writes to no tape, so any thread can do it: the
+/// passive mode, and the forward mode that carries its derivatives with it.
+fn records_nothing<R: Scalar>() -> bool {
+    use std::any::TypeId;
+    [
+        TypeId::of::<f64>(),
+        TypeId::of::<crate::qad::SecondOrderForward<f64>>(),
+    ]
+    .contains(&TypeId::of::<R>())
 }
 
 /// Runs `f` on this thread's warm tape: created on the first call, kept at
@@ -2214,6 +2299,82 @@ impl From<PricingError> for CreditBumpError {
     }
 }
 
+/// The trades declaring each credit identity, in booking order.
+type CreditReaders<'a> = HashMap<&'a crate::statics::credit_identity::CreditCurveId, Vec<usize>>;
+
+/// The values a credit bump moves, over the ones it does not.
+///
+/// A pricer reads the market through what its trade declares, so a trade that
+/// declares no curve under a credit identity is worth the same whatever that
+/// identity's curve, recovery or base correlation. Only the others are valued
+/// again under a bump; the total folds every trade's value in booking order,
+/// as the whole book's valuation does, and is that valuation to the bit.
+struct BumpedBook<'a> {
+    book: &'a Book,
+    market: &'a MarketContext,
+    /// The trades declaring each credit identity, in booking order, and every
+    /// trade's value on the unbumped market. Taken at the first bump.
+    /// `None` where either refuses, and the whole book is then valued under
+    /// each bump, reporting its own failure.
+    kept: std::cell::OnceCell<Option<(CreditReaders<'a>, Vec<f64>)>>,
+}
+
+impl<'a> BumpedBook<'a> {
+    fn new(book: &'a Book, market: &'a MarketContext) -> Self {
+        BumpedBook {
+            book,
+            market,
+            kept: std::cell::OnceCell::new(),
+        }
+    }
+
+    /// `(V(up) − V(down))/2`, the two markets differing from the base one
+    /// under `credit` alone.
+    fn half_difference(
+        &self,
+        credit: &crate::statics::credit_identity::CreditCurveId,
+        up: &MarketContext,
+        down: &MarketContext,
+    ) -> Result<f64, PricingError> {
+        let kept = self.kept.get_or_init(|| {
+            let mut readers = CreditReaders::new();
+            for (i, trade) in self.book.trades.iter().enumerate() {
+                let factors = trade.risk_factors().ok()?;
+                let named = factors.credit_entity.into_iter();
+                for id in named.chain(factors.credit_basket.into_iter().flatten()) {
+                    let trades = readers.entry(id).or_default();
+                    if trades.last() != Some(&i) {
+                        trades.push(i);
+                    }
+                }
+            }
+            Some((readers, self.book.amounts_on(self.market).ok()?))
+        });
+        let Some((readers, amounts)) = kept else {
+            return Ok((self.book.npv_on(up)? - self.book.npv_on(down)?) / 2.0);
+        };
+        let Some(moved) = readers.get(credit) else {
+            return Ok(0.0);
+        };
+        let affected = Book {
+            trades: moved.iter().map(|&i| self.book.trades[i].clone()).collect(),
+            reporting: self.book.reporting_currency()?,
+            ..Book::default()
+        };
+        let total = |bumped: &MarketContext| -> Result<f64, PricingError> {
+            let mut values = moved.iter().zip(affected.amounts_on(bumped)?).peekable();
+            let mut total = 0.0;
+            for (i, amount) in amounts.iter().enumerate() {
+                total += values
+                    .next_if(|(at, _)| **at == i)
+                    .map_or(*amount, |(_, v)| v);
+            }
+            Ok(total)
+        };
+        Ok((total(up)? - total(down)?) / 2.0)
+    }
+}
+
 /// The book's sensitivity to each credit index's base correlation: the
 /// central-difference value change `(V(ρ + h) − V(ρ − h))/2` for a parallel
 /// shift `h = bump` of every point on that index's skew, everything else
@@ -2234,6 +2395,7 @@ pub fn correlation_sensitivities(
     bump: f64,
 ) -> Result<Vec<(String, f64)>, CreditBumpError> {
     let mut rows = Vec::new();
+    let bumped = BumpedBook::new(book, market);
     for (index, curve) in market.base_correlations() {
         let shifted = |h: f64| -> Result<MarketContext, CreditBumpError> {
             let moved = curve
@@ -2247,7 +2409,7 @@ pub fn correlation_sensitivities(
                 .with_base_correlation(index.clone(), Arc::new(moved)))
         };
         let (up, down) = (shifted(bump)?, shifted(-bump)?);
-        let value = (book.npv_on(&up)? - book.npv_on(&down)?) / 2.0;
+        let value = bumped.half_difference(&index.clone().into(), &up, &down)?;
         rows.push((index.to_string(), value));
     }
     Ok(rows)
@@ -2275,6 +2437,7 @@ pub fn quote_held_recovery_sensitivities(
     bump: f64,
 ) -> Result<Vec<(String, f64)>, CreditBumpError> {
     let mut rows = Vec::new();
+    let bumped = BumpedBook::new(book, market);
     for (entity, _, recovery) in market.credit_curves() {
         let (Some(recovery), Some(refit)) = (recovery, market.survival_refit(&entity)) else {
             continue;
@@ -2299,7 +2462,7 @@ pub fn quote_held_recovery_sensitivities(
                 .with_credit_curve(entity.clone(), solved, Some(value)))
         };
         let (up, down) = (shifted(bump)?, shifted(-bump)?);
-        let value = (book.npv_on(&up)? - book.npv_on(&down)?) / 2.0;
+        let value = bumped.half_difference(&entity, &up, &down)?;
         rows.push((entity.to_string(), value));
     }
     Ok(rows)
@@ -2321,6 +2484,7 @@ pub fn recovery_sensitivities(
     bump: f64,
 ) -> Result<Vec<(String, f64)>, CreditBumpError> {
     let mut rows = Vec::new();
+    let book = BumpedBook::new(book, market);
     for (entity, curve, recovery) in market.credit_curves() {
         let Some(recovery) = recovery else {
             continue;
@@ -2338,7 +2502,7 @@ pub fn recovery_sensitivities(
                 .with_credit_curve(entity.clone(), Arc::clone(&curve), Some(value)))
         };
         let (up, down) = (bumped(bump)?, bumped(-bump)?);
-        let value = (book.npv_on(&up)? - book.npv_on(&down)?) / 2.0;
+        let value = book.half_difference(&entity, &up, &down)?;
         rows.push((entity.to_string(), value));
     }
     Ok(rows)

@@ -25,19 +25,21 @@
 //! swap template a caller names. Resolving a bond fetches the projection curve
 //! of its currency's reference index with its discount curve.
 
+use std::sync::Arc;
+
 use jiff::civil::Date;
 
 use crate::instruments::AnyInstrument;
 use crate::instruments::asset_swap::AssetSwap;
 use crate::instruments::bonds::{
     CallYieldError, Callability, CallableBond, FixedRateBond, YieldSolveError, convexity, dv01,
-    macaulay_duration, modified_duration, quoted_yield, yield_from_dirty_price,
+    macaulay_duration, modified_duration, quoted_yield, yield_from_dirty_price, yield_moments,
 };
 use crate::market::bond_readings::{BondReadingError, z_spread};
-use crate::market::context::PricingError;
+use crate::market::context::{Priceable, PricingError, PricingRiskFactors};
 use crate::market::frame::{Column, Records};
 use crate::market::source::SnapshotError;
-use crate::market::store::MarketContext;
+use crate::market::store::{LiftedMarket, MarketContext};
 use crate::products::{swap_builder_on_template, swap_index_code};
 use crate::statics::conventions::{Compounding, YieldBasis};
 use crate::statics::securities::{BondMeasure, BondStatic, CallKind, CallPrice, PriceBasis};
@@ -269,9 +271,12 @@ impl MarketContext {
             market = market.fetch_keys(&keys)?;
         }
 
+        // One market behind every handle, lifted once to price them all.
+        let market = Arc::new(market);
+        let lifted = market.lift::<f64>();
         stats
             .into_iter()
-            .map(|stat| MarketBond::on(market.clone(), stat))
+            .map(|stat| MarketBond::on(&market, &lifted, stat))
             .collect()
     }
 }
@@ -387,7 +392,8 @@ fn reference_index(currency: &str) -> Option<String> {
 pub struct MarketBond {
     stat: BondStatic,
     bond: FixedRateBond,
-    market: MarketContext,
+    /// Shared by every handle of one [`MarketContext::bonds`] call.
+    market: Arc<MarketContext>,
     as_of: Date,
     settlement: Date,
     dirty: f64,
@@ -395,8 +401,12 @@ pub struct MarketBond {
 
 impl MarketBond {
     /// The handle of `stat`'s bond on `market`, which holds its curve and
-    /// its quote or pinned spread.
-    fn on(market: MarketContext, stat: BondStatic) -> Result<Self, MarketBondError> {
+    /// its quote or pinned spread. `lifted` is `market`'s own lift.
+    fn on(
+        market: &Arc<MarketContext>,
+        lifted: &LiftedMarket<f64>,
+        stat: BondStatic,
+    ) -> Result<Self, MarketBondError> {
         let as_of = market.as_of().ok_or(MarketBondError::Undated)?;
         let bond = FixedRateBond::from_security(&stat).map_err(|e| {
             MarketBondError::Pricing(PricingError::MalformedDeclaration {
@@ -408,11 +418,13 @@ impl MarketBond {
         let keyed = AnyInstrument::Callable(Box::new(
             CallableBond::new(bond.clone(), Vec::new()).spread_by(stat.instrument_id.clone()),
         ));
-        let dirty = keyed.npv(&market)? * 100.0 / stat.face_amount;
+        let view = market.view(lifted)?;
+        let resolved = view.resolve(&keyed.risk_factors()?)?;
+        let dirty = Priceable::npv(&keyed, &resolved)? * 100.0 / stat.face_amount;
         Ok(MarketBond {
             stat,
             bond,
-            market,
+            market: Arc::clone(market),
             as_of,
             settlement,
             dirty,
@@ -765,6 +777,13 @@ impl MarketBond {
     /// [`MarketBondError::Yield`] as the yield to maturity;
     /// [`MarketBondError::Pricing`] where the market cannot price the swap.
     pub fn i_spread(&self, template: Option<&str>) -> Result<f64, MarketBondError> {
+        let par = self.restated_par(template)?;
+        Ok(self.basis_yield()? - par)
+    }
+
+    /// The reference swap's par rate, restated at the bond's yield frequency:
+    /// what the I-spread takes from the yield.
+    fn restated_par(&self, template: Option<&str>) -> Result<f64, MarketBondError> {
         let reference = Reference::of(&self.stat.currency, template)?;
         let swap = swap_builder_on_template(
             reference.spot(self.as_of),
@@ -778,8 +797,7 @@ impl MarketBond {
         .build()
         .map_err(PricingError::Curve)?;
         let par = swap.par_rate(&self.market)?;
-        let par = restated(par, reference.fixed_per_year(), self.basis());
-        Ok(self.basis_yield()? - par)
+        Ok(restated(par, reference.fixed_per_year(), self.basis()))
     }
 
     /// The par-par asset-swap spread of the bullet, bought at the handle's
@@ -823,12 +841,13 @@ impl MarketBond {
     /// # Errors
     /// [`MarketBondError::Pricing`] where no spread reprices `clean`.
     pub fn with_price(&self, clean: f64) -> Result<MarketBond, MarketBondError> {
-        let market = self.market.clone().with_bond_quote(
+        let market = MarketContext::clone(&self.market).with_bond_quote(
             &self.stat.instrument_id,
             clean,
             BondMeasure::CleanPrice,
         )?;
-        MarketBond::on(market, self.stat.clone())
+        let lifted = market.lift::<f64>();
+        MarketBond::on(&Arc::new(market), &lifted, self.stat.clone())
     }
 
     /// Every reading as one table row: `id`, `as_of`, `settlement`, `clean`,
@@ -880,25 +899,46 @@ pub fn readings(bonds: &[MarketBond]) -> Result<Records, MarketBondError> {
         clean.push(bond.clean());
         dirty.push(bond.dirty());
         accrued.push(bond.accrued());
-        yields.push(bond.quoted_yield()?);
-        to_maturity.push(bond.yield_to_maturity()?);
+        // Each yield is solved once and every reading taken at it. A bond
+        // with no call reads its yield to maturity as its yield to worst.
+        let called = !bond.calls().is_empty();
+        let ((date, y_worst), y_maturity) = if called {
+            (bond.yield_to_worst()?, bond.yield_to_maturity()?)
+        } else {
+            let y = bond.yield_to_maturity()?;
+            ((bond.bond.maturity(), y), y)
+        };
+        yields.push(y_worst);
+        to_maturity.push(y_maturity);
         z.push(bond.z_spread()?);
-        dv.push(bond.dv01()?);
-        modified.push(bond.modified_duration()?);
-        macaulay.push(bond.macaulay_duration()?);
-        convex.push(bond.convexity()?);
+        let y = if bond.bond.quote_method.is_none() {
+            y_maturity
+        } else {
+            bond.basis_yield()?
+        };
+        let moments = yield_moments(&bond.bond, y, bond.settlement, bond.basis());
+        dv.push(moments.dv01());
+        modified.push(moments.modified_duration());
+        macaulay.push(macaulay_duration(
+            &bond.bond,
+            y,
+            bond.settlement,
+            bond.basis(),
+        ));
+        convex.push(moments.convexity());
         let call = bond.call_date();
         call_date.push(call);
         to_call.push(match call {
-            Some(_) => bond.yield_to_call()?,
+            Some(_) if called => bond.yield_to_call()?,
+            // Its call is its switch to floating, which it is read to.
+            Some(_) => y_maturity,
             None => f64::NAN,
         });
-        let (date, y) = bond.yield_to_worst()?;
         worst_date.push(Some(date));
-        worst.push(y);
+        worst.push(y_worst);
         let referenced = reference_swap(&bond.stat.currency).is_some();
         i.push(if referenced {
-            bond.i_spread(None)?
+            y - bond.restated_par(None)?
         } else {
             f64::NAN
         });

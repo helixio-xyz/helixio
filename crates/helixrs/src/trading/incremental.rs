@@ -76,6 +76,11 @@ impl BookCache {
                 ccy,
                 |x| amounts.push(x),
             )?;
+            // A block of the risk pass ends a group whatever the next holds.
+            let mut starts_block = vec![false; book.trades.len()];
+            for block in book.risk_spans(&base) {
+                starts_block[block.span.start] = true;
+            }
             for (i, t) in book.trades.iter().enumerate() {
                 let f = t.risk_factors()?;
                 let curves = f.curves();
@@ -107,7 +112,7 @@ impl BookCache {
                 if let Some(pair) = f.fx_vol {
                     deps.push(Dependency::Vol(pair));
                 }
-                if !i.is_multiple_of(super::risk_blocks::RISK_BLOCK) && deps == previous {
+                if !starts_block[i] && deps == previous {
                     ends[i - 1] = false;
                 }
                 for key in &deps {

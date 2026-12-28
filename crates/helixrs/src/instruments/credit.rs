@@ -1734,6 +1734,15 @@ impl crate::instruments::Product for CdoTranche {
     fn legs(&self) -> Option<Vec<&crate::cashflows::legs::Leg>> {
         None
     }
+
+    fn model_nodes(&self, _as_of: jiff::civil::Date) -> usize {
+        // Two caps on a 128-node factor grid at every premium date, a default
+        // count recording about a fifth of what a lattice node does.
+        self.names.map_or(0, |names| {
+            let dates = self.cds.premium.coupons().len();
+            2 * 128 * (names as usize + 1) * dates / 5
+        })
+    }
 }
 
 impl CdoTranche {

@@ -492,16 +492,16 @@ impl PyMarket {
     /// the four.
     fn with_bond_quote(
         &self,
+        py: Python<'_>,
         id: &str,
         value: f64,
         measure: crate::vocab::Named<helixrs::statics::securities::BondMeasure>,
     ) -> PyResult<Self> {
         let measure = measure.value();
+        let market = &self.inner;
         Ok(Self {
-            inner: self
-                .inner
-                .clone()
-                .with_bond_quote(id, value, measure)
+            inner: py
+                .detach(|| market.clone().with_bond_quote(id, value, measure))
                 .map_err(err)?,
         })
     }
@@ -621,7 +621,7 @@ impl PyMarket {
                     object.get_type().qualname()?
                 )));
             }
-            self.inner.with_securities_from(&ids, &source, quotes)
+            py.detach(|| self.inner.with_securities_from(&ids, &source, quotes))
         } else {
             let port = self
                 .inner
@@ -633,7 +633,7 @@ impl PyMarket {
                          a data source with a securities(ask) method",
                     )
                 })?;
-            self.inner.with_securities_from(&ids, port, quotes)
+            py.detach(|| self.inner.with_securities_from(&ids, port, quotes))
         };
         Ok(Self {
             inner: filled.map_err(|e| securities::fill_err(py, &e))?,
@@ -976,8 +976,8 @@ impl PyMarket {
     ) -> PyResult<f64> {
         let id = credit_id(reference)?;
         let tenor = tenor.0;
-        self.inner
-            .quoted_to_upfront_using(
+        py.detach(|| {
+            self.inner.quoted_to_upfront_using(
                 &id,
                 tenor,
                 spread,
@@ -985,7 +985,8 @@ impl PyMarket {
                 recovery,
                 &helixrs::CalibrationOptions::default(),
             )
-            .map_err(|e| credit_quote_err(py, e))
+        })
+        .map_err(|e| credit_quote_err(py, e))
     }
 
     /// The quoted (conventional) spread an `upfront` means for the standard
@@ -1004,8 +1005,8 @@ impl PyMarket {
     ) -> PyResult<f64> {
         let id = credit_id(reference)?;
         let tenor = tenor.0;
-        self.inner
-            .upfront_to_quoted_using(
+        py.detach(|| {
+            self.inner.upfront_to_quoted_using(
                 &id,
                 tenor,
                 upfront,
@@ -1013,7 +1014,8 @@ impl PyMarket {
                 recovery,
                 &helixrs::CalibrationOptions::default(),
             )
-            .map_err(|e| credit_quote_err(py, e))
+        })
+        .map_err(|e| credit_quote_err(py, e))
     }
 
     /// Pins `curve` as the index-level curve for inflation `index`.
@@ -2576,9 +2578,10 @@ impl PyMarket {
     /// against it, and it lifts to the base's parameter vector, so a risk
     /// vector taken under a scenario lines up with the base's row for row.
     /// The receiver is untouched.
-    pub(crate) fn under(&self, scenario: &PyScenario) -> PyResult<Self> {
+    pub(crate) fn under(&self, py: Python<'_>, scenario: &PyScenario) -> PyResult<Self> {
+        let (market, scenario) = (&self.inner, &scenario.inner);
         Ok(Self {
-            inner: self.inner.under(&scenario.inner).map_err(scenario_err)?,
+            inner: py.detach(|| market.under(scenario)).map_err(scenario_err)?,
         })
     }
 }

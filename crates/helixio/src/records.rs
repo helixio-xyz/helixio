@@ -739,19 +739,23 @@ impl PyRecords {
     ///
     /// Raises:
     /// `OSError` if the file cannot be written.
-    fn to_csv(&self, path: &str) -> PyResult<()> {
+    fn to_csv(&self, py: Python<'_>, path: &str) -> PyResult<()> {
         let mut out = self.columns().join(",");
-        out.push('\n');
-        for row in 0..self.__len__() {
-            let cells: Vec<String> = self
-                .inner
-                .iter()
-                .map(|(_, c)| cell_to_csv(c, row))
-                .collect();
-            out.push_str(&cells.join(","));
+        let rows = self.__len__();
+        let records = &self.inner;
+        py.detach(|| {
             out.push('\n');
-        }
-        fs::write(path, out)?;
+            for row in 0..rows {
+                for (at, (_, column)) in records.iter().enumerate() {
+                    if at > 0 {
+                        out.push(',');
+                    }
+                    out.push_str(&cell_to_csv(column, row));
+                }
+                out.push('\n');
+            }
+            fs::write(path, out)
+        })?;
         Ok(())
     }
 }

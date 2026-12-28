@@ -590,43 +590,57 @@ pub(super) fn held_curves(market: &MarketContext) -> Vec<CurveId> {
 /// columns read by position are the same with or without them.
 #[must_use]
 pub fn report_records(rows: &[Row]) -> Records {
+    // A ladder's rows sit on one measure, scale and curve for as long as the
+    // ladder runs, so each is spelled where it changes and copied between.
+    let measures = spelled(rows.iter().map(|r| r.measure), |m| m.name());
+    let labels = rows
+        .iter()
+        .zip(&measures)
+        .map(|(r, measure)| match r.label.to_string() {
+            label if label.is_empty() => measure.to_lowercase(),
+            label => label,
+        })
+        .collect();
     Records::new(vec![
-        (
-            "measure",
-            Column::Text(rows.iter().map(|r| r.measure.name()).collect()),
-        ),
-        (
-            "label",
-            Column::Text(
-                rows.iter()
-                    .map(|r| match r.label.to_string() {
-                        label if label.is_empty() => r.measure.name().to_lowercase(),
-                        label => label,
-                    })
-                    .collect(),
-            ),
-        ),
+        ("measure", Column::Text(measures)),
+        ("label", Column::Text(labels)),
         (
             "value",
             Column::Number(rows.iter().map(|r| r.value).collect()),
         ),
         (
             "scale",
-            Column::Text(rows.iter().map(|r| r.scale.to_string()).collect()),
+            Column::Text(spelled(rows.iter().map(|r| r.scale), ToString::to_string)),
         ),
         (
             "curve",
-            Column::Text(
-                rows.iter()
-                    .map(|r| r.label.curve().map_or_default(ToString::to_string))
-                    .collect(),
-            ),
+            Column::Text(spelled(rows.iter().map(|r| r.label.curve()), |curve| {
+                curve.map_or_default(ToString::to_string)
+            })),
         ),
         (
             "date",
             Column::Date(rows.iter().map(|r| r.label.date()).collect()),
         ),
     ])
+}
+
+/// Each of `items` as `spell` writes it, written once per run of equals.
+fn spelled<T: PartialEq>(
+    items: impl Iterator<Item = T>,
+    spell: impl Fn(&T) -> String,
+) -> Vec<String> {
+    let mut last: Option<T> = None;
+    let mut out: Vec<String> = Vec::with_capacity(items.size_hint().0);
+    for item in items {
+        let text = match out.last() {
+            Some(text) if last.as_ref() == Some(&item) => text.clone(),
+            _ => spell(&item),
+        };
+        out.push(text);
+        last = Some(item);
+    }
+    out
 }
 
 /// A bumped sensitivity a book computes outside its one risk pass.

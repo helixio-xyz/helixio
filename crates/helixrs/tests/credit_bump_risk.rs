@@ -319,6 +319,44 @@ fn a_contractual_recovery_has_no_row() {
     assert!(recovery_rows(&book(vec![("CDS", AnyInstrument::Cds(fixed))]), &market()).is_empty());
 }
 
+/// Only the trades that name a credit are valued again under its bump, and
+/// the row is still the whole book's difference to the bit.
+#[test]
+fn a_bump_row_is_the_whole_books_difference() {
+    let m = market();
+    let b = book(vec![
+        ("CDS-1", AnyInstrument::Cds(cds())),
+        ("EQUITY", equity_tranche()),
+        ("CDS-2", AnyInstrument::Cds(cds())),
+        ("MEZZ", tranche(0.03, 0.07)),
+    ]);
+    let value = |m: &MarketContext| b.npv_on(m).expect("prices");
+    let half = |up: &MarketContext, down: &MarketContext| (value(up) - value(down)) / 2.0;
+
+    let rows = correlation_sensitivities(&b, &m, 0.01).expect("bumps");
+    for (index, curve) in m.base_correlations() {
+        let at = |h: f64| {
+            m.clone().with_base_correlation(
+                index.clone(),
+                std::sync::Arc::new(curve.shifted(h).expect("in range")),
+            )
+        };
+        let whole = half(&at(0.01), &at(-0.01));
+        assert_eq!(row(&rows, &index.to_string()).to_bits(), whole.to_bits());
+    }
+    let rows = recovery_sensitivities(&b, &m, 0.01).expect("bumps");
+    assert!(!rows.is_empty());
+    for (credit, curve, recovery) in m.credit_curves() {
+        let Some(recovery) = recovery else { continue };
+        let at = |h: f64| {
+            m.clone()
+                .with_credit_curve(credit.clone(), curve.clone(), Some(recovery + h))
+        };
+        let whole = half(&at(0.01), &at(-0.01));
+        assert_eq!(row(&rows, &credit.to_string()).to_bits(), whole.to_bits());
+    }
+}
+
 #[test]
 fn a_zero_market_recovery_keeps_its_row() {
     // At a zero recovery the protection leg still moves with it: the row is

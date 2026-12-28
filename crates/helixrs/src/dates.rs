@@ -9,7 +9,14 @@ pub(crate) const MAX_ORDINAL: i32 = 3_652_059;
 /// Gregorian ordinal, with 1 representing 0001-01-01 as in Python.
 #[inline]
 pub fn ordinal(date: Date) -> i32 {
-    (date - EPOCH).get_days() + 1
+    // Integer civil-to-days (Howard Hinnant), shifted so 0001-01-01 is 1.
+    let (m, d) = (i32::from(date.month()), i32::from(date.day()));
+    let y = i32::from(date.year()) - i32::from(m <= 2);
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 305
 }
 
 /// Decode a stored ordinal, rejecting dates outside Jiff's civil range.
@@ -53,6 +60,19 @@ mod tests {
             i32::MAX,
         ] {
             assert_eq!(from_ordinal(invalid), None);
+        }
+    }
+
+    /// The integer form against Jiff's own difference, every day of four
+    /// centuries either side of the epoch and through the working range.
+    #[test]
+    fn ordinals_agree_with_date_differences() {
+        for first in [Date::constant(-400, 1, 1), Date::constant(1800, 1, 1)] {
+            let mut day = first;
+            for _ in 0..(146_097 * 2) {
+                assert_eq!(ordinal(day), (day - EPOCH).get_days() + 1, "{day}");
+                day = day.tomorrow().expect("inside the calendar");
+            }
         }
     }
 

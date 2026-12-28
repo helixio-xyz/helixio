@@ -155,7 +155,7 @@ impl bonds::CallableBond {
 
     /// Whether any entry can actually exercise before maturity after `cut` —
     /// make-whole entries cannot, and neither can entries on or past maturity.
-    fn has_exercisable(&self, cut: jiff::civil::Date) -> bool {
+    pub(crate) fn has_exercisable(&self, cut: jiff::civil::Date) -> bool {
         let maturity = self.bond.maturity();
         self.schedule
             .iter()
