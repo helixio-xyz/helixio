@@ -50,14 +50,50 @@ cargo test --locked -p helixrs --test suite -- fx_
 (cd crates/helixio && python -m pytest python/tests -k fx -q)
 ```
 
+## Add to a shared list
+
+Most features add a line to the same few files. Each file is set up so two
+branches that add different names merge without a hand edit. Add your lines this
+way, and do not re-sort or re-wrap the lines around them.
+
+| What you add | Where |
+|---|---|
+| Changelog entry | A new file in [changelog.d](changelog.d/README.md). Do not edit `CHANGELOG.md`. |
+| Python stub | A new file in [_stubs](crates/helixio/python/helixio/_stubs/) and its line in `__init__.pyi`. Change an existing class where it is. |
+| Row of `test_round_trips.py` | A new file in [round_trips](crates/helixio/python/tests/round_trips/) that sets `ROWS`. |
+| Typed client call | A new file in [clients](tools/check-wheel-types/clients/). |
+| Rust export | One full path per line in the last `pub use crate::{…}` of [lib.rs](crates/helixrs/src/lib.rs). |
+| Error conversion | One line under its domain in [conversions.rs](crates/helixrs/src/error/conversions.rs). |
+| Binding | A `mod` line, and one `class` or `function` line in `register_listed`, in [lib.rs](crates/helixio/src/lib.rs). |
+| Module, integration test, surface entry, Python export, example target, index row | One line in the list, such as [tests/main.rs](crates/helixrs/tests/main.rs) or [surface.txt](crates/helixrs/surface.txt). |
+
+Do not write a count of examples, products or tests anywhere: two branches that
+write the same number merge into a wrong one.
+
+Git keeps the lines of both branches in the files that
+[.gitattributes](.gitattributes) marks `merge=union`. GitHub may not read that
+setting and can still report a conflict on a pull request. If it does, run
+`git merge origin/main` in your branch and push. Git resolves these files itself.
+A union merge never stops at two edits of one existing line, so read the merged
+diff if you changed or removed lines in one of those files.
+
+[check-merges](tools/check-merges/check.py) adds two made-up features on two
+branches and merges them. The Python tests run it. After changing one of these
+files or its layout, run it with `--full`, which also builds the result and runs
+every check above on it.
+
+```sh
+python tools/check-merges/check.py --full
+```
+
 ## Add a product
 
 1. Define the contract and validation in the appropriate [instrument family](crates/helixrs/src/instruments/). Add its variant and public name to the `products!` invocation in [instruments.rs](crates/helixrs/src/instruments.rs). This generates `AnyInstrument`, its name table and dispatch. Preserve the order of existing serialized variants.
 2. Add the constructor in the [core product API](crates/helixrs/src/products.rs) where applicable. Use decimals for rates, spreads and volatilities. Python dates accept `datetime.date` or ISO text. Document units, conventions and defaults.
 3. Declare the required inputs through `PricingRiskFactors`. Implement `Priceable<R>` over the resolved `PricingView` in the matching [pricer module](crates/helixrs/src/market/pricers/). Keep one scalar-generic calculation for values and derivatives. Return a typed error naming the product for an unsupported operation.
-4. Test a known value, missing or invalid inputs, and relevant date boundaries. Extend the [product differential tests](crates/helixrs/src/market/product_differential.rs) with the expected risk axes. Compare sensitivities against central differences across the market inputs, including inputs absent from reported rows. Register new integration test files in [tests/main.rs](crates/helixrs/tests/main.rs).
-5. Expose the constructor in the matching [PyO3 product module](crates/helixio/src/products/) and [register it](crates/helixio/src/products.rs). Keep calculations in Rust and re-export the binding from the appropriate [Python module](crates/helixio/python/helixio/). Update the [type stub](crates/helixio/python/helixio/_core.pyi), runtime docstring and Python tests together.
-6. Add matching Rust and Python examples and list both in the [example index](examples/README.md). Use the same numbered steps, values and output order. State a precision for iterative results. Update the [family map](contributing/skills/helixio-add-product/references/families.md). In the sibling `helixio-ai` repository, update the user skill under `skills/helixio`, add representative constructions to `skills/catalogue.py` and update the corresponding product cards. Run `python skills/catalogue.py` and `python skills/manage.py render` there.
+4. Test a known value, missing or invalid inputs, and relevant date boundaries. Extend the [product differential tests](crates/helixrs/src/market/product_differential.rs) with the expected risk axes. Compare sensitivities against central differences across the market inputs, including inputs absent from reported rows. Declare new integration test files in [tests/main.rs](crates/helixrs/tests/main.rs).
+5. Expose the constructor in the matching [PyO3 product module](crates/helixio/src/products/) and [register it](crates/helixio/src/products.rs). Keep calculations in Rust and re-export the binding from the appropriate [Python module](crates/helixio/python/helixio/). Add a [type stub file](crates/helixio/python/helixio/_stubs/), and update the runtime docstring and Python tests with it.
+6. Add matching Rust and Python examples and list both in the [example index](examples/README.md). Use the same numbered steps, values and output order. State a precision for iterative results. Add a [changelog file](changelog.d/README.md). Update the [family map](contributing/skills/helixio-add-product/references/families.md). In the sibling `helixio-ai` repository, update the user skill under `skills/helixio`, add representative constructions to `skills/catalogue.py` and update the corresponding product cards. Run `python skills/catalogue.py` and `python skills/manage.py render` there.
 
 ## Check the public API
 
@@ -185,7 +221,7 @@ Leave it off a small closed vocabulary whose members are the whole market conven
 
 ## Update Python types
 
-Edit [the stub](crates/helixio/python/helixio/_core.pyi) alongside the binding and its Python exports. Check parameter order, names, defaults and return types against the runtime API. Add representative calls to the [typed client](tools/check-wheel-types/valid.py) when extending an API. With the development environment active, run the parity tests and build a wheel in a fresh directory.
+Stub a new class or function in a file of its own under [_stubs](crates/helixio/python/helixio/_stubs/) and list it in `__init__.pyi`. Change an existing one in [_core.pyi](crates/helixio/python/helixio/_core.pyi). Do either alongside the binding and its Python exports. Check parameter order, names, defaults and return types against the runtime API. Add representative calls in a new file under [clients](tools/check-wheel-types/clients/) when extending an API. With the development environment active, run the parity tests and build a wheel in a fresh directory.
 
 ```sh
 (cd crates/helixio && python -m pytest python/tests/test_stub_parity.py python/tests/test_signature_parity.py -q)
@@ -194,7 +230,7 @@ wheels=$(mktemp -d)
 python tools/check-wheel-types/check.py "$wheels"/*.whl
 ```
 
-The [checker](tools/check-wheel-types/check.py) installs the wheel and pinned mypy in a temporary environment outside the checkout. It verifies the installed typing files, executes the client, type-checks optional dataframe calls without importing the extras and requires one specific error for an integer date.
+The [checker](tools/check-wheel-types/check.py) installs the wheel and pinned mypy in a temporary environment outside the checkout. It verifies the installed typing files, executes the clients, type-checks optional dataframe calls without importing the extras and requires one specific error for an integer date.
 
 ## Prepare a pull request
 
@@ -254,6 +290,10 @@ reuse, so keep both.
 [Pull request checks](.github/workflows/checks.yml) run the Rust and Python
 suites on Linux and macOS and check dependencies against [deny.toml](deny.toml).
 Set `HELIXIO_REQUIRE_TWINS=1` to fail if the Rust examples cannot run.
+
+Before tagging, a maintainer runs `python tools/changelog/changelog.py release`
+with the version. It moves the entries of `changelog.d` into `CHANGELOG.md`. The
+release stops if any entry is left behind.
 
 Maintainers can run [release gates](.github/workflows/release-gates.yml)
 manually to build a Windows x86-64 ABI3 wheel and test clean installs on

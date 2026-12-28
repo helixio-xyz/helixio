@@ -193,7 +193,7 @@ _READ = re.compile(r"\.read_text\s*\(|\.r?glob\s*\(|open\s*\(")
 
 def _test_modules() -> list[pathlib.Path]:
     here = pathlib.Path(__file__).parent
-    return sorted(here.glob("test_*.py")) + [
+    return sorted([*here.glob("test_*.py"), *here.glob("round_trips/*.py")]) + [
         here / name for name in ("conftest.py", "support.py", "source_seam.py", "rust_sources.py")
     ]
 

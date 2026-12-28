@@ -1,4 +1,6 @@
-"""A typed client of the installed package, using synthetic inputs."""
+"""A typed client of the installed package, using synthetic inputs.
+
+New calls go in a file of their own under ``clients``, which the checker finds."""
 
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -344,14 +346,3 @@ def intraday_pnl(start: datetime, end: datetime) -> None:
     assert_type(report.settlement, str | None)
     assert_type(report.option_records(), hlx.Records)
     assert_type(report.records(), hlx.Records)
-
-
-def crypto_booking(cutoff: datetime, expiry: datetime) -> None:
-    option = hlx.products.CryptoOption(
-        "BTC", strike=100., kind="put", trading_cutoff=cutoff, expiry=expiry,
-        index="BTC/USD", premium_currency="USD", settlement_currency="USD", cash_asset="USD",
-    )
-    ledger = hlx.risk.CryptoOptionLedger(option)
-    ledger.fill("buy", cutoff, quantity=1., price=4., fee=1.)
-    ledger.settle("expiry", expiry, quantity=-1., final_index=90.)
-    assert_type(ledger.cash("USD"), float)

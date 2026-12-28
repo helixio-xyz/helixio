@@ -15,6 +15,9 @@ becomes a spelling — fails here until someone decides which of three things it
               description nothing is built from
   gap         a closed vocabulary that **no** constructor takes: a one-way door
 
+New rows go in a file of their own under `round_trips/`, so two branches never
+edit one table.
+
 An empty gap set means every closed vocabulary has a constructor.
 """
 
@@ -30,6 +33,7 @@ import helixio as hlx
 
 from support import on
 
+from round_trips import GAP, OPEN, ROUND_TRIP, _rt, filed_rows
 import source_seam
 import support
 
@@ -157,15 +161,6 @@ def _listed_vols(**terms) -> hlx.vols.ListedVolSurface:
     return hlx.vols.ListedVolSurface(**{"underlying": "BTC", "quote": "USDC", **terms}, slices=[_listed_slice()])
 
 
-def _crypto_option(**terms) -> hlx.products.CryptoOption:
-    expiry = datetime.datetime(2026, 12, 25, 8, tzinfo=datetime.timezone.utc)
-    given = dict(underlying="BTC", index="BTC/USD", premium_currency="USD",
-                 settlement_currency="USDC") | terms
-    return hlx.products.CryptoOption(
-        **given, strike=100.0, expiry=expiry, trading_cutoff=expiry,
-        cash_asset="USDC", kind="call")
-
-
 def _listed_option(**terms) -> hlx.products.ListedOption:
     given = {"underlying": "BTC", "quote": "USDC"} | terms
     expiry = datetime.datetime(2026, 12, 25, 8, tzinfo=datetime.timezone.utc)
@@ -198,7 +193,6 @@ def _pins(pairs: list[tuple[str, str]]) -> hlx.MarketContext:
 # probe — the difference between them is whether a caller could reasonably want
 # to build from the spelling and cannot.
 
-ROUND_TRIP, OPEN, GAP = "round_trip", "open", "gap"
 
 
 def _swaption(engine) -> hlx.Instrument:
@@ -314,10 +308,6 @@ def _carry_roll():
     market = hlx.MarketContext(d(2026, 1, 5)).with_recipe_quotes("USD", sheet)
     swap = hlx.templates.get("USD-SOFR-OIS").swap(d(2026, 1, 5)).with_maturity("5Y").at_par(market)
     return hlx.Book([("REC-5Y", swap, 1.0)], market=market).carry_roll("3M")
-
-
-def _rt(target, probe):
-    return (ROUND_TRIP, target, probe)
 
 
 def _listed_and_reported(listing, only=None):
@@ -1410,19 +1400,6 @@ CLASSIFICATION: dict[str, tuple[str, str, object]] = _classify([
     ("QuantoPerpetual.settlement", _rt("QuantoPerpetual", lambda: (
         hlx.products.QuantoPerpetual("ETH", quote="USD", settlement="BTC", conversion_rate=0.01).settlement,
         hlx.products.QuantoPerpetual("ETH", quote="USD", settlement=hlx.products.QuantoPerpetual("ETH", quote="USD", settlement="BTC", conversion_rate=0.01).settlement, conversion_rate=0.01).settlement))),
-    ("CryptoOptionLedger.records", (OPEN, "caller event ids, cash labels, assets and timestamps", None)),
-    ("CryptoOption.underlying", _rt("CryptoOption", lambda: (
-        _crypto_option().underlying,
-        _crypto_option(underlying=_crypto_option().underlying).underlying))),
-    ("CryptoOption.index", _rt("CryptoOption", lambda: (
-        _crypto_option().index,
-        _crypto_option(index=_crypto_option().index).index))),
-    ("CryptoOption.premium_currency", _rt("CryptoOption", lambda: (
-        _crypto_option().premium_currency,
-        _crypto_option(premium_currency=_crypto_option().premium_currency).premium_currency))),
-    ("CryptoOption.settlement_currency", _rt("CryptoOption", lambda: (
-        _crypto_option().settlement_currency,
-        _crypto_option(settlement_currency=_crypto_option().settlement_currency).settlement_currency))),
     ("ListedOption.underlying", _rt("ListedOption", lambda: (
         _listed_option().underlying,
         _listed_option(underlying=_listed_option().underlying).underlying))),
@@ -1589,6 +1566,7 @@ CLASSIFICATION: dict[str, tuple[str, str, object]] = _classify([
     ("registered_calendars", (OPEN, "the shipped calendar catalogue — code, name and weekend "
         "per row — read to render a docs table; Calendar(code) resolves each "
         "(test_calendar_surface)", None)),
+    *filed_rows(),  # new rows go here: one file each under `round_trips/`
 ])
 
 DECLARED_GAPS: frozenset[str] = frozenset()

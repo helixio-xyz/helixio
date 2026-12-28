@@ -22,12 +22,17 @@ paths to the family you picked.
    market/product_differential.rs, including zero exposures. Compare AAD
    against central differences with helixio-validate.
 4. Bind the constructor in crates/helixio/src/products/fx.rs and register in
-   products.rs. Update exports and _core.pyi under crates/helixio/python/helixio.
+   products.rs. Export the name under crates/helixio/python/helixio and stub it in
+   a new file under its _stubs folder, listed in _stubs/__init__.pyi. File
+   round-trip rows and typed calls as new files too. Follow “Add to a shared
+   list” in CONTRIBUTING.md for every list you add a name to.
    Follow helixio-dev to rebuild and run family tests, then the correspondence,
    stub, signature and parity checks in CONTRIBUTING.md.
 5. Pair examples/python/fx/fx_forward.py with examples/rust/examples/fx/fx_forward.rs
    as a pattern. Match inputs, step numbers, output order and precision. Update
-   examples/README.md. Run both examples.
+   examples/rust/Cargo.toml and examples/README.md with one line each. Write no
+   count of examples. Run both examples. Add the changelog entry as a new file
+   in changelog.d and leave CHANGELOG.md alone.
 6. Update the contributor family map in this checkout. In the sibling
    helixio-ai repository, add a representative construction and its market
    template to skills/catalogue.py. Add the card to its family page under
