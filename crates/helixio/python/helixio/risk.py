@@ -21,6 +21,9 @@ perpetual, spot and option positions that change in between, from marks, fills,
 transfers, funding and settlements the caller supplies. ``accrue_funding`` and
 ``periodic_funding`` work out that funding from rates or an index, and
 ``PerpetualLedger`` replays a perpetual's events into its cash and prices.
+``value_perpetual`` reads a ledger at each kind of price, ``attribute_perpetual``
+splits what a trade earned between two of its ledgers, and
+``reconcile_subaccount`` compares the trades with a venue's statement.
 ``replay_delta_hedge`` runs such ledgers beside a ``products.OptionPackage``
 through expiry, and splits the P&L of the two by cause.
 
@@ -61,6 +64,15 @@ from helixio._core import (
     OptionMarket,
     CryptoOptionLedger,
     PerpetualLedger,
+    PerpetualPrices,
+    PerpetualValuation,
+    StatementLine,
+    SubaccountReconciliation,
+    SubaccountStatement,
+    TradeAttribution,
+    attribute_perpetual,
+    reconcile_subaccount,
+    value_perpetual,
     OptionSettlement,
     PositionActivity,
     PositionFill,
@@ -159,6 +171,15 @@ __all__ = [
     "OptionMarket",
     "CryptoOptionLedger",
     "PerpetualLedger",
+    "PerpetualPrices",
+    "PerpetualValuation",
+    "StatementLine",
+    "SubaccountReconciliation",
+    "SubaccountStatement",
+    "TradeAttribution",
+    "attribute_perpetual",
+    "reconcile_subaccount",
+    "value_perpetual",
     "OptionSettlement",
     "PositionActivity",
     "PositionFill",

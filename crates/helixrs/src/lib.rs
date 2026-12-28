@@ -172,8 +172,19 @@ pub use crate::analytics::intraday::{
 };
 pub use crate::analytics::listed_vol::ListedOptionGreeks;
 pub use crate::analytics::option_move::OptionMove;
+pub use crate::analytics::perpetual_attribution::{
+    AttributionError, StatementLine, StatementPosition, SubaccountReconciliation,
+    SubaccountStatement, TradeAttribution, attribute_perpetual, reconcile_subaccount,
+};
+pub use crate::analytics::perpetual_definition::{
+    DefinitionError, PerpetualDefinition, PerpetualDefinitionTerms, PerpetualDefinitions,
+    TermEvidence,
+};
 pub use crate::analytics::perpetual_ledger::{
     LedgerBalance, LedgerEntry, LedgerError, LedgerEvent, LedgerEventKind, PerpetualLedger,
+};
+pub use crate::analytics::perpetual_valuation::{
+    PerpetualPrices, PerpetualValuation, PerpetualValuationError, value_perpetual,
 };
 pub use crate::analytics::pnl::{
     ExplainLeg, ExplainReport, GammaTerms, LayoutMismatch, MarketDiff, PnlError, PredictedPnl,
@@ -324,7 +335,10 @@ pub use crate::instruments::money_market::{
     MoneyMarketError, MoneyMarketKind, SimpleTerms,
 };
 pub use crate::instruments::option_package::{OptionPackage, OptionPackageError, PackageLeg};
-pub use crate::instruments::perpetual::{LinearPerpetual, LinearPerpetualTerms, PerpetualError};
+pub use crate::instruments::perpetual::{
+    InversePerpetual, InversePerpetualTerms, LinearPerpetual, LinearPerpetualTerms,
+    PerpetualContract, PerpetualError, QuantoPerpetual, QuantoPerpetualTerms,
+};
 pub use crate::instruments::pik::{
     Accretion, Capitalisation, ContractualAccretion, PaymentInKindBond, PikError,
 };

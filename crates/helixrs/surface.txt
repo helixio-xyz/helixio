@@ -96,6 +96,9 @@ collapses_into  GammaTerms                            risk.PredictedPnl         
 collapses_into  ExplainLeg                            risk.ExplainReport                                                         # the leg's label, crossing as the `axis` cell of legs() and of the reconciliation's rows(): `resets`, the axis, or empty
 collapses_into  ResetRow                              risk.ResetPnl                                                              # one row, crossing inside the report's rows() table, its fields the columns
 collapses_into  LinearPerpetualTerms                  products.LinearPerpetual                                                    # the constructor's keywords, read back as its properties
+collapses_into  InversePerpetualTerms                 products.InversePerpetual                                                 # the constructor's keywords, read back as its properties
+collapses_into  QuantoPerpetualTerms                  products.QuantoPerpetual                                                  # the constructor's keywords, read back as its properties
+collapses_into  PerpetualContract                     risk.PerpetualLedger                                                      # the contract argument: a LinearPerpetual, an InversePerpetual or a QuantoPerpetual
 collapses_into  ListedOptionTerms                     products.ListedOption                                                    # the constructor's keywords, read back as its properties
 collapses_into  PerpetualError                        ValueError                                                                  # terms or a size the contract refuses: a caller input
 collapses_into  CryptoOptionError                     ValueError                                                                  # invalid terms or booking instructions
@@ -123,6 +126,11 @@ collapses_into  FundingSegment                        risk.FundingAccrual       
 collapses_into  FundingSource                         risk.accrue_funding                                                       # the `rates` and `max_rate_age` arguments, or `index`
 collapses_into  LedgerBalance                         risk.PerpetualLedger                                                      # its opening arguments and the getters of the same names
 collapses_into  LedgerEntry                           risk.PerpetualLedger                                                      # one row of records(), its fields the columns
+collapses_into  PerpetualDefinitionTerms              products.PerpetualDefinition                                              # the constructor's arguments
+collapses_into  DefinitionError                       ValueError                                                                # a term or time the definitions do not answer, named in the message
+collapses_into  PerpetualValuationError               ValueError                                                                # a price refused, named in the message
+collapses_into  AttributionError                      ValueError                                                                # ledgers, marks or a statement refused, named in the message
+collapses_into  StatementPosition                     risk.SubaccountStatement                                                  # one entry of the `positions` dict
 collapses_into  LedgerEventKind                       risk.LedgerEvent                                                          # one static method per kind
 collapses_into  LedgerError                           ValueError                                                                # an event or balance refused, named in the message
 collapses_into  OptionPackageError                    ValueError                                                                # legs that do not make the package or strategy, named in the message

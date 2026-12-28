@@ -483,6 +483,14 @@ name = "workflows-accrue_perpetual_funding"
 path = "examples/workflows/accrue_perpetual_funding.rs"
 
 [[example]]
+name = "workflows-reconcile_perpetual_subaccount"
+path = "examples/workflows/reconcile_perpetual_subaccount.rs"
+
+[[example]]
+name = "workflows-settle_perpetuals_in_other_assets"
+path = "examples/workflows/settle_perpetuals_in_other_assets.rs"
+
+[[example]]
 name = "workflows-hedge_option_package"
 path = "examples/workflows/hedge_option_package.rs"
 

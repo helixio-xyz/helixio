@@ -3,6 +3,13 @@
 //! The rules come from the caller as a [`FundingPolicy`], and so do the
 //! observations. Nothing here names a venue or holds its settings.
 //!
+//! # Contracts
+//!
+//! [`accrue_funding`] and [`periodic_funding`] read linear perpetuals. A
+//! [`PerpetualLedger`](crate::PerpetualLedger) accrues for inverse and quanto
+//! contracts too. An inverse one is charged on its size over the price, in its
+//! underlying.
+//!
 //! # Rates
 //!
 //! Every rate is a decimal per hour. A venue that quotes a rate for eight hours
@@ -36,6 +43,9 @@ const HOUR_SECONDS: f64 = 3_600.0;
 
 /// How a funding rate follows from a premium.
 ///
+/// `interest_bound` is the clamp some venues call dampening: near a zero
+/// premium the rate stays at the interest part.
+///
 /// With `p` the premium divided by `convergence_hours`, the hourly rate is `p`
 /// plus `interest_rate − p` held within `interest_bound` of zero, then held
 /// between `min_rate` and `max_rate`.
@@ -66,7 +76,8 @@ pub struct FundingRate {
     pub price: f64,
 }
 
-/// A running total of funding per unit of the underlying.
+/// A running total of funding per unit of the underlying, or of the quote asset
+/// for an inverse perpetual.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FundingIndex {
     /// When it was read.
@@ -104,7 +115,8 @@ pub struct FundingSegment {
     pub quantity: f64,
     /// The rate in force, unless an index was given.
     pub rate: Option<FundingRate>,
-    /// Funding per unit of the underlying, positive when a long position pays.
+    /// Funding per unit of the underlying, or of the quote asset for an inverse
+    /// perpetual, positive when a long position pays.
     pub index_change: f64,
     /// The amount in the settlement asset, positive when received.
     pub amount: f64,
@@ -318,7 +330,19 @@ pub fn accrue_funding(
 ) -> Result<FundingAccrual, FundingError> {
     let held = Held::read(activity, start, end)?;
     number("opening_accrued", opening_accrued, true)?;
-    let book = SourceBook::read(source)?;
+    let book = SourceBook::read(source, false)?;
+    accrue_held(&held, &book, settlements, opening_accrued, start, end)
+}
+
+/// Accrues on the sizes `held` from `start` to `end`.
+pub(crate) fn accrue_held(
+    held: &Held<'_>,
+    book: &SourceBook,
+    settlements: &[Timestamp],
+    opening_accrued: f64,
+    start: Timestamp,
+    end: Timestamp,
+) -> Result<FundingAccrual, FundingError> {
     let mut due = BTreeSet::new();
     for &time in settlements {
         inside(time, start, end)?;
@@ -413,7 +437,7 @@ fn inside(time: Timestamp, start: Timestamp, end: Timestamp) -> Result<(), Fundi
 }
 
 /// The size of a perpetual through a window.
-struct Held<'a> {
+pub(crate) struct Held<'a> {
     settlement: &'a str,
     multiplier: f64,
     opening: f64,
@@ -422,6 +446,16 @@ struct Held<'a> {
 }
 
 impl<'a> Held<'a> {
+    /// One size held throughout.
+    pub(crate) fn steady(settlement: &'a str, multiplier: f64, quantity: f64) -> Self {
+        Self {
+            settlement,
+            multiplier,
+            opening: quantity,
+            sizes: BTreeMap::new(),
+        }
+    }
+
     fn read(
         activity: &'a PositionActivity,
         start: Timestamp,
@@ -492,6 +526,8 @@ pub(crate) enum SourceBook {
     Rates {
         rates: BTreeMap<Timestamp, FundingRate>,
         max_age: SignedDuration,
+        /// Whether a rate is charged on the reciprocal of its price.
+        inverse: bool,
     },
     Index(BTreeMap<Timestamp, f64>),
 }
@@ -512,7 +548,7 @@ fn rates_by_time(rates: &[FundingRate]) -> Result<BTreeMap<Timestamp, FundingRat
 }
 
 impl SourceBook {
-    pub(crate) fn read(source: FundingSource<'_>) -> Result<Self, FundingError> {
+    pub(crate) fn read(source: FundingSource<'_>, inverse: bool) -> Result<Self, FundingError> {
         match source {
             FundingSource::Rates { max_age, .. } if max_age.is_negative() => {
                 Err(FundingError::NegativeRateAge { max_age })
@@ -520,6 +556,7 @@ impl SourceBook {
             FundingSource::Rates { rates, max_age } => Ok(Self::Rates {
                 rates: rates_by_time(rates)?,
                 max_age,
+                inverse,
             }),
             FundingSource::Index(levels) => {
                 let mut ordered = BTreeMap::new();
@@ -570,7 +607,11 @@ impl SourceBook {
         to: Timestamp,
     ) -> Result<(Option<FundingRate>, f64), FundingError> {
         match self {
-            Self::Rates { rates, max_age } => {
+            Self::Rates {
+                rates,
+                max_age,
+                inverse,
+            } => {
                 let Some((_, &rate)) = rates.range(..=from).next_back() else {
                     return Err(FundingError::NoRate { at: from });
                 };
@@ -581,7 +622,12 @@ impl SourceBook {
                     });
                 }
                 let hours = to.duration_since(from).as_secs_f64() / HOUR_SECONDS;
-                Ok((Some(rate), rate.hourly_rate * rate.price * hours))
+                let base = if *inverse {
+                    1.0 / rate.price
+                } else {
+                    rate.price
+                };
+                Ok((Some(rate), rate.hourly_rate * base * hours))
             }
             Self::Index(levels) => {
                 let level = |at| levels.get(&at).ok_or(FundingError::NoIndex { at });

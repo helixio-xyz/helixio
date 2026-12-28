@@ -5,6 +5,11 @@
 //! later time. The caller supplies every price, and nothing here names a venue
 //! or holds its rules.
 //!
+//! The position is in a linear, inverse or quanto contract. Amounts are in the
+//! asset it settles in, cash and fees included. The average entry and
+//! settlement price of an inverse contract are harmonic averages, which keep
+//! its P&L.
+//!
 //! # Two prices
 //!
 //! The average entry is what the size held was traded at. The settlement price
@@ -23,6 +28,15 @@
 //! and funding stays accrued until something settles it, even once the
 //! position is flat.
 //!
+//! # Funding
+//!
+//! What has accrued and is not paid is `pending_funding`, what was paid is
+//! [`funding_history`](PerpetualLedger::funding_history), and the two together
+//! are [`cumulative_funding`](PerpetualLedger::cumulative_funding). What may
+//! accrue later is [`project_funding`](PerpetualLedger::project_funding), which
+//! is in none of them. A flat position accrues nothing, and funding stated for
+//! one is refused.
+//!
 //! # Duplicates
 //!
 //! Every event has an identifier. One already applied, in this replay or an
@@ -38,8 +52,11 @@ use std::fmt;
 
 use jiff::Timestamp;
 
-use crate::analytics::funding::{FundingError, FundingSource, SourceBook};
-use crate::instruments::perpetual::{LinearPerpetual, PerpetualError};
+use crate::analytics::funding::{
+    FundingAccrual, FundingError, FundingSource, Held, SourceBook, accrue_held,
+};
+use crate::analytics::intraday::FundingPayment;
+use crate::instruments::perpetual::{PerpetualContract, PerpetualError};
 use crate::market::frame::{Column, Records};
 
 /// What happened to a position.
@@ -102,6 +119,17 @@ pub enum LedgerEventKind {
         /// The amount.
         amount: f64,
     },
+    /// Interest on what was borrowed to hold the position, positive when paid.
+    Borrowing {
+        /// The amount.
+        amount: f64,
+    },
+    /// Collateral other than cash moved in, positive, or out, at its value in
+    /// the settlement asset. It changes neither cash nor P&L.
+    Collateral {
+        /// The value moved.
+        amount: f64,
+    },
 }
 
 impl LedgerEventKind {
@@ -117,6 +145,8 @@ impl LedgerEventKind {
             Self::Cash { .. } => "cash",
             Self::Funding { .. } => "funding",
             Self::Fee { .. } => "fee",
+            Self::Borrowing { .. } => "borrowing",
+            Self::Collateral { .. } => "collateral",
         }
     }
 
@@ -152,7 +182,8 @@ pub struct LedgerEvent {
 ///
 /// Every field from `trading_settled` on is a running total from the opening
 /// balance. `cash` is its opening value plus `trading_settled`,
-/// `funding_settled` and `cash_moved` less `fees`, each since the opening.
+/// `funding_settled` and `cash_moved` less `fees` and `borrowing`, each since
+/// the opening.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct LedgerBalance {
     /// The signed size held, positive for long.
@@ -174,6 +205,11 @@ pub struct LedgerBalance {
     pub fees: f64,
     /// Cash paid in less cash withdrawn.
     pub cash_moved: f64,
+    /// Interest paid on borrowing, positive when paid.
+    pub borrowing: f64,
+    /// The value of collateral other than cash moved in less that moved out,
+    /// each at the time it moved. It is no part of `cash`.
+    pub collateral_moved: f64,
     /// Unsettled P&L that left with transfers, less what arrived with them.
     pub unsettled_transferred: f64,
     /// P&L on sizes closed by trades, measured from the average entry and
@@ -197,6 +233,10 @@ pub struct LedgerEntry {
     pub fee: f64,
     /// Cash paid in or withdrawn.
     pub cash_moved: f64,
+    /// Interest paid on borrowing.
+    pub borrowing: f64,
+    /// The value of collateral other than cash moved.
+    pub collateral_moved: f64,
     /// The size after the event.
     pub quantity: f64,
     /// The average entry after the event.
@@ -211,8 +251,10 @@ pub struct LedgerEntry {
 /// them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PerpetualLedger {
-    contract: LinearPerpetual,
+    contract: PerpetualContract,
     time: Timestamp,
+    /// What it opened with, and when.
+    opened: (Timestamp, LedgerBalance),
     balance: LedgerBalance,
     entries: Vec<LedgerEntry>,
     /// The largest size since the position was last flat, which sets what is
@@ -292,6 +334,12 @@ pub enum LedgerError {
         /// The event.
         id: String,
     },
+    /// A funding amount is stated for a position that is flat, as after its
+    /// close.
+    FundingWhenFlat {
+        /// The event.
+        id: String,
+    },
     /// Funding that could not be accrued.
     Funding(FundingError),
 }
@@ -329,6 +377,11 @@ impl fmt::Display for LedgerError {
                 "event {id} states a funding amount while funding is accrued from rates or an \
                  index; give one or the other"
             ),
+            Self::FundingWhenFlat { id } => write!(
+                f,
+                "event {id} states funding while no size is held; funding owed at a close belongs \
+                 before it"
+            ),
             Self::Funding(cause) => write!(f, "{cause}"),
         }
     }
@@ -346,7 +399,7 @@ impl std::error::Error for LedgerError {
 
 impl LedgerEvent {
     /// Refuses what no position could take, whatever it holds.
-    fn check(&self, contract: &LinearPerpetual) -> Result<(), LedgerError> {
+    fn check(&self, contract: &PerpetualContract) -> Result<(), LedgerError> {
         let number = |input, value: f64, valid: bool| {
             if value.is_finite() && valid {
                 Ok(())
@@ -416,7 +469,9 @@ impl LedgerEvent {
             LedgerEventKind::Settlement => Ok(()),
             LedgerEventKind::Cash { amount }
             | LedgerEventKind::Funding { amount }
-            | LedgerEventKind::Fee { amount } => number("the amount", amount, true),
+            | LedgerEventKind::Fee { amount }
+            | LedgerEventKind::Borrowing { amount }
+            | LedgerEventKind::Collateral { amount } => number("the amount", amount, true),
         }
     }
 }
@@ -430,10 +485,11 @@ impl PerpetualLedger {
     /// [`LedgerError`] for a number that is not finite, a size the contract
     /// refuses, or a size held without its average entry and settlement price.
     pub fn new(
-        contract: LinearPerpetual,
+        contract: impl Into<PerpetualContract>,
         time: Timestamp,
         opening: LedgerBalance,
     ) -> Result<Self, LedgerError> {
+        let contract = contract.into();
         contract
             .check_quantity(opening.quantity)
             .map_err(|cause| LedgerError::Quantity { id: None, cause })?;
@@ -444,6 +500,8 @@ impl PerpetualLedger {
             ("funding settled", opening.funding_settled),
             ("fees", opening.fees),
             ("cash moved", opening.cash_moved),
+            ("borrowing", opening.borrowing),
+            ("collateral moved", opening.collateral_moved),
             ("unsettled transferred", opening.unsettled_transferred),
             ("realised", opening.realised),
         ] {
@@ -468,6 +526,7 @@ impl PerpetualLedger {
         Ok(Self {
             contract,
             time,
+            opened: (time, balance),
             balance,
             entries: Vec::new(),
             peak: opening.quantity.abs(),
@@ -476,7 +535,7 @@ impl PerpetualLedger {
 
     /// The contract held.
     #[must_use]
-    pub fn contract(&self) -> &LinearPerpetual {
+    pub fn contract(&self) -> &PerpetualContract {
         &self.contract
     }
 
@@ -497,6 +556,65 @@ impl PerpetualLedger {
     #[must_use]
     pub fn entries(&self) -> &[LedgerEntry] {
         &self.entries
+    }
+
+    /// Whether `later` is this ledger replayed further, or this ledger itself.
+    pub(crate) fn leads_to(&self, later: &Self) -> bool {
+        self.contract == later.contract
+            && self.opened == later.opened
+            && self.time <= later.time
+            && later.entries.starts_with(&self.entries)
+    }
+
+    /// The funding paid, one payment per event that paid any, in the order they
+    /// applied. It covers the events in [`entries`](Self::entries).
+    #[must_use]
+    pub fn funding_history(&self) -> Vec<FundingPayment> {
+        self.entries
+            .iter()
+            .filter(|entry| entry.funding != 0.0)
+            .map(|entry| FundingPayment {
+                time: entry.event.time,
+                amount: entry.funding,
+            })
+            .collect()
+    }
+
+    /// Funding settled and pending together, positive when received.
+    #[must_use]
+    pub fn cumulative_funding(&self) -> f64 {
+        self.balance.funding_settled + self.balance.pending_funding
+    }
+
+    /// What the size held would accrue from the ledger's time to `end` under
+    /// `funding`, paid at each of `payments`, if the size never changed. It
+    /// opens at zero: what is pending now is not in it. A flat position projects
+    /// nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`LedgerError`] where `end` is not after the ledger's time, a payment is
+    /// outside the projection, or the funding cannot be accrued.
+    pub fn project_funding(
+        &self,
+        funding: FundingSource<'_>,
+        payments: &[Timestamp],
+        end: Timestamp,
+    ) -> Result<FundingAccrual, LedgerError> {
+        if end <= self.time {
+            return Err(LedgerError::EmptyWindow {
+                start: self.time,
+                end,
+            });
+        }
+        let held = Held::steady(
+            self.contract.settlement(),
+            self.contract.funding_multiplier(),
+            self.balance.quantity,
+        );
+        SourceBook::read(funding, self.contract.is_inverse())
+            .and_then(|book| accrue_held(&held, &book, payments, 0.0, self.time, end))
+            .map_err(LedgerError::Funding)
     }
 
     /// The P&L of the size held from its settlement price to `mark`: what a
@@ -521,7 +639,7 @@ impl PerpetualLedger {
 
     fn gain(&self, from: Option<f64>, to: f64) -> f64 {
         from.map_or(0.0, |from| {
-            self.contract.notional(self.balance.quantity, to - from) + 0.0
+            self.contract.gain(self.balance.quantity, from, to) + 0.0
         })
     }
 
@@ -550,7 +668,7 @@ impl PerpetualLedger {
             });
         }
         let book = funding
-            .map(SourceBook::read)
+            .map(|source| SourceBook::read(source, self.contract.is_inverse()))
             .transpose()
             .map_err(LedgerError::Funding)?;
         let new = self.new_events(events, end)?;
@@ -613,7 +731,8 @@ impl PerpetualLedger {
             && to > self.time
         {
             let per_unit = book.over(self.time, to).map_err(LedgerError::Funding)?;
-            self.balance.pending_funding -= self.contract.notional(self.balance.quantity, per_unit);
+            self.balance.pending_funding -=
+                self.balance.quantity * self.contract.funding_multiplier() * per_unit;
         }
         self.time = to;
         Ok(())
@@ -664,38 +783,32 @@ impl PerpetualLedger {
                 price,
                 average_entry,
                 received_settlement_price,
-            } => {
-                let split = self.split(quantity);
-                let received = if split.increase == 0.0 {
-                    Basis::at(price)
-                } else {
-                    let needed = |given: Option<f64>, input| {
-                        given.ok_or_else(|| LedgerError::MissingPrice {
-                            id: event.id.clone(),
-                            input,
-                        })
-                    };
-                    Basis {
-                        entry: needed(average_entry, "the average entry of the size received")?,
-                        settled: needed(
-                            received_settlement_price,
-                            "the settlement price of the size received",
-                        )?,
-                    }
-                };
-                self.balance.unsettled_transferred += self.closing_gain(split, price).settled
-                    - self
-                        .contract
-                        .notional(split.increase, price - received.settled);
-                self.resize(quantity, split, received);
-            }
+            } => self.transfer(
+                &event.id,
+                quantity,
+                price,
+                average_entry,
+                received_settlement_price,
+            )?,
             LedgerEventKind::Settlement => {}
             LedgerEventKind::Cash { amount } => {
                 self.balance.cash += amount;
                 self.balance.cash_moved += amount;
             }
-            LedgerEventKind::Funding { amount } => self.pay_funding(amount),
+            LedgerEventKind::Funding { amount } => {
+                if held == 0.0 {
+                    return Err(LedgerError::FundingWhenFlat {
+                        id: event.id.clone(),
+                    });
+                }
+                self.pay_funding(amount);
+            }
             LedgerEventKind::Fee { amount } => self.charge(amount),
+            LedgerEventKind::Borrowing { amount } => {
+                self.balance.cash -= amount;
+                self.balance.borrowing += amount;
+            }
+            LedgerEventKind::Collateral { amount } => self.balance.collateral_moved += amount,
         }
         let after = self.balance;
         self.entries.push(LedgerEntry {
@@ -705,6 +818,8 @@ impl PerpetualLedger {
             funding: after.funding_settled - before.funding_settled,
             fee: after.fees - before.fees,
             cash_moved: after.cash_moved - before.cash_moved,
+            borrowing: after.borrowing - before.borrowing,
+            collateral_moved: after.collateral_moved - before.collateral_moved,
             quantity: after.quantity,
             average_entry: after.average_entry,
             settlement_price: after.settlement_price,
@@ -729,6 +844,39 @@ impl PerpetualLedger {
         self.pay_trading(gain.settled);
         self.balance.realised += gain.entry;
         self.resize(quantity, split, Basis::at(price));
+    }
+
+    /// Moves a size in or out at `price`, with what is unsettled on it.
+    fn transfer(
+        &mut self,
+        id: &str,
+        quantity: f64,
+        price: f64,
+        average_entry: Option<f64>,
+        received_settlement_price: Option<f64>,
+    ) -> Result<(), LedgerError> {
+        let split = self.split(quantity);
+        let received = if split.increase == 0.0 {
+            Basis::at(price)
+        } else {
+            let needed = |given: Option<f64>, input| {
+                given.ok_or_else(|| LedgerError::MissingPrice {
+                    id: id.to_owned(),
+                    input,
+                })
+            };
+            Basis {
+                entry: needed(average_entry, "the average entry of the size received")?,
+                settled: needed(
+                    received_settlement_price,
+                    "the settlement price of the size received",
+                )?,
+            }
+        };
+        self.balance.unsettled_transferred += self.closing_gain(split, price).settled
+            - self.contract.gain(split.increase, received.settled, price);
+        self.resize(quantity, split, received);
+        Ok(())
     }
 
     fn pay_trading(&mut self, amount: f64) {
@@ -774,9 +922,7 @@ impl PerpetualLedger {
     /// The P&L at `price` of the size closed, from each of its two prices.
     fn closing_gain(&self, split: Split, price: f64) -> Basis {
         let gain = |from: Option<f64>| {
-            from.map_or(0.0, |from| {
-                self.contract.notional(split.closed, price - from)
-            })
+            from.map_or(0.0, |from| self.contract.gain(split.closed, from, price))
         };
         Basis {
             entry: gain(self.balance.average_entry),
@@ -797,7 +943,9 @@ impl PerpetualLedger {
         }
         if split.increase != 0.0 {
             let average = |old: Option<f64>, new: f64| match old {
-                Some(old) if kept != 0.0 => Some((kept * old + split.increase * new) / after),
+                Some(old) if kept != 0.0 => {
+                    Some(self.contract.average(kept, old, split.increase, new))
+                }
                 _ => Some(new),
             };
             self.balance.average_entry = average(self.balance.average_entry, added.entry);
@@ -807,8 +955,8 @@ impl PerpetualLedger {
         self.peak = self.peak.max(after.abs()).max(change.abs());
     }
 
-    /// One row per event applied, amounts positive when received except `fee`,
-    /// which is positive when paid. `quantity`, the prices and `cash` are after
+    /// One row per event applied, amounts positive when received except `fee`
+    /// and `borrowing`, which are positive when paid. `quantity`, the prices and `cash` are after
     /// the event. A price is `nan` when flat.
     #[must_use]
     pub fn records(&self) -> Records {
@@ -836,6 +984,8 @@ impl PerpetualLedger {
                 column(|e| e.settlement_price.unwrap_or(f64::NAN)),
             ),
             ("cash", column(|e| e.cash)),
+            ("borrowing", column(|e| e.borrowing)),
+            ("collateral_moved", column(|e| e.collateral_moved)),
         ])
     }
 }
