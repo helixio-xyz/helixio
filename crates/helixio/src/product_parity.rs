@@ -3507,7 +3507,7 @@ fn scenarios_match_the_core() {
             helixrs::npv_under(&core_book, &c, &core_scenario).expect("prices")
         );
         // The shocked market is a market: it values, and its ids are the base's.
-        let shocked = m.under(&py_scenario).expect("shocks");
+        let shocked = gil(|py| m.under(py, &py_scenario)).expect("shocks");
         let core_shocked = c.under(&core_scenario).expect("shocks");
         assert_eq!(
             gil(|py| swap.npv(py, &shocked, None)).expect("prices"),
@@ -3548,7 +3548,7 @@ fn scenarios_match_the_core() {
     // The refusals.
     let Err(bad_axis) = PyScenario::new("no")
         .shift("fx_vol".into(), -1.0, None)
-        .and_then(|s| m.under(&s))
+        .and_then(|s| gil(|py| m.under(py, &s)))
     else {
         panic!("a -100% vol move is refused")
     };
@@ -3563,14 +3563,15 @@ fn scenarios_match_the_core() {
     let Err(bad_shape) = PyScenario::new("no")
         .slope("credit".into(), 0.0, 0.0001, 5.0, None)
         .and_then(|s| {
-            m.with_credit_curve(
-                "ACME/SeniorUnSec/XR14/USD",
-                &crate::stores::PySurvivalCurve::flat_hazard(r, 0.02, dc(ACT365))
-                    .expect("well formed"),
-                Some(0.4),
-            )
-            .expect("the curve is as of the market")
-            .under(&s)
+            let named = m
+                .with_credit_curve(
+                    "ACME/SeniorUnSec/XR14/USD",
+                    &crate::stores::PySurvivalCurve::flat_hazard(r, 0.02, dc(ACT365))
+                        .expect("well formed"),
+                    Some(0.4),
+                )
+                .expect("the curve is as of the market");
+            gil(|py| named.under(py, &s))
         })
     else {
         panic!("hazards shock in parallel")

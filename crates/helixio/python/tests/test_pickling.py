@@ -170,7 +170,7 @@ def test_state_from_another_build_reports_both_builds():
     with pytest.raises(pickle.UnpicklingError) as error:
         hlx.MarketContext._from_state(state)
     assert "0.0.17 format 12" in str(error.value)
-    assert f"{hlx.__version__} format 26" in str(error.value)
+    assert f"{hlx.__version__} format 27" in str(error.value)
 
 
 def test_format_13_market_reports_the_layout_change():
@@ -182,7 +182,7 @@ def test_format_13_market_reports_the_layout_change():
     with pytest.raises(pickle.UnpicklingError) as error:
         hlx.MarketContext._from_state(state)
     assert "0.1.0 format 13" in str(error.value)
-    assert f"{hlx.__version__} format 26" in str(error.value)
+    assert f"{hlx.__version__} format 27" in str(error.value)
 
 
 def test_compressed_state_must_be_exactly_one_complete_stream():

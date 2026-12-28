@@ -2,13 +2,15 @@
 //!
 //! One recording of a whole book is one tape as long as the book, swept on
 //! one thread. Past [`RISK_BLOCK`] trades the book is cut into consecutive
-//! blocks of exactly that many (the last one shorter), and each block is a
+//! blocks of exactly that many (the last one shorter), and a trade valued on
+//! a lattice, whose recording is hundreds of swaps', ends a block sooner by
+//! [`workload::recording_blocks`]. Each block is a
 //! risk pass of its own: lift, record, seed, sweep, read the adjoints back
 //! dense. The value is the trades' amounts folded in booking order, and the
 //! risk vector is the blocks' adjoints added in block order and labelled
 //! once.
 //!
-//! The blocks are a function of the book alone, so the arithmetic is the
+//! The blocks are a function of the book and the date alone, so the arithmetic is the
 //! same whether one thread runs them or eighteen: threads decide where a
 //! block runs, never what it computes or the order its result is added in.
 //! Two machines with different core counts return the same bits.
@@ -19,8 +21,7 @@
 //! walked back through one recording, so it agrees to rounding and not to
 //! the bit.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
-
+use super::workload::{self, Block, Recording};
 use super::{Book, with_warm_tape};
 use crate::market::risk::{RiskError, RiskVector};
 use crate::market::store::MarketContext;
@@ -47,13 +48,17 @@ use crate::statics::money::Currency;
 /// recording of the whole book.
 pub(crate) const RISK_BLOCK: usize = 256;
 
+/// The most a worker's tape keeps between blocks. A larger one, left by a
+/// long-dated lattice, is dropped rather than held while other workers record.
+const KEPT_TAPE_BYTES: usize = 256 << 20;
+
 /// One block's result: each trade's amount in the reporting currency, in
 /// booking order, and the adjoint of every lifted parameter.
 type BlockRisk = (Vec<f64>, Vec<f64>);
 
 impl Book {
     /// The book's value and risk vector from a pass split into blocks of
-    /// [`RISK_BLOCK`] trades, on `workers` threads — what the machine offers,
+    /// at most [`RISK_BLOCK`] trades, on `workers` threads — what the machine offers,
     /// at most one per block, where `None`.
     ///
     /// The result does not depend on `workers`.
@@ -72,86 +77,23 @@ impl Book {
         let Some(reporting) = self.reporting_currency()? else {
             return Ok((0.0, RiskVector::new(Vec::new())));
         };
-        let keys = self
-            .key_groups
-            .get_or_init(|| super::KeyGroups::of(&self.trades))
-            .as_ref()
-            .map(|groups| groups.of.as_slice());
-        let count = self.trades.len().div_ceil(RISK_BLOCK);
-        let workers = workers
-            .unwrap_or_else(|| {
-                std::thread::available_parallelism().map_or(1, std::num::NonZero::get)
-            })
-            .clamp(1, count.max(1));
-
-        // Blocks are claimed in order from one counter. A block past the
-        // earliest failure seen so far is skipped: its result could not be
-        // used, and the earliest failure is still found, because every block
-        // before it is still run.
-        let next = AtomicUsize::new(0);
-        let failed = AtomicUsize::new(usize::MAX);
-        let run = |tape: &mut Tape<f64>| -> Vec<(usize, Result<BlockRisk, RiskError>)> {
-            let mut done = Vec::new();
-            loop {
-                let block = next.fetch_add(1, Ordering::Relaxed);
-                if block >= count || block > failed.load(Ordering::Relaxed) {
-                    return done;
-                }
-                let span = block * RISK_BLOCK..((block + 1) * RISK_BLOCK).min(self.trades.len());
-                let result = Self::scheduled_block(
-                    &self.trades[span.clone()],
-                    keys.map(|of| &of[span]),
-                    market,
-                    reporting,
-                    tape,
-                );
-                if result.is_err() {
-                    failed.fetch_min(block, Ordering::Relaxed);
-                }
-                done.push((block, result));
-            }
-        };
-
-        let mut results: Vec<Option<Result<BlockRisk, RiskError>>> =
-            (0..count).map(|_| None).collect();
-        let mut place = |done: Vec<(usize, Result<BlockRisk, RiskError>)>| {
-            for (block, result) in done {
-                results[block] = Some(result);
-            }
-        };
-        if workers == 1 {
-            place(with_warm_tape(|tape| run(tape)));
-        } else {
-            std::thread::scope(|scope| {
-                // The calling thread takes a share on its warm tape; each
-                // other worker records on a tape of its own, grown by its
-                // first block and reused for the rest. Sizing that tape up
-                // front buys nothing measurable, so it starts at the default.
-                let handles: Vec<_> = (1..workers)
-                    .map(|_| scope.spawn(|| run(&mut Tape::<f64>::empty())))
-                    .collect();
-                place(with_warm_tape(|tape| run(tape)));
-                for handle in handles {
-                    place(
-                        handle
-                            .join()
-                            .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
-                    );
-                }
-            });
-        }
+        let keys = self.kept_keys();
+        let blocks = self.risk_spans(market);
+        let results = Self::over_blocks(&blocks, workers, |span, tape, _| {
+            Self::scheduled_block(
+                &self.trades[span.clone()],
+                keys.map(|of| &of[span]),
+                market,
+                reporting,
+                tape,
+            )
+        })?;
 
         // In block order: the value as the serial fold of every trade's
         // amount, the adjoints added a block at a time.
         let mut value = 0.0;
         let mut adjoints: Vec<f64> = Vec::new();
-        for result in results {
-            // Every block before the earliest failure ran, so the first
-            // block without a result lies past a failure already returned.
-            let Some(result) = result else {
-                unreachable!("a block before the earliest failure was skipped");
-            };
-            let (amounts, block_adjoints) = result?;
+        for (amounts, block_adjoints) in results {
             for amount in amounts {
                 value += amount;
             }
@@ -166,11 +108,71 @@ impl Book {
         Ok((value, market.risk_vector(|at| adjoints[at])))
     }
 
+    /// The blocks a risk pass of this book on `market` is cut into.
+    pub(super) fn risk_spans(&self, market: &MarketContext) -> Vec<Block> {
+        workload::recording_blocks(&self.trades, RISK_BLOCK, market.as_of())
+    }
+
+    /// `run` over every block, each on the tape and the adjoint buffer of the
+    /// worker that claims it: `workers` threads, or what the machine offers,
+    /// at most one per block. The calling thread takes a share on its warm
+    /// tape; each other worker records on a tape of its own, grown by its
+    /// first block and reused for the rest.
+    fn over_blocks<T: Send>(
+        blocks: &[Block],
+        workers: Option<usize>,
+        run: impl Fn(std::ops::Range<usize>, &mut Tape<f64>, &mut Vec<f64>) -> Result<T, RiskError>
+        + Sync,
+    ) -> Result<Vec<T>, RiskError> {
+        let workers = workers
+            .unwrap_or_else(|| {
+                std::thread::available_parallelism().map_or(1, std::num::NonZero::get)
+            })
+            .clamp(1, blocks.len().max(1));
+        let recording = Recording::default();
+        let one = |tape: &mut Tape<f64>, derivs: &mut Vec<f64>, at: usize| {
+            let block = &blocks[at];
+            let _admitted = recording.admit(block);
+            if let Some(sized) = block.tape()
+                && sized.memory_bytes() > tape.memory_bytes()
+            {
+                *tape = sized;
+            }
+            let result = run(block.span.clone(), tape, derivs);
+            if tape.memory_bytes() > KEPT_TAPE_BYTES {
+                *tape = Tape::empty();
+                *derivs = Vec::new();
+            }
+            result
+        };
+        with_warm_tape(|tape| {
+            // The caller's tape is borrowed and every other worker's is its
+            // own, so a state is the tape by either handle.
+            enum Held<'a> {
+                Warm(&'a mut Tape<f64>),
+                Own(Box<Tape<f64>>),
+            }
+            workload::in_order(
+                blocks.len(),
+                workers,
+                &mut (Held::Warm(tape), Vec::new()),
+                || (Held::Own(Box::default()), Vec::new()),
+                |(held, derivs), at| {
+                    let tape = match held {
+                        Held::Warm(tape) => tape,
+                        Held::Own(tape) => &mut **tape,
+                    };
+                    one(tape, derivs, at)
+                },
+            )
+        })
+    }
+
     /// What `read` makes of each trade's own value and risk vector in
     /// `reporting`, in booking order: the value and vector a book holding
     /// that trade alone returns from its risk pass, without a pass per trade.
     ///
-    /// The trades are recorded a block of [`RISK_BLOCK`] at a time, each
+    /// The trades are recorded a block of at most [`RISK_BLOCK`] at a time, each
     /// trade's amount a variable of its own, and the one recording is swept
     /// once per trade from that variable. A sweep reaches only what its
     /// trade read, in the order the trade recorded it, so a trade's
@@ -203,74 +205,19 @@ impl Book {
         ends: Option<&[bool]>,
         read: impl Fn(f64, &RiskVector) -> Result<T, RiskError> + Sync,
     ) -> Result<Vec<T>, RiskError> {
-        let keys = self
-            .key_groups
-            .get_or_init(|| super::KeyGroups::of(&self.trades))
-            .as_ref()
-            .map(|groups| groups.of.as_slice());
-        let count = self.trades.len().div_ceil(RISK_BLOCK);
-        let workers = std::thread::available_parallelism()
-            .map_or(1, std::num::NonZero::get)
-            .clamp(1, count.max(1));
-        let next = AtomicUsize::new(0);
-        let failed = AtomicUsize::new(usize::MAX);
-        let run = |tape: &mut Tape<f64>| -> Vec<(usize, Result<Vec<T>, RiskError>)> {
-            let mut done = Vec::new();
-            // One buffer of adjoints for every sweep, left zero by each.
-            let mut derivs: Vec<f64> = Vec::new();
-            loop {
-                let block = next.fetch_add(1, Ordering::Relaxed);
-                if block >= count || block > failed.load(Ordering::Relaxed) {
-                    return done;
-                }
-                let span = block * RISK_BLOCK..((block + 1) * RISK_BLOCK).min(self.trades.len());
-                let result = Self::risk_block_by_trade(
-                    (&self.trades[span.clone()], ends.map(|e| &e[span.clone()])),
-                    keys.map(|of| &of[span]),
-                    market,
-                    reporting,
-                    tape,
-                    &mut derivs,
-                    &read,
-                );
-                if result.is_err() {
-                    failed.fetch_min(block, Ordering::Relaxed);
-                }
-                done.push((block, result));
-            }
-        };
-        let mut results: Vec<Option<Result<Vec<T>, RiskError>>> =
-            (0..count).map(|_| None).collect();
-        let mut place = |done: Vec<(usize, Result<Vec<T>, RiskError>)>| {
-            for (block, result) in done {
-                results[block] = Some(result);
-            }
-        };
-        if workers == 1 {
-            place(with_warm_tape(|tape| run(tape)));
-        } else {
-            std::thread::scope(|scope| {
-                let handles: Vec<_> = (1..workers)
-                    .map(|_| scope.spawn(|| run(&mut Tape::<f64>::empty())))
-                    .collect();
-                place(with_warm_tape(|tape| run(tape)));
-                for handle in handles {
-                    place(
-                        handle
-                            .join()
-                            .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
-                    );
-                }
-            });
-        }
-        let mut each = Vec::with_capacity(self.trades.len());
-        for result in results {
-            let Some(result) = result else {
-                unreachable!("a block before the earliest failure was skipped");
-            };
-            each.extend(result?);
-        }
-        Ok(each)
+        let keys = self.kept_keys();
+        let each = Self::over_blocks(&self.risk_spans(market), None, |span, tape, derivs| {
+            Self::risk_block_by_trade(
+                (&self.trades[span.clone()], ends.map(|e| &e[span.clone()])),
+                keys.map(|of| &of[span]),
+                market,
+                reporting,
+                tape,
+                derivs,
+                &read,
+            )
+        })?;
+        Ok(each.into_iter().flatten().collect())
     }
 
     /// One block of [`risk_by_trade`](Self::risk_by_trade): `trades`
@@ -563,6 +510,132 @@ mod tests {
         let (offered, machine) = book.risk_in_blocks(&market, None).expect("risks");
         assert_eq!(value.to_bits(), offered.to_bits());
         assert_eq!(risk.entries(), machine.entries());
+    }
+
+    /// A Bermudan on a lattice of its own, exercisable yearly to `years`.
+    fn bermudan(id: usize, years: i32) -> Trade {
+        let vanilla = book(9).trades()[8].instrument.as_ref().clone();
+        let AnyInstrument::Vanilla(swap) = vanilla else {
+            unreachable!("the book is swaps")
+        };
+        let option = crate::BermudanSwaption::new(
+            crate::SwaptionUnderlying::Vanilla(swap),
+            (1..=years).map(|y| d(2026 + y, 1, 1)).collect(),
+            0.03,
+            crate::Side::Payer,
+        )
+        .expect("a Bermudan");
+        Trade::new(
+            format!("berm-{id}"),
+            AnyInstrument::BermudanSwaption(Box::new(option)),
+            1.0,
+        )
+    }
+
+    /// Lattice trades end a block long before 256 of them, swaps beside them
+    /// or not, and the result is still the book's alone: the same bits on one
+    /// thread and on many, the serial value, the single recording's risk.
+    #[test]
+    fn lattice_trades_fill_blocks_of_their_own() {
+        let market = market().with_hull_white(usd(), 0.03, 0.01);
+        let mut trades = book(3).trades().to_vec();
+        trades.extend((0..6).map(|i| bermudan(i, 2 + i32::try_from(i % 3).expect("small") * 3)));
+        trades.extend(book(2).trades().to_vec());
+        let book = Book::of(trades);
+        let blocks = book.risk_spans(&market);
+        assert!(blocks.len() > 1, "{blocks:?}");
+        assert_eq!(blocks.last().expect("a block").span.end, book.len());
+        assert!(blocks.windows(2).all(|w| w[0].span.end == w[1].span.start));
+
+        let (value, risk) = book.risk_in_blocks(&market, Some(1)).expect("risks");
+        let (again, other) = book.risk_in_blocks(&market, Some(4)).expect("risks");
+        assert_eq!(value.to_bits(), again.to_bits());
+        assert_eq!(risk.entries(), other.entries());
+        assert_eq!(
+            value.to_bits(),
+            book.npv_on(&market).expect("values").to_bits()
+        );
+        let (_, whole) = book.risk_with(&market, &mut Tape::empty()).expect("risks");
+        assert_eq!(risk.entries().len(), whole.entries().len());
+        for (a, b) in risk.entries().iter().zip(whole.entries()) {
+            assert_eq!(a.id, b.id);
+            assert!(
+                (a.value - b.value).abs() <= 1e-9 * b.value.abs().max(1.0),
+                "{a:?} against {b:?}"
+            );
+        }
+    }
+
+    /// A lattice block's tape is sized before it records. Growing there costs
+    /// every worker the buffers it outgrows, which is what the sizing avoids.
+    #[test]
+    fn a_lattice_block_does_not_outgrow_its_tape() {
+        let market = market().with_hull_white(usd(), 0.03, 0.01);
+        let trades = [4, 6, 8].map(|years| bermudan(0, years)).to_vec();
+        let book = Book::of(trades);
+        for block in book.risk_spans(&market) {
+            let mut tape = block.tape().expect("a lattice block");
+            let sized = tape.memory_bytes();
+            Book::risk_block(
+                &book.trades()[block.span.clone()],
+                None,
+                &market,
+                usd(),
+                &mut tape,
+            )
+            .expect("risks");
+            assert_eq!(tape.memory_bytes(), sized, "{block:?}");
+        }
+    }
+
+    /// A threaded valuation is the serial fold to the bit, by trade and in
+    /// total, in the passive mode and the second-order one.
+    #[test]
+    fn a_threaded_valuation_is_the_serial_one() {
+        use crate::market::frame::Column;
+        use crate::qad::SecondOrderForward;
+        let market = market();
+        let book = book(4_500);
+        let alone: Vec<f64> = book
+            .trades()
+            .iter()
+            .map(|t| t.instrument.npv(&market).expect("values") * t.quantity)
+            .collect();
+        let total = alone.iter().fold(0.0, |sum, v| sum + v);
+        assert_eq!(
+            book.npv_on(&market).expect("values").to_bits(),
+            total.to_bits()
+        );
+        let rows = book.npv_by_trade_on(&market).expect("values");
+        assert_eq!(rows["npv_pnl"], Column::Number(alone));
+
+        let direction = vec![1e-4; market.lift::<f64>().parameters().len()];
+        let lifted = market
+            .lift_directional::<SecondOrderForward<f64>>(&direction)
+            .expect("lifts");
+        let view = market.view(&lifted).expect("views");
+        let threaded = book.npv_with(&view).expect("values");
+        let mut serial = SecondOrderForward::constant(0.0);
+        Book::value_trades(book.trades(), None, &view, usd(), |v| serial += v).expect("values");
+        assert_eq!(threaded.value().to_bits(), serial.value().to_bits());
+        assert_eq!(
+            threaded.second_derivative().to_bits(),
+            serial.second_derivative().to_bits()
+        );
+    }
+
+    /// A failure past the first span is the earliest trade's.
+    #[test]
+    fn a_threaded_valuation_names_the_earliest_failure() {
+        let mut trades: Vec<_> = (0..4_500).map(fra_trade).collect();
+        for i in [900, 901, 3_000] {
+            let AnyInstrument::Fra(f) = Arc::make_mut(&mut trades[i].instrument) else {
+                unreachable!()
+            };
+            f.index = "USD-NONE".into();
+        }
+        let error = Book::of(trades).npv_on(&market()).unwrap_err();
+        assert!(format!("{error:?}").contains("F900"), "{error:?}");
     }
 
     /// The convenience entry splits a book exactly when it is past one block.

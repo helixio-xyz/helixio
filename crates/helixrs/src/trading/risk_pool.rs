@@ -1,6 +1,7 @@
 //! Persistent workers for repeated aggregate risk requests.
 use super::{
     Book, Currency, KeyGroups, MarketContext, RiskError, RiskVector, Tape, risk_blocks::RISK_BLOCK,
+    workload::block_from,
 };
 use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
@@ -54,7 +55,8 @@ fn work(inbox: mpsc::Receiver<Job>) {
 ///
 /// Keep the pool across calls. The tape target is a per-worker sizing hint,
 /// not a process memory limit. Each request starts at 32 trades per block
-/// and uses live tape bytes to size subsequent blocks between 1 and 256.
+/// and uses live tape bytes to size subsequent blocks between 1 and 256. A
+/// block ends sooner where trades on a lattice or a tree fill it.
 /// A single expensive trade or a change in product mix can exceed the target.
 /// Dropping the pool closes the queues and joins the workers.
 pub struct RiskPool {
@@ -130,7 +132,9 @@ impl RiskPool {
             let (reply, results) = mpsc::channel();
             let mut sent = 0;
             while sent < WAVE && start < book.trades.len() {
-                let end = (start + width).min(book.trades.len());
+                let end = block_from(&book.trades, start, width, market.as_of())
+                    .span
+                    .end;
                 self.queues[sent % self.queues.len()]
                     .send(Job {
                         book: Arc::clone(book),

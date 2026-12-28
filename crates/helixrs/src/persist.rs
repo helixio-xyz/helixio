@@ -43,7 +43,7 @@ const MAGIC: &str = "helixrs-state";
 /// layout changes — a field added, removed, reordered or retyped, a variant
 /// inserted before another — so bytes an earlier layout wrote are refused
 /// rather than misread.
-pub const FORMAT: u32 = 26;
+pub const FORMAT: u32 = 27;
 
 /// Who writes the bytes: this crate's version and the layout's number.
 fn writer() -> String {

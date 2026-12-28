@@ -2,8 +2,31 @@
 
 ## Unreleased
 
+### Changed
+
+- Risk on a book of callable bonds, Bermudans, callable swaps or loans, lattice
+  convertibles or finite-pool tranches is shared out by how much each trade
+  costs, not by the count of trades. It uses more cores and far less memory:
+  recordings held at once stay near 1 GiB unless one trade alone needs more.
+  **The last digits of the risk of such a book can change**; values do not.
+- `Book.npv` uses threads from 2,048 swaps, or fewer trades where they are
+  costlier. `npv_by_trade`, `carry_roll` and `carry_roll_by_trade` use threads
+  too. Results are the same to the bit on any number of threads.
+- Credit bump risk reprices only the trades that read the bumped curve, joint
+  calibration takes each trade's risk from one pass, and several bonds read
+  from one market share it.
+- Building overnight swaps, calibrating overnight curves, by-trade reports and
+  bond yields take less time.
+- `MarketContext.under`, `with_bond_quote`, pickling, `Records.to_csv` and bond
+  readings let other Python threads run.
+- **Saved state is format 27.** State saved by an earlier build is refused, as
+  the message says; rebuild it from the inputs.
+
 ### Added
 
+- In Rust, `OvernightCoupon` has a public `whole` field, the first start and
+  last end of an unbroken run of observations. Code that writes the struct out
+  must set it. `Product` has `model_nodes`, with a default.
 - `BasketOption` and `products.basket_option` price signed baskets, best-of,
   worst-of, spreads, exchanges and two-asset correlation calls and puts.
   All prices fix together in the payout currency. Spot and discount risk

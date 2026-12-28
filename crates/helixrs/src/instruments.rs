@@ -94,6 +94,14 @@ pub trait Product {
     fn restruck_at_spread(&self, _spread: f64) -> Option<AnyInstrument> {
         None
     }
+
+    /// An upper estimate of the nodes of the lattice, tree or finite pool the
+    /// product is valued on from `as_of`; zero for a product that needs none.
+    /// It decides how a book is shared out over threads and recordings, and
+    /// never what the product is worth.
+    fn model_nodes(&self, _as_of: jiff::civil::Date) -> usize {
+        0
+    }
 }
 
 /// A product-specific reading asked of another product: the verb, the
@@ -151,6 +159,22 @@ impl<T: Product + ?Sized> Product for Box<T> {
     fn restruck_at_spread(&self, spread: f64) -> Option<AnyInstrument> {
         (**self).restruck_at_spread(spread)
     }
+    fn model_nodes(&self, as_of: jiff::civil::Date) -> usize {
+        (**self).model_nodes(as_of)
+    }
+}
+
+/// An upper estimate of the nodes of a short-rate lattice from `as_of` to
+/// `horizon`.
+///
+/// A Hull-White lattice widens by one node a side per step until its mean
+/// reversion holds it, so `n` steps are at most `n²` nodes.
+pub(crate) fn lattice_nodes(as_of: jiff::civil::Date, horizon: jiff::civil::Date) -> usize {
+    let days = crate::dates::ordinal(horizon) - crate::dates::ordinal(as_of);
+    let days = usize::try_from(days).unwrap_or(0);
+    (days * crate::models::lattice::DEFAULT_STEPS_PER_YEAR as usize)
+        .div_ceil(365)
+        .pow(2)
 }
 
 /// The last payment date across `legs`' coupons — a swap's final payment.
@@ -577,6 +601,11 @@ impl AnyInstrument {
     #[must_use]
     pub fn restruck_at_spread(&self, spread: f64) -> Option<AnyInstrument> {
         crate::instruments::dispatch!(self, product => Product::restruck_at_spread(product, spread))
+    }
+
+    /// The nodes of the model the product is valued on, as it estimates them.
+    pub(crate) fn model_nodes(&self, as_of: jiff::civil::Date) -> usize {
+        crate::instruments::dispatch!(self, product => Product::model_nodes(product, as_of))
     }
 }
 
