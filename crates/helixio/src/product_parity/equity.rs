@@ -212,6 +212,39 @@ pub(super) fn equity_products_match_the_core() {
         core_npv(&helixrs::CatastropheBond::new(bond, 0.05, 0.6).unwrap(), &c)
     );
 
+    let asset = helixrs::BasketAsset {
+        name: NAME.into(),
+        currency: usd(),
+        weight: 2.,
+        volatility: 0.2,
+        yield_rate: 0.01,
+    };
+    let expiry = d(2026, 12, 18);
+    let py = crate::products::basket_option(
+        vec![crate::products::PyBasketAsset(asset.clone())],
+        "USD",
+        expiry,
+        okd("call"),
+        200.,
+        "basket",
+        vec![vec![1.]],
+        None,
+    )
+    .unwrap();
+    let core = helixrs::BasketOption::new(
+        helixrs::BasketTerms {
+            currency: usd(),
+            expiry,
+            kind: OptionKind::Call,
+            strike: 200.,
+            payoff: helixrs::BasketPayoff::Basket,
+        },
+        vec![asset],
+        &[vec![1.]],
+    )
+    .unwrap();
+    assert_eq!(py_npv(&py, &m), core_npv(&core, &c));
+
     // --- the option ---
     for (kind, core_kind, strike, quantity) in [
         ("call", OptionKind::Call, 100.0, 1_000.0),

@@ -7,6 +7,7 @@ mod common;
 mod contingent;
 mod credit;
 pub(crate) use credit::{CdsBatch, comparison_protection};
+mod basket;
 mod equity;
 mod financing;
 mod fx;

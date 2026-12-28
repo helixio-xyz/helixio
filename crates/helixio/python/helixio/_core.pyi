@@ -9145,6 +9145,36 @@ def fee(
     a EUR CSA discounts on `USD-CSA-EUR`, as a draft under the same CSA does.
     Stating both raises `ValueError`. Its cashflow table is one `Fee` row
     worth its `npv`."""
+def basket_option(
+    assets: list[dict[str, Any]],
+    currency: str,
+    *,
+    expiry: datetime.date | str,
+    kind: OptionKind | str,
+    strike: float,
+    payoff: str,
+    correlations: list[list[float]],
+    trigger: float | None = None,
+) -> Instrument:
+    """One European option. All assets fix and cash settle at expiry (Act/365F).
+    Supply each name via with_equity_spot in payout currency per share or
+    foreign unit. Each asset row has name, currency, weight (units), volatility
+    (annual decimal) and yield_rate (continuous dividend or foreign rate).
+    No conversion. Correlations are a symmetric positive semidefinite matrix
+    of log-return correlations in row order, unit diagonal, entries in [-1,1].
+    Flat vols, yields and correlations are fixed at construction.
+
+    basket sums signed units without normalization and drops zero weights.
+    best_of and worst_of take extrema of weighted prices. spread subtracts
+    second from first. exchange is a zero-strike spread. correlation pays
+    the option on the second only if the weighted first exceeds trigger
+    (call) or falls below it (put). All except basket require positive units.
+    General sums, extrema and spreads use 16,384 fixed antithetic pairs.
+    Against quadrature, the two-asset regression tests allow 1.2% relative
+    error for calls and 3.5% for a spread put at correlation 0.999.
+    Sampling error can be larger for other inputs.
+    The exchange and correlation prices use joint lognormal formulas."""
+
 def equity_option(
     equity: str,
     currency: str,
@@ -12799,6 +12829,7 @@ class ProductKind:
     RepackNote: ProductKind
     CallableSwap: ProductKind
     EquityTotalReturnSwap: ProductKind
+    BasketOption: ProductKind
     EquityOption: ProductKind
     Fee: ProductKind
     MoneyMarket: ProductKind

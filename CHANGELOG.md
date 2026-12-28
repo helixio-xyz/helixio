@@ -43,6 +43,11 @@
 - In Rust, `OvernightCoupon` has a public `whole` field, the first start and
   last end of an unbroken run of observations. Code that writes the struct out
   must set it. `Product` has `model_nodes`, with a default.
+- `BasketOption` and `products.basket_option` price signed baskets, best-of,
+  worst-of, spreads, exchanges and two-asset correlation calls and puts.
+  All prices fix together in the payout currency. Spot and discount risk
+  use the market. Flat yields, volatilities and correlations are inputs
+  to the constructor. General baskets and spreads use fixed-seed simulation.
 
 ## 0.2.3
 
