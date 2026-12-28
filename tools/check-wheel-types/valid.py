@@ -192,6 +192,40 @@ def ledger(start: datetime, end: datetime) -> None:
     assert_type(replayed.records(), hlx.Records)
 
 
+def portfolio_margin(as_of: datetime) -> None:
+    r = hlx.risk
+    rate = r.MarginRate(initial=1., maintenance=.8)
+    scenarios = r.MarginScenario.grid(.035, 4) + [r.MarginScenario(-.66, r.MarginVolShock.Up, dampening=.12)]
+    assert_type(scenarios, list[r.MarginScenario])
+    assert_type(scenarios[0].vol_shock, r.MarginVolShock)
+    rules = r.UnderlyingMarginRules(
+        scenarios=scenarios,
+        vol_shock=r.VolShockRules(
+            up=.4, down=.25, short_term_power=.3, long_term_power=.13, min_days=1., min_vol=.5),
+        skew=r.SkewRules(
+            linear_cap=.25, linear_cap_slope=-.1, abs_cap=.25, abs_cap_slope=-.1,
+            min_width=.01, width_scale=4., width_vol=.6),
+        forward=r.ForwardRules(up=.035, down=-.035, add_factor=.5, mult_factor=2.),
+        discount=r.OptionDiscountRules(long_factor=.98, long_rate=.1, short_factor=1.02, short_rate=.1),
+        loss_factor=rate, perpetual_rate=rate, short_option_rate=rate)
+    call = hlx.products.ListedOption("SYN", quote="USDC", strike=100., expiry=as_of, kind="call")
+    perpetual = hlx.products.LinearPerpetual("SYN", quote="USDC", settlement="USDC")
+    token = r.MarginCollateral("wSYN", 1., price=100., haircut=rate)
+    bucket = r.MarginBucket(
+        "SYN", spot=100., rules=rules, collateral=[token],
+        options=[r.MarginOption("call", call, -1., forward=100., vol=.5, discount=1.)],
+        perpetuals=[r.MarginPerpetual("hedge", perpetual, 1., price=100.)])
+    account = r.MarginAccount("USDC", cash=100., buckets=[bucket], rules=r.AccountMarginRules(
+        confidence_threshold=.55, confidence_scale=.4, peg_threshold=.99, peg_factor=4.))
+    margin = r.portfolio_margin(account, as_of=as_of)
+    assert_type(margin.initial_margin, float)
+    assert_type(margin.records(), hlx.Records)
+    stress = r.stress_margin_account(account, [r.UnderlyingStress("SYN", spot_shock=-.3)], as_of=as_of)
+    assert_type(stress.total(), float)
+    assumed = r.CloseoutAssumption("SYN", price_spread=.001, vol_spread=.02, linear_depth=1., option_depth=1.)
+    assert_type(r.closeout_cost(account, [assumed], as_of=as_of), r.MarginStress)
+
+
 def intraday_pnl(start: datetime, end: datetime) -> None:
     contract = hlx.products.LinearPerpetual("SYN", quote="USDC", settlement="USDC")
     activity = hlx.risk.PositionActivity(

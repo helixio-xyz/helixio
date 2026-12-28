@@ -487,6 +487,10 @@ name = "workflows-replay_perpetual_ledger"
 path = "examples/workflows/replay_perpetual_ledger.rs"
 
 [[example]]
+name = "workflows-stress_portfolio_margin"
+path = "examples/workflows/stress_portfolio_margin.rs"
+
+[[example]]
 name = "workflows-explain_intraday_perpetual_pnl"
 path = "examples/workflows/explain_intraday_perpetual_pnl.rs"
 

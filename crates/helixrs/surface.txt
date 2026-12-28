@@ -114,6 +114,12 @@ collapses_into  LedgerEntry                           risk.PerpetualLedger      
 collapses_into  LedgerEventKind                       risk.LedgerEvent                                                          # one static method per kind
 collapses_into  LedgerError                           ValueError                                                                # an event or balance refused, named in the message
 collapses_into  FundingError                          ValueError                                                                # an invalid, missing or stale input, named in the message
+collapses_into  BucketMargin                          risk.PortfolioMargin                                                      # one row of bucket_records(), and its scenarios the rows of scenario_records()
+collapses_into  LossSource                            risk.PortfolioMargin                                                      # the `shock` column of bucket_records()
+collapses_into  PositionMargin                        risk.PortfolioMargin                                                      # one row of position_records(), its fields the columns
+collapses_into  MarginContribution                    risk.PortfolioMargin                                                      # one row of records(), its fields the columns
+collapses_into  StressedPosition                      risk.MarginStress                                                         # one row of records(), its fields the columns
+collapses_into  PortfolioMarginError                  ValueError                                                                # an account, rule or stress refused, named in the message
 collapses_into  Published                             risk.reset_pnl                                                             # a print the diff lifted out; the verb's rows are already its reading
 collapses_into  strip_overnight_caplet_vols           vols.caplet_vols                                                           # one stripper in Python; the index kind picks the arm, as for the cap itself
 module          deposit_calibration_instrument                          calibration.helpers.deposit                                                # a helper is a calibration instrument: the deposit's, dated by its template

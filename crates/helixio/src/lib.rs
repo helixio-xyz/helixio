@@ -49,6 +49,7 @@ mod perpetual_ledger;
 mod pickling;
 mod pnl;
 mod portfolio;
+mod portfolio_margin;
 mod products;
 mod qad;
 mod records;
@@ -382,6 +383,30 @@ fn helixio_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(funding::periodic_funding, m)?)?;
     m.add_class::<perpetual_ledger::PyLedgerEvent>()?;
     m.add_class::<perpetual_ledger::PyPerpetualLedger>()?;
+    m.add_class::<portfolio_margin::PyMarginVolShock>()?;
+    m.add_class::<portfolio_margin::PyMarginRate>()?;
+    m.add_class::<portfolio_margin::PyMarginScenario>()?;
+    m.add_class::<portfolio_margin::PyVolShockRules>()?;
+    m.add_class::<portfolio_margin::PySkewRules>()?;
+    m.add_class::<portfolio_margin::PyForwardRules>()?;
+    m.add_class::<portfolio_margin::PyOptionDiscountRules>()?;
+    m.add_class::<portfolio_margin::PyUnderlyingMarginRules>()?;
+    m.add_class::<portfolio_margin::PyAccountMarginRules>()?;
+    m.add_class::<portfolio_margin::PyMarginOption>()?;
+    m.add_class::<portfolio_margin::PyMarginPerpetual>()?;
+    m.add_class::<portfolio_margin::PyMarginCollateral>()?;
+    m.add_class::<portfolio_margin::PyMarginBucket>()?;
+    m.add_class::<portfolio_margin::PyMarginAccount>()?;
+    m.add_class::<portfolio_margin::PyPortfolioMargin>()?;
+    m.add_class::<portfolio_margin::PyUnderlyingStress>()?;
+    m.add_class::<portfolio_margin::PyCloseoutAssumption>()?;
+    m.add_class::<portfolio_margin::PyMarginStress>()?;
+    m.add_function(wrap_pyfunction!(portfolio_margin::portfolio_margin, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        portfolio_margin::stress_margin_account,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(portfolio_margin::closeout_cost, m)?)?;
     m.add_function(wrap_pyfunction!(predicted_pnl, m)?)?;
     m.add_function(wrap_pyfunction!(reset_pnl, m)?)?;
     m.add_function(wrap_pyfunction!(explain_pnl, m)?)?;

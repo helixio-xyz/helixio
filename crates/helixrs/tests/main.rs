@@ -144,6 +144,7 @@ mod payoff_smile_risk;
 mod perpetual_ledger;
 mod pnl_explain;
 mod portfolio;
+mod portfolio_margin;
 mod prelude_program;
 mod quote_space_scenarios;
 mod range_accrual;

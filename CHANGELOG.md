@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `risk.portfolio_margin` gives the initial and maintenance margin of options,
+  perpetuals and collateral held together, under rules the caller states. It
+  shocks spot and volatility jointly, by expiry, and names the worst loss
+  among the scenarios, a skew loss and a forward loss. Positions on one
+  underlying offset one another, and the report has the offset, each
+  position's part in the worst loss and how concentrated the risk is. Low
+  confidence in a price feed and a cash asset below its peg add to initial
+  margin only. Open orders and liquidation are not covered.
+- `risk.stress_margin_account` and `risk.closeout_cost` stress the same account
+  under the caller's own joint moves and trading costs. They are not part of
+  the margin.
+
 ## 0.2.3
 
 ### Added

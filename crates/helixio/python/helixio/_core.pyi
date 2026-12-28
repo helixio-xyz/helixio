@@ -6313,6 +6313,390 @@ class PerpetualLedger:
         prices and `cash` are after the event. `time` is RFC 3339 text in UTC,
         and a price is `nan` when flat."""
 
+class MarginVolShock:
+    """Which way a `MarginScenario` moves volatility: `Up`, `Static` or `Down`."""
+
+    Up: MarginVolShock
+    Static: MarginVolShock
+    Down: MarginVolShock
+
+    def __init__(self, spelling: str) -> None: ...
+    def __str__(self) -> str: ...
+    def code(self) -> str:
+        """The core's canonical code — the string the parser would take."""
+    @staticmethod
+    def members() -> list["MarginVolShock"]:
+        """Every member, in the core's declaration order."""
+    @staticmethod
+    def parse(spelling: str) -> "MarginVolShock":
+        """The member a spelling names — any string the core's parser takes —
+        or `ValueError` listing the accepted spellings."""
+
+class MarginRate:
+    """A rate or factor that differs between initial and maintenance margin."""
+
+    def __init__(
+        self,
+        *,
+        initial: float,
+        maintenance: float,
+    ) -> None: ...
+
+class MarginScenario:
+    """One joint shock. `spot_shock` is the relative move of spot and every
+    forward, `vol_shock` is a `MarginVolShock`, and the P&L is multiplied by
+    `dampening`."""
+
+    def __init__(
+        self,
+        spot_shock: float,
+        vol_shock: MarginVolShock | str,
+        *,
+        dampening: float = 1.0,
+    ) -> None: ...
+    @staticmethod
+    def grid(spot_step: float, steps: int) -> list[MarginScenario]:
+        """A grid of `steps` spot moves of `spot_step` each way, from the highest
+        down, undampened. Volatility goes up, stays and goes down at every spot
+        but the two outermost, where it only goes up."""
+    @property
+    def spot_shock(self) -> float:
+        """The relative move of spot and every forward."""
+    @property
+    def vol_shock(self) -> MarginVolShock:
+        """The move of volatility."""
+    @property
+    def dampening(self) -> float:
+        """What the P&L is multiplied by."""
+
+class VolShockRules:
+    """How far volatility moves in an up or down scenario, by expiry.
+
+    Volatility is multiplied by `1 + up * m` or `1 - down * m`, with `m` the
+    ratio of 30 days to the days left, no fewer than `min_days`, raised to
+    `short_term_power` at 30 days or less and `long_term_power` beyond. The
+    result is held at or above `min_vol` in both directions, so a down shock of
+    a low volatility can raise it."""
+
+    def __init__(
+        self,
+        *,
+        up: float,
+        down: float,
+        short_term_power: float,
+        long_term_power: float,
+        min_days: float,
+        min_vol: float,
+    ) -> None: ...
+
+class SkewRules:
+    """How far a smile tilts, widens or narrows.
+
+    A strike's volatility is multiplied by one plus or minus a move that is
+    linear in `ln(strike / forward)` up to a cap, or in its size when the smile
+    widens or narrows. With `t` the years left, a cap is `cap + slope * sqrt(t)`,
+    reached at `max(min_width, width_scale * sqrt(t) * (width_vol +
+    width_vol_slope * sqrt(t)))`. The loss is multiplied by `dampening`, and zero
+    switches it off."""
+
+    def __init__(
+        self,
+        *,
+        linear_cap: float,
+        linear_cap_slope: float,
+        abs_cap: float,
+        abs_cap_slope: float,
+        min_width: float,
+        width_scale: float,
+        width_vol: float,
+        width_vol_slope: float = 0.0,
+        dampening: float = 1.0,
+    ) -> None: ...
+
+class ForwardRules:
+    """How far each expiry's forward moves against the account: `up`, and `down` as
+    a negative number, both relative. The loss is weighted by `add_factor` plus
+    `mult_factor` per year left."""
+
+    def __init__(
+        self,
+        *,
+        up: float,
+        down: float,
+        add_factor: float,
+        mult_factor: float,
+    ) -> None: ...
+
+class OptionDiscountRules:
+    """How a shocked expiry's net value is marked down when positive and up when
+    negative.
+
+    With `r` the rate in the option's discount factor, no lower than zero, and
+    `t` the years left, a positive value is multiplied by
+    `long_factor * exp(-(r * long_rate_factor + long_rate) * t)`. A negative one
+    is multiplied by `short_factor * exp((r * short_rate_factor + short_rate) * t)`,
+    or by `exp(r * t)` where that is lower."""
+
+    def __init__(
+        self,
+        *,
+        long_factor: float,
+        long_rate: float,
+        short_factor: float,
+        short_rate: float,
+        long_rate_factor: float = 0.0,
+        short_rate_factor: float = 0.0,
+    ) -> None: ...
+
+class UnderlyingMarginRules:
+    """The margin rules of one underlying.
+
+    `scenarios` holds the regular and tail shocks alike. `loss_factor` multiplies
+    the worst loss. `perpetual_rate` is charged on a perpetual's size and
+    `short_option_rate` on each strike's net short size, both as decimals of
+    spot. Calls and puts at one strike and expiry net."""
+
+    def __init__(
+        self,
+        *,
+        scenarios: list[MarginScenario],
+        vol_shock: VolShockRules,
+        skew: SkewRules,
+        forward: ForwardRules,
+        discount: OptionDiscountRules,
+        loss_factor: MarginRate,
+        perpetual_rate: MarginRate,
+        short_option_rate: MarginRate,
+    ) -> None: ...
+
+class AccountMarginRules:
+    """The rules on feeds and the cash asset. They add to initial margin only.
+
+    A size read from a feed with a confidence below `confidence_threshold` is
+    charged `confidence_scale` of its value at spot, times one less the
+    confidence. The loss factor rises by `peg_factor` per unit the cash price is
+    below `peg_threshold`."""
+
+    def __init__(
+        self,
+        *,
+        confidence_threshold: float,
+        confidence_scale: float,
+        peg_threshold: float,
+        peg_factor: float,
+    ) -> None: ...
+
+class MarginOption:
+    """A `ListedOption` held in a `MarginBucket`, and its market.
+
+    `quantity` is signed contracts, positive for long. `forward` and `discount`
+    are for its expiry, and options of one expiry share them. `vol` is the
+    lognormal volatility at its strike. `confidence` is the lower, zero to one,
+    of its forward and volatility feeds."""
+
+    def __init__(
+        self,
+        label: str,
+        contract: ListedOption,
+        quantity: float,
+        *,
+        forward: float,
+        vol: float,
+        discount: float,
+        confidence: float = 1.0,
+    ) -> None: ...
+
+class MarginPerpetual:
+    """A `LinearPerpetual` held in a `MarginBucket`.
+
+    `quantity` is signed contracts, positive for long, and `price` is the mark.
+    `unsettled` is P&L and funding not yet paid into cash, positive when owed to
+    the account."""
+
+    def __init__(
+        self,
+        label: str,
+        contract: LinearPerpetual,
+        quantity: float,
+        *,
+        price: float,
+        unsettled: float = 0.0,
+    ) -> None: ...
+
+class MarginCollateral:
+    """An asset held as collateral, or borrowed where `quantity` is negative, other
+    than the cash asset.
+
+    `haircut` is the part of the value not credited when held, or added to the
+    requirement when borrowed. `confidence`, zero to one, is of its price feed."""
+
+    def __init__(
+        self,
+        asset: str,
+        quantity: float,
+        *,
+        price: float,
+        haircut: MarginRate,
+        confidence: float = 1.0,
+    ) -> None: ...
+
+class MarginBucket:
+    """The positions on one underlying, which offset one another.
+
+    `collateral` here tracks the underlying and is shocked with it. The
+    confidences, zero to one, are of the spot and perpetual feeds, and the
+    perpetual's is read for options too."""
+
+    def __init__(
+        self,
+        underlying: str,
+        *,
+        spot: float,
+        rules: UnderlyingMarginRules,
+        options: list[MarginOption] | None = None,
+        perpetuals: list[MarginPerpetual] | None = None,
+        collateral: list[MarginCollateral] | None = None,
+        spot_confidence: float = 1.0,
+        perpetual_confidence: float = 1.0,
+    ) -> None: ...
+
+class MarginAccount:
+    """Everything margined together.
+
+    `settlement` is the cash asset, which every contract is quoted in, `cash` its
+    balance and `cash_price` its price, one at its peg. `collateral` here offsets
+    no position: it takes its haircut and no shock."""
+
+    def __init__(
+        self,
+        settlement: str,
+        *,
+        rules: AccountMarginRules,
+        buckets: list[MarginBucket],
+        cash: float = 0.0,
+        cash_price: float = 1.0,
+        collateral: list[MarginCollateral] | None = None,
+    ) -> None: ...
+
+class PortfolioMargin:
+    """The margin of an account at one time. Both margin figures are the account's
+    value less a requirement, so they are positive while it is covered."""
+
+    @property
+    def settlement(self) -> str:
+        """The asset every amount is in."""
+    @property
+    def mark_to_market(self) -> float:
+        """The value of the account before any requirement."""
+    @property
+    def initial_margin(self) -> float:
+        """Mark-to-market value less the initial requirement."""
+    @property
+    def maintenance_margin(self) -> float:
+        """Mark-to-market value less the maintenance requirement."""
+    def records(self) -> Records:
+        """The addends, one row each, with `underlying` blank for the whole
+        account. `initial` and `maintenance` sum to the two margin figures."""
+    def scenario_records(self) -> Records:
+        """Every shock and its P&L, before the loss factor. `shock` is the
+        scenario's number from one, `skew` or `forward`, and the last two move
+        each expiry its own way, so their other columns are `nan` or blank."""
+    def position_records(self) -> Records:
+        """Each position in a bucket: its value, its P&L in the bucket's worst
+        shock, its worst loss held alone, and its share of those losses."""
+    def bucket_records(self) -> Records:
+        """Each bucket's worst loss, the shock that gave it, what netting removed
+        and how concentrated its standalone losses are: the sum of their squared
+        shares, which is one for a single position."""
+
+class UnderlyingStress:
+    """A joint move of one underlying, for `stress_margin_account`.
+
+    `spot_shock` moves spot, forwards, perpetuals and collateral, and
+    `vol_shock` every volatility. `perpetual_basis` and `collateral_basis` are
+    further moves of those prices, which break their hedge. All are relative."""
+
+    def __init__(
+        self,
+        underlying: str,
+        *,
+        spot_shock: float = 0.0,
+        vol_shock: float = 0.0,
+        perpetual_basis: float = 0.0,
+        collateral_basis: float = 0.0,
+    ) -> None: ...
+
+class CloseoutAssumption:
+    """What it is assumed to cost to trade out of one underlying, for
+    `closeout_cost`.
+
+    `price_spread` is the cost of trading a perpetual or collateral, as a
+    decimal of price, and `vol_spread` of an option, in volatility. The depths
+    are the units of the underlying one position trades at that cost. A larger
+    one costs in proportion to its size over the depth."""
+
+    def __init__(
+        self,
+        underlying: str,
+        *,
+        price_spread: float,
+        vol_spread: float,
+        linear_depth: float,
+        option_depth: float,
+    ) -> None: ...
+
+class MarginStress:
+    """The outcome of a supplementary stress. It is not margin."""
+
+    @property
+    def settlement(self) -> str:
+        """The asset every amount is in."""
+    @property
+    def mark_to_market(self) -> float:
+        """The value of the account before the stress."""
+    def total(self) -> float:
+        """The P&L summed."""
+    def stressed_value(self) -> float:
+        """The value of the account after the stress."""
+    def records(self) -> Records:
+        """One row per position, with `underlying` blank outside a bucket."""
+
+def portfolio_margin(account: MarginAccount, *, as_of: datetime.datetime) -> PortfolioMargin:
+    """The margin of `account` at `as_of`, a time with a time zone, from which
+    every option's time left runs.
+
+    Each underlying's positions net within its own bucket. Its worst loss is the
+    lowest of the scenario grid, the skew loss and the forward loss. Losses are
+    summed over buckets, so a gain in one never offsets another. Low confidence
+    and a cash asset below its peg add to initial margin only.
+
+    Raises `ValueError` for a number outside its range, a contract in the wrong
+    bucket or cash asset, options of one expiry that disagree on its forward or
+    discount, or an option that has expired."""
+
+def stress_margin_account(
+    account: MarginAccount, moves: list[UnderlyingStress], *, as_of: datetime.datetime
+) -> MarginStress:
+    """Every position's P&L under the caller's own joint moves, in full, with no
+    dampening or venue factor. It is not part of the margin.
+
+    Use it for moves the margin does not hold: underlyings falling together by
+    different amounts, or a perpetual or collateral token parting from the
+    underlying it hedges. A name moves its bucket and any other collateral of the
+    same name; what is not named stays. Raises `ValueError` as `portfolio_margin`
+    does, and for a move given twice or on something the account does not hold."""
+
+def closeout_cost(
+    account: MarginAccount, assumptions: list[CloseoutAssumption], *, as_of: datetime.datetime
+) -> MarginStress:
+    """The cost of trading out of every position in the buckets named, at today's
+    prices, as a negative P&L. It is not part of the margin.
+
+    An option is sold at a volatility `vol_spread` lower, or bought back at one
+    that much higher. Raises `ValueError` as `portfolio_margin` does, and for an
+    assumption given twice, negative, with no depth, or on an underlying with no
+    bucket."""
+
 class FeePayment:
     """A fee charged on a position apart from any fill, such as a liquidation
     penalty, in the settlement asset. `amount` is positive when paid."""

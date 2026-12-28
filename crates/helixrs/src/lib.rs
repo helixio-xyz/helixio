@@ -173,6 +173,13 @@ pub use crate::analytics::pnl::{
     Published, Reconciliation, ReconciliationRow, ResetPnl, ResetRow, default_order, explain_pnl,
     market_diff, predicted_pnl, reconcile, reset_pnl,
 };
+pub use crate::analytics::portfolio_margin::{
+    AccountMarginRules, BucketMargin, CloseoutAssumption, ForwardRules, LossSource, MarginAccount,
+    MarginBucket, MarginCollateral, MarginContribution, MarginOption, MarginPerpetual, MarginRate,
+    MarginScenario, MarginStress, MarginVolShock, OptionDiscountRules, PortfolioMargin,
+    PortfolioMarginError, PositionMargin, SkewRules, StressedPosition, UnderlyingMarginRules,
+    UnderlyingStress, VolShockRules, closeout_cost, portfolio_margin, stress_margin_account,
+};
 pub use crate::calibration::sabr::{
     SabrCalibrationError, SabrFit, SabrSliceFit, SabrSpec, calibrate_sabr, calibrate_sabr_with_atm,
     caplet_forwards, swaption_forwards,
