@@ -392,6 +392,16 @@ impl PerpetualContract {
         }
     }
 
+    /// What the contract is on, such as `BTC` or `AAPL`.
+    #[must_use]
+    pub fn underlying(&self) -> &str {
+        match self {
+            Self::Linear(c) => &c.terms.underlying,
+            Self::Inverse(c) => &c.terms.underlying,
+            Self::Quanto(c) => &c.terms.underlying,
+        }
+    }
+
     /// The contract's multiplier, in the units its kind gives it.
     #[must_use]
     pub fn multiplier(&self) -> f64 {
@@ -429,6 +439,20 @@ impl PerpetualContract {
             Self::Linear(c) => c.notional(quantity, price),
             Self::Inverse(c) => c.notional(quantity, price),
             Self::Quanto(c) => c.notional(quantity, price),
+        }
+    }
+
+    /// The quantity whose change over a move is the P&L, in the settlement asset.
+    /// It is the notional, except for an inverse contract: its P&L from `a` to
+    /// `b` is the fall in its notional, so its value is the notional's negative.
+    pub(crate) fn value(&self, quantity: f64, price: f64) -> f64 {
+        if quantity == 0.0 {
+            // An inverse notional at a zero price is 0/0; a flat size is worth 0.
+            return 0.0;
+        }
+        match self {
+            Self::Inverse(_) => -self.notional(quantity, price),
+            Self::Linear(_) | Self::Quanto(_) => self.notional(quantity, price),
         }
     }
 

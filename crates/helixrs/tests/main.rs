@@ -147,6 +147,7 @@ mod par_basis;
 mod par_ladder_dependencies;
 mod parametric_curves;
 mod payoff_smile_risk;
+mod perpetual_contracts;
 mod perpetual_ledger;
 mod perpetual_lifecycle;
 mod perpetual_settlement;

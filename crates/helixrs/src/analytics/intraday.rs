@@ -1055,6 +1055,7 @@ impl PositionActivity {
     /// needed marks are usable.
     fn explain(&self, start: Timestamp, end: Timestamp) -> (PositionPnl, Vec<FillPnl>) {
         let notional = |quantity, price| self.contract.notional(quantity, price);
+        let value = |quantity, price| self.contract.value(quantity, price);
         // Folds from +0.0: an empty `sum` is −0.0, which a report would print.
         let sum = |values: &mut dyn Iterator<Item = f64>| values.fold(0.0, |a, b| a + b);
         let events = self.events();
@@ -1078,7 +1079,7 @@ impl PositionActivity {
                 Event::Transfer(_) | Event::Settlement(_) => None,
             })
             .map(|fill| {
-                let over = |from: f64, to: f64| notional(fill.net_quantity(), to - from);
+                let over = |from: f64, to: f64| self.contract.gain(fill.net_quantity(), from, to);
                 FillPnl {
                     label: self.label.clone(),
                     fill: *fill,
@@ -1096,13 +1097,13 @@ impl PositionActivity {
         let traded = sum(&mut self
             .fills
             .iter()
-            .map(|f| notional(f.quantity, f.price) + f.fee));
-        let moved = sum(&mut self.transfers.iter().map(|t| notional(t.quantity, t.price)));
+            .map(|f| value(f.quantity, f.price) + f.fee));
+        let moved = sum(&mut self.transfers.iter().map(|t| value(t.quantity, t.price)));
         let settlement_cash = self
             .settlement
-            .map_or(0.0, |s| 0.0 - notional(s.quantity, s.price));
-        let total = notional(self.closing_quantity, closing_price)
-            - notional(self.opening_quantity, opening_price)
+            .map_or(0.0, |s| 0.0 - value(s.quantity, s.price));
+        let total = value(self.closing_quantity, closing_price)
+            - value(self.opening_quantity, opening_price)
             - traded
             - moved
             + settlement_cash
@@ -1110,13 +1111,15 @@ impl PositionActivity {
             + funding;
 
         // The lines, each from its own price move.
-        let opening_move = notional(self.opening_quantity, closing_price - opening_price);
+        let opening_move = self
+            .contract
+            .gain(self.opening_quantity, opening_price, closing_price);
         let fills = sum(&mut rows.iter().map(|r| r.pnl));
         let fees = 0.0 - sum(&mut rows.iter().map(|r| r.fee)) - charged;
         let transfers = sum(&mut self
             .transfers
             .iter()
-            .map(|t| notional(t.quantity, closing_price - t.price)));
+            .map(|t| self.contract.gain(t.quantity, t.price, closing_price)));
         let option_move = self.contract.option().and_then(|option| {
             let opening = self
                 .opening_market
@@ -1168,7 +1171,6 @@ impl PositionActivity {
         opening_price: f64,
         closing_price: f64,
     ) -> Option<AverageCost> {
-        let notional = |quantity, price| self.contract.notional(quantity, price);
         let dust = self.dust();
         let mut quantity = self.opening_quantity;
         let mut entry = if quantity == 0.0 {
@@ -1176,7 +1178,7 @@ impl PositionActivity {
         } else {
             self.opening_average_entry?
         };
-        let opening_unrealised = notional(quantity, opening_price - entry);
+        let opening_unrealised = self.contract.gain(quantity, entry, opening_price);
         let mut realised = 0.0;
         let mut transferred = 0.0;
         for event in events {
@@ -1186,25 +1188,25 @@ impl PositionActivity {
             } else {
                 0.0
             };
-            let gain = notional(-reduction, event.price() - entry);
+            let move_pnl = self.contract.gain(-reduction, entry, event.price());
             let increase = change - reduction;
             let kept = quantity + reduction;
             let added_at = match event {
                 Event::Fill(fill) => {
-                    realised += gain;
+                    realised += move_pnl;
                     fill.price
                 }
                 Event::Settlement(settlement) => {
-                    realised += gain;
+                    realised += move_pnl;
                     settlement.price
                 }
                 Event::Transfer(transfer) => {
-                    transferred += gain;
+                    transferred += move_pnl;
                     if increase.abs() <= dust {
                         entry
                     } else {
                         let added_at = transfer.average_entry?;
-                        transferred -= notional(increase, transfer.price - added_at);
+                        transferred -= self.contract.gain(increase, added_at, transfer.price);
                         added_at
                     }
                 }
@@ -1214,7 +1216,7 @@ impl PositionActivity {
                 quantity = 0.0;
             } else {
                 if increase != 0.0 {
-                    entry = (kept * entry + increase * added_at) / after;
+                    entry = self.contract.blend(kept, entry, increase, added_at);
                 }
                 quantity = after;
             }
@@ -1223,7 +1225,8 @@ impl PositionActivity {
         let closing_unrealised = if flat {
             0.0
         } else {
-            notional(self.closing_quantity, closing_price - entry)
+            self.contract
+                .gain(self.closing_quantity, entry, closing_price)
         };
         Some(AverageCost {
             realised,

@@ -36,7 +36,13 @@ impl PyPackageLeg {
     fn __repr__(&self) -> String {
         let contract = match &self.0.contract {
             helixrs::PositionContract::Perpetual(c) => {
-                format!("LinearPerpetual({})", c.terms().underlying)
+                let kind = match c {
+                    helixrs::PerpetualContract::Linear(_) => "LinearPerpetual",
+                    helixrs::PerpetualContract::Inverse(_) => "InversePerpetual",
+                    helixrs::PerpetualContract::Quanto(_) => "QuantoPerpetual",
+                    other => return format!("{other:?}"),
+                };
+                format!("{kind}({})", c.underlying())
             }
             helixrs::PositionContract::Spot(c) => format!("SpotPair({}, {})", c.base(), c.quote()),
             helixrs::PositionContract::Option(c) => {
