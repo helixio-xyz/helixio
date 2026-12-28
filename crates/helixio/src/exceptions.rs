@@ -376,14 +376,14 @@ impl CoreError for helixrs::instruments::bonds::linker::LinkerQuoteError {
         // A street quote reads the same index store a valuation does: a
         // missing published print is the caller's missing input, raised as the
         // pricing path raises it, with `kind` and `key` set.
-        if let E::Curve(helixrs::CurveError::MarketData(e)) = self {
-            if let Some(row) = e.missing_input() {
-                return with_missing(
-                    MissingMarketInputError::new_err(message),
-                    row,
-                    Trade::Carried(None),
-                );
-            }
+        if let E::Curve(helixrs::CurveError::MarketData(e)) = self
+            && let Some(row) = e.missing_input()
+        {
+            return with_missing(
+                MissingMarketInputError::new_err(message),
+                row,
+                Trade::Carried(None),
+            );
         }
         if self.is_unsolved() {
             SolveError::new_err(message)
