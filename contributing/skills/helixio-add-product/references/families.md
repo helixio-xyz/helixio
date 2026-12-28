@@ -220,5 +220,5 @@ Every product touches these files, whatever its family.
 
 - Registration and constructors: `crates/helixrs/src/instruments.rs`, `crates/helixrs/src/products.rs`
 - Risk axes and integration test registration: `crates/helixrs/src/market/product_differential.rs`, `crates/helixrs/tests/main.rs`
-- Python registration and type stub: `crates/helixio/src/products.rs`, `crates/helixio/python/helixio/_core.pyi`
-- Example index: `examples/README.md`. User skill references live in the separate Helixio AI checkout.
+- Python registration and type stub: `crates/helixio/src/lib.rs`, `crates/helixio/python/helixio/_stubs`
+- Example target and index: `examples/rust/Cargo.toml`, `examples/README.md`. User skill references live in the separate Helixio AI checkout.

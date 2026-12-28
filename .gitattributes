@@ -1,0 +1,17 @@
+# Lists that most pull requests add a line to. `union` keeps the lines of both
+# sides where they meet, so it only suits files where every entry is one whole
+# line and order does not matter. Never list a file with calculations in it: two
+# edits of one line would both stay, with no conflict to show it.
+# tools/check-merges/check.py holds two branches to this.
+/crates/helixio/python/helixio/_stubs/__init__.pyi merge=union
+/crates/helixio/python/helixio/products.py merge=union
+/crates/helixio/python/helixio/risk.py merge=union
+/crates/helixio/src/lib.rs merge=union
+/crates/helixrs/src/analytics.rs merge=union
+/crates/helixrs/src/error/conversions.rs merge=union
+/crates/helixrs/src/instruments.rs merge=union
+/crates/helixrs/src/lib.rs merge=union
+/crates/helixrs/surface.txt merge=union
+/crates/helixrs/tests/main.rs merge=union
+/examples/README.md merge=union
+/examples/rust/Cargo.toml merge=union

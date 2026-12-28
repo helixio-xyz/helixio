@@ -602,11 +602,18 @@ pub use crate::instruments::contingent::{
     CatastropheBond, ConvertibleBond, ConvertibleRight, FloatFloatSwaption, LatticeConvertible,
 };
 
+// New exports go here, one full path per line, in no set order. The wrapped
+// lists above are closed: rustfmt re-flows them, so two branches that each add
+// a name to one conflict. Git merges this file line by line (`.gitattributes`).
+#[rustfmt::skip]
+pub use crate::{
+    analytics::fx_paths::FxPathError,
+    market::pricers::Refinancing,
+    market::pricers::mortgage::MortgageModelError,
+};
+
 /// The version of this crate, as declared in `Cargo.toml`.
 #[must_use]
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }
-pub use crate::analytics::fx_paths::FxPathError;
-pub use crate::market::pricers::Refinancing;
-pub use crate::market::pricers::mortgage::MortgageModelError;

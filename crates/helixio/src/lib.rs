@@ -260,6 +260,26 @@ fn register_more_vocabularies(m: &Bound<'_, PyModule>) -> PyResult<()> {
     Ok(())
 }
 
+/// Registers one binding per line.
+macro_rules! bindings {
+    ($m:ident; $( $kind:ident $($path:ident)::+; )+) => {
+        $( bindings!(@$kind $m, $($path)::+); )+
+    };
+    (@class $m:ident, $path:path) => { $m.add_class::<$path>()?; };
+    (@function $m:ident, $path:path) => { $m.add_function(wrap_pyfunction!($path, $m)?)?; };
+}
+
+/// New bindings go here, one `class` or `function` line each, in no set order.
+/// rustfmt leaves the lines whole, so Git can merge this file line by line
+/// (`.gitattributes`). Name the type by its module path instead of a `use`.
+fn register_listed(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    bindings! { m;
+        class intraday_fixings::PyIntradayFixing;
+        class intraday_fixings::PyIntradayFixings;
+    }
+    Ok(())
+}
+
 /// The `helixio._core` extension module — the native half of the `helixio`
 /// package. The name is private on purpose: the package re-exports everything,
 /// and no caller imports this module directly.
@@ -385,8 +405,6 @@ fn helixio_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<listed_vol::PyOptionChain>()?;
     m.add_class::<listed_vol::PyListedVolFit>()?;
     m.add_function(wrap_pyfunction!(listed_vol::calibrate_listed_vols, m)?)?;
-    m.add_class::<intraday_fixings::PyIntradayFixing>()?;
-    m.add_class::<intraday_fixings::PyIntradayFixings>()?;
     m.add_class::<intraday::PyMarkPrice>()?;
     m.add_class::<intraday::PyPositionTransfer>()?;
     m.add_class::<intraday::PyPositionFill>()?;
@@ -518,5 +536,6 @@ fn helixio_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     legs::register(m)?;
     measures::register(m)?;
     register_exceptions(m)?;
+    register_listed(m)?;
     Ok(())
 }

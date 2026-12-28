@@ -1,6 +1,7 @@
 //! The `helixrs` integration suite: one test target, one module per file under
 //! `tests/`, so the library is linked once. `common` holds what the files share;
 //! `every_test_file_is_declared` fails when a file is added without its line here.
+//! Git merges this list line by line (`.gitattributes`), so keep it a list.
 
 mod accumulated_leg_accrual;
 mod ad_reexport;

@@ -195,175 +195,13 @@ macro_rules! grouped {
     };
 }
 
-carried! {
-    Pricing(crate::market::context::PricingError),
-    Risk(crate::market::risk::RiskError),
-    Calibration(crate::calibration::CalibrationError),
-    Curve(crate::curves::discount::CurveError),
-    Schedule(crate::statics::schedules::ScheduleError),
-    Vocabulary(crate::core::vocabulary::VocabularyParseError),
-    MarketData(crate::marketdata::MarketDataError),
-    Fpml(crate::fpml::FpmlError),
-    #[cfg(feature = "serde")]
-    Persist(crate::persist::PersistError),
-}
-
-grouped! {
-    Product;
-    crate::market::pricers::mortgage::MortgageModelError,
-    crate::analytics::fx_paths::FxPathError,
-    crate::products::scheduled::ScheduledProductError,
-    crate::statics::conventions::OvernightSettingsError,
-    crate::cashflows::coupons::RatchetError,
-    crate::instruments::money_market::MoneyMarketError,
-    crate::cashflows::coupons::PayoffError,
-    crate::cashflows::coupons::OvernightCouponError,
-    crate::cashflows::coupons::CmsSpreadCorrelationParseError,
-    crate::cashflows::legs::NonDeliverableError,
-    crate::cashflows::legs::StubInterpolationError,
-    crate::cashflows::primitives::CashflowError,
-    crate::instruments::NotTheProduct,
-    crate::instruments::asset_swap::AssetSwapError,
-    crate::instruments::asset_swap::CrossCurrencyAssetSwapError,
-    crate::instruments::bond_derivatives::BondOptionError,
-    crate::instruments::bond_derivatives::BondFutureError,
-    crate::instruments::bond_derivatives::BondFutureOptionError,
-    crate::instruments::bonds::StaticError,
-    crate::instruments::bonds::YieldSolveError,
-    crate::instruments::bonds::CallYieldError,
-    crate::instruments::bonds::FloatingRateNoteError,
-    crate::instruments::bonds::SpreadSolveError,
-    crate::instruments::bonds::linker::LinkerQuoteError,
-    crate::instruments::cap_floor::CapFloorError,
-    crate::instruments::credit::CreditError,
-    crate::instruments::credit::CreditDefaultSwapOptionError,
-    crate::instruments::credit_linked::CreditLinkedSwapError,
-    crate::instruments::basket::BasketOptionError,
-    crate::instruments::equity::EquityOptionError,
-    crate::instruments::financing::FinancingError,
-    crate::instruments::fx::FxError,
-    crate::instruments::fx::FxOptionError,
-    crate::instruments::crypto_option::CryptoOptionError,
-    crate::instruments::listed_option::ListedOptionError,
-    crate::instruments::mortgage::MortgageError,
-    crate::instruments::option_package::OptionPackageError,
-    crate::instruments::perpetual::PerpetualError,
-    crate::instruments::pik::PikError,
-    crate::instruments::rates::RateFutureError,
-    crate::instruments::rates::CrossCurrencyError,
-    crate::instruments::repack::RepackError,
-    crate::instruments::repo::RepoError,
-    crate::instruments::spot::SpotPairError,
-    crate::instruments::straddle::StraddleError,
-    crate::instruments::structured::StructuredNoteError,
-    crate::instruments::swaptions::SwaptionError,
-    crate::products::TerminationParseError,
-    crate::products::SwapLegsError,
-    crate::products::CalibrationInstrumentBuildError,
-    crate::products::NdfError,
-    crate::products::NdoError,
-    crate::products::NdsError,
-}
-
-grouped! {
-    Reference;
-    crate::statics::indices::registry::IndexRegistryError,
-    crate::statics::calc_methods::NoSingleBasis,
-    crate::statics::calc_methods::CalcMethodError,
-    crate::statics::calendars::CalendarAmendError,
-    crate::statics::calendars::UnknownBusinessCenter,
-    crate::statics::calendars::CalendarParseError,
-    crate::statics::calendars::CalendarIngestError,
-    crate::statics::collateral::NotACollateralCurrency,
-    crate::statics::conventions::NoFrequency,
-    crate::statics::credit_identity::CreditIdParseError,
-    crate::statics::daycounts::DayCountError,
-    crate::statics::imm::ImmCodeError,
-    crate::statics::listed_future::UnsupportedExercise,
-    crate::statics::listed_future::ListedFutureIdError,
-    crate::statics::recipes::RecipeError,
-    crate::statics::recipes::CrossRecipeProjectionError,
-    crate::statics::recipes::CrossRecipeStepError,
-    crate::statics::recipes::TriangulatedRecipeError,
-    crate::statics::recipes::CrossRecipeError,
-    crate::statics::recipes::RecipeSpecError,
-    crate::statics::securities::NotAPriceBasis,
-    crate::statics::security_master::SecurityConflict,
-    crate::statics::templates::futures_option::FutureOptionTemplateError,
-    crate::statics::templates::fx_vol::FxVolTemplateError,
-    crate::statics::templates::registry::TemplateError,
-    crate::statics::templates::registry::QuoteFamilyError,
-    crate::statics::templates::xccy::XccyTemplateError,
-    crate::statics::time::period::PeriodError,
-}
-
-grouped! {
-    Market;
-    crate::market::bond_readings::BondReadingError,
-    crate::market::cms::SwapIndexError,
-    crate::market::cms::CmsSwapError,
-    crate::market::market_bond::MarketBondError,
-    crate::market::risk::VolSurfaceIdParseError,
-    crate::market::risk::CurveIdParseError,
-    crate::market::security_source::SecurityFillError,
-    crate::market::source::SourceError,
-    crate::market::source::SnapshotError,
-    crate::market::source::MarketKeyError,
-    crate::market::store::ReferenceDateMismatch,
-    crate::market::store::DegenerateHub,
-    crate::market::store::ProvenanceMismatch,
-    crate::marketdata::base_correlation::BaseCorrelationError,
-    crate::marketdata::credit_vol::CreditVolError,
-    crate::marketdata::fixings::FixingSourceError,
-    crate::marketdata::intraday::IntradayFixingError,
-    crate::marketdata::fx::CurrencyPairParseError,
-    crate::marketdata::fx_vol::FxVolError,
-    crate::marketdata::listed_vol::ListedVolError,
-    crate::marketdata::rate_vol::RateVolError,
-}
-
-grouped! {
-    Model;
-    crate::calibration::ProvenanceShape,
-    crate::calibration::RecipeQuoteError,
-    crate::calibration::BondCalibrationInstrumentError,
-    crate::calibration::listed_vol::ListedVolFitError,
-    crate::calibration::sabr::SabrCalibrationError,
-    crate::curves::fit::FitError,
-    crate::models::analytic::ModelError,
-    crate::models::fx_option::DeltaError,
-    crate::models::sabr::SabrError,
-    crate::qad::DerivativeError,
-    crate::qad::PositionError,
-    crate::qad::ReplayError,
-}
-
-grouped! {
-    Book;
-    crate::trading::HorizonParseError,
-    crate::analytics::delta_hedge::DeltaHedgeError,
-    crate::analytics::funding::FundingError,
-    crate::analytics::intraday::IntradayPnlError,
-    crate::analytics::perpetual_attribution::AttributionError,
-    crate::analytics::perpetual_definition::DefinitionError,
-    crate::analytics::perpetual_ledger::LedgerError,
-    crate::analytics::perpetual_valuation::PerpetualValuationError,
-    crate::analytics::pnl::PnlError,
-    crate::analytics::portfolio_margin::PortfolioMarginError,
-    crate::fpml::Refusal,
-    crate::trading::BookPnlError,
-    crate::trading::MeasureParseError,
-    crate::trading::ScenarioError,
-    crate::trading::SelectorParseError,
-    crate::trading::CreditBumpError,
-    crate::trading::SizingError,
-}
+mod conversions;
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Every `impl Error for T` under `src/` names a `T` this file converts.
+    /// Every `impl Error for T` under `src/` names a `T` that `conversions.rs` converts.
     /// An error type added without its conversion is named here.
     #[test]
     fn every_error_the_crate_defines_converts() {
@@ -398,7 +236,7 @@ mod tests {
             "the scan read the sources: {}",
             defined.len()
         );
-        let this = include_str!("error.rs");
+        let this = include_str!("error/conversions.rs");
         let conversions = this
             .split_once("\ncarried! {")
             .expect("the conversion lists")

@@ -124,17 +124,16 @@ fn a_product_lens_resolves_from_a_runtime_name() {
     }
 }
 
-/// The two statements of the product list agree, and adding a product is a
-/// deliberate act rather than a silent one.
+/// The product list names each product once.
 ///
 /// The match the compiler checks and the constant it does not are generated
-/// from one list, so a product cannot be priceable but unnameable. This pins
-/// the count so an added arm has to come past a reviewer, and rejects a name
-/// entered twice.
+/// from one list, so a product cannot be priceable but unnameable. An added or
+/// removed product fails `test_every_registered_product_has_an_example` until
+/// the examples index says the same. A count here would do that too, but two
+/// branches that each add a product would merge into a wrong one.
 #[test]
 fn the_product_list_is_stated_once() {
     let names = AnyInstrument::PRODUCT_NAMES;
-    assert_eq!(names.len(), 60, "a product was added or removed");
     let mut sorted = names.to_vec();
     sorted.sort_unstable();
     let before = sorted.len();

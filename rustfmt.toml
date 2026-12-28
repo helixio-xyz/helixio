@@ -1,0 +1,3 @@
+# Two branches may each add a `mod` line at one place in a list. Git keeps both,
+# in either order, so the order is not a formatting error.
+reorder_modules = false
