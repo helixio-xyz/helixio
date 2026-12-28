@@ -674,16 +674,17 @@ fn a_missing_published_print_is_refused_by_name() {
         ])
         .expect("prints"),
     );
-    // Priced, not pinned to the issue's table. This fixture gives a cap of
-    // 53,033.63 and a floor of 0 at a November 2024 print of 316.0, where the
-    // issue reports 53,423.96 and 390.33: the issue's market is not reproduced
-    // here, so only the sign is asserted.
+    // Both prints are held, so the payoff is settled. With a November 2024
+    // print of 316.0 and the 2025 prints above, the cap pays
+    // 10,000,000 × (324/316 − 1 − 2%) = 53,164.56, discounted 30 days at 3%
+    // to 53,033.63. The floor pays nothing.
     let cap_value = price(&cap, &with_print).expect("a cap");
     let floor_value = price(&floor, &with_print).expect("a floor");
     assert!(
-        cap_value > 0.0 && floor_value >= 0.0,
-        "cap {cap_value}, floor {floor_value}"
+        (cap_value - 53_033.63).abs() < 0.01,
+        "cap {cap_value}, expected 53,033.63"
     );
+    assert!(floor_value.abs() < 1e-9, "floor {floor_value}, expected 0");
 }
 
 /// A month after the curve's base, published before the store's latest print,

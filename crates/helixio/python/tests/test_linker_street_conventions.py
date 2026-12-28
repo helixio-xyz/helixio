@@ -317,3 +317,57 @@ def test_published_months_need_no_inflation_curve():
     )
     with pytest.raises(ValueError, match="no published print"):
         hlx.linker.reference_index(bond, printed, "flat", datetime.date(2026, 6, 1))
+
+
+def _missing_may_market() -> hlx.MarketContext:
+    """US-CPI-U valued 2026-07-01: prints for March, April and June 2026 with
+    May missing, and a curve whose first node is April 2026."""
+    valuation = datetime.date(2026, 7, 1)
+    disc = [(datetime.date(2040, 1, 1), math.exp(-0.04 * 14.0))]
+    prints = [
+        (datetime.date(2026, 3, 1), 300.0),
+        (datetime.date(2026, 4, 1), 301.0),
+        (datetime.date(2026, 6, 1), 303.0),
+    ]
+    # Monthly nodes from April 2026, strictly increasing in date and level.
+    nodes = [
+        (datetime.date(2026 + (3 + j) // 12, (3 + j) % 12 + 1, 1), 301.0 + 0.5 * j)
+        for j in range(40)
+    ]
+    return (
+        hlx.MarketContext(valuation)
+        .with_discount("USD", hlx.curves.DiscountCurve(valuation, disc))
+        .with_fixings([("US-CPI-U", at, level) for at, level in prints])
+        .with_inflation_curve("US-CPI-U", hlx.curves.InflationCurve(valuation, nodes))
+    )
+
+
+def _missing_may_linker() -> hlx.Instrument:
+    return hlx.products.inflation_linked_bond(
+        "USD", "US-CPI-U", base_index=BASE, real_coupon=0.01875, lag_months=3, frequency="6M",
+        day_count="ACT/ACT.ICMA", face=100.0,
+        issue=datetime.date(2026, 1, 15), maturity=datetime.date(2036, 1, 15),
+    )
+
+
+def test_a_street_quote_refuses_a_missing_print_as_the_pricing_path_does():
+    """A street quote over a missing published print raises the missing-input
+    class the pricing path raises, with `kind` and `key` set, not a plain
+    PricingError."""
+    bond = _missing_may_linker()
+    market = _missing_may_market()
+    read = datetime.date(2026, 8, 15)
+    with pytest.raises(hlx.MissingMarketInputError, match="US-CPI-U") as street:
+        hlx.linker.street_index_ratio(bond, market, "tips", read)
+    assert (street.value.kind, street.value.key) == ("fixing", "US-CPI-U@2026-05-01")
+    with pytest.raises(hlx.MissingMarketInputError) as pricing:
+        hlx.linker.index_ratio(bond, market, read)
+    assert (pricing.value.kind, pricing.value.key) == ("fixing", "US-CPI-U@2026-05-01")
+
+
+def test_npv_refuses_the_same_missing_print_with_the_same_kind_and_key():
+    bond = _missing_may_linker()
+    market = _missing_may_market()
+    with pytest.raises(hlx.MissingMarketInputError) as npv:
+        bond.npv(market)
+    assert (npv.value.kind, npv.value.key) == ("fixing", "US-CPI-U@2026-05-01")
