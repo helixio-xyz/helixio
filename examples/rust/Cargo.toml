@@ -497,3 +497,7 @@ path = "examples/workflows/explain_intraday_spot_pnl.rs"
 [[example]]
 name = "workflows-explain_intraday_option_pnl"
 path = "examples/workflows/explain_intraday_option_pnl.rs"
+
+[[example]]
+name = "equity-basket_option"
+path = "examples/equity/basket_option.rs"

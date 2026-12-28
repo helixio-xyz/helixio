@@ -138,6 +138,7 @@ like quantities before rounding.
 
 | Example | Products | What it shows |
 |---|---|---|
+| [basket_option](python/equity/basket_option.py) · [rs](rust/examples/equity/basket_option.rs) | `BasketOption` | Joint European payoffs on two USD prices |
 | [equity_option](python/equity/equity_option.py) · [rs](rust/examples/equity/equity_option.rs) | `EquityOption` | Single-stock options on a fictional share |
 | [equity_total_return_swap](python/equity/equity_total_return_swap.py) · [rs](rust/examples/equity/equity_total_return_swap.rs) | `EquityTotalReturnSwap` | Equity total return swaps, on one name and on a basket |
 

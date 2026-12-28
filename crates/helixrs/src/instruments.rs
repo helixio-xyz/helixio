@@ -12,6 +12,7 @@
 //! layering inversion wearing a convenience.
 
 pub mod asset_swap;
+pub mod basket;
 pub mod bond_derivatives;
 pub mod bonds;
 pub mod cap_floor;
@@ -472,6 +473,8 @@ products! { $
     FxExotic(Box<fx::FxExotic>) => "FxExotic",
     /// Credit-sensitive convertible with optional early exercise.
     LatticeConvertible(Box<contingent::LatticeConvertible>) => "LatticeConvertible",
+    /// A European option on jointly observed prices.
+    BasketOption(Box<basket::BasketOption>) => "BasketOption",
 }
 
 impl AnyInstrument {

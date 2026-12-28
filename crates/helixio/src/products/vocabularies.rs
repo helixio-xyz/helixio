@@ -858,6 +858,7 @@ crate::vocab::simple_vocabulary! {
     RepackNote,
     CallableSwap,
     EquityTotalReturnSwap,
+    BasketOption,
     EquityOption,
     Fee,
     MoneyMarket,

@@ -8,6 +8,14 @@ from typing import assert_type
 import helixio as hlx
 
 
+def basket_option(expiry: date) -> None:
+    trade = hlx.products.basket_option(
+        [dict(name="A", currency="USD", weight=2., volatility=.20, yield_rate=0.)],
+        "USD", expiry=expiry, kind="call", strike=200., payoff="basket", correlations=[[1.]],
+    )
+    assert_type(trade, hlx.Instrument)
+
+
 def bond_trs(bond: hlx.products.FixedRateBond, resets: list[date | str]) -> None:
     trade = hlx.products.bond_total_return_swap(
         bond, notional=1e6, initial_price=100., reset_schedule=resets, repo_key="GC",
