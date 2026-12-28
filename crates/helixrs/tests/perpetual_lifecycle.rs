@@ -522,7 +522,7 @@ fn a_definition_is_read_as_it_was_and_never_from_another_time() {
     let book = PerpetualDefinitions::new([definition(later), definition(terms(0))]).unwrap();
     let multiplier = |hour| {
         book.in_force("Venue", "1", "SYN-PERP", at(hour))
-            .map(|d| d.contract().unwrap().terms().multiplier)
+            .map(|d| d.contract().unwrap().multiplier())
     };
     assert_eq!(
         [0, 9, 10, 19].map(|hour| multiplier(hour).unwrap()),

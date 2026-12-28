@@ -143,6 +143,7 @@ mod parametric_curves;
 mod payoff_smile_risk;
 mod perpetual_ledger;
 mod perpetual_lifecycle;
+mod perpetual_settlement;
 mod pnl_explain;
 mod portfolio;
 mod prelude_program;

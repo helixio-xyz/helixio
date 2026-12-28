@@ -18,9 +18,14 @@
 - `risk.attribute_perpetual` splits what a trade earned between two of its ledgers
   into trading, funding, fees and borrowing. `risk.reconcile_subaccount` compares
   the trades of a subaccount with its venue's statement and keeps the trades.
+- `products.InversePerpetual` pays in its underlying and `products.QuantoPerpetual`
+  in a third asset at a fixed rate. `risk.PerpetualLedger` and the readings of it
+  take both. `risk.explain_intraday_pnl`, `risk.accrue_funding` and
+  `risk.periodic_funding` still read linear perpetuals only.
 
 ### Changed
 
+- In Rust, `PerpetualLedger::contract` returns a `PerpetualContract`.
 - `risk.PerpetualLedger.replay` refuses a stated funding amount while no size is
   held, so none is paid after a close.
 

@@ -192,6 +192,14 @@ def ledger(start: datetime, end: datetime) -> None:
     assert_type(replayed.records(), hlx.Records)
 
 
+def other_settlements(start: datetime) -> None:
+    inverse = hlx.products.InversePerpetual("BTC", quote="USD", multiplier=100., quantity_increment=1.)
+    quanto = hlx.products.QuantoPerpetual("ETH", quote="USD", settlement="BTC", conversion_rate=1e-6)
+    assert_type(inverse.notional(1., 50_000.), float)
+    assert_type(hlx.risk.PerpetualLedger(inverse, start).quantity, float)
+    assert_type(hlx.risk.PerpetualLedger(quanto, start).quantity, float)
+
+
 def perpetual_reports(start: datetime, end: datetime) -> None:
     definition = hlx.products.PerpetualDefinition(
         "Venue", "1", "SYN-PERP", start, underlying="SYN", quote="USD", settlement="USD", multiplier=1.,

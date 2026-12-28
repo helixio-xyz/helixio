@@ -306,7 +306,10 @@ pub use crate::instruments::money_market::{
     Amortisation, CallableMoneyMarket, CreditLinkedMoneyMarket, MoneyMarket, MoneyMarketDirection,
     MoneyMarketError, MoneyMarketKind, SimpleTerms,
 };
-pub use crate::instruments::perpetual::{LinearPerpetual, LinearPerpetualTerms, PerpetualError};
+pub use crate::instruments::perpetual::{
+    InversePerpetual, InversePerpetualTerms, LinearPerpetual, LinearPerpetualTerms,
+    PerpetualContract, PerpetualError, QuantoPerpetual, QuantoPerpetualTerms,
+};
 pub use crate::instruments::pik::{
     Accretion, Capitalisation, ContractualAccretion, PaymentInKindBond, PikError,
 };

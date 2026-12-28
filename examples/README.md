@@ -232,5 +232,6 @@ like quantities before rounding.
 | [refresh_a_moved_market](python/workflows/refresh_a_moved_market.py) · [rs](rust/examples/workflows/refresh_a_moved_market.rs) |  | Refresh a market after its data source's marks move, directly and through the book or portfolio that carries it |
 | [replay_perpetual_ledger](python/workflows/replay_perpetual_ledger.py) · [rs](rust/examples/workflows/replay_perpetual_ledger.rs) |  | Replay a perpetual's trades and settlements into its cash, average entry and last settlement price |
 | [report_a_books_risk](python/workflows/report_a_books_risk.py) · [rs](rust/examples/workflows/report_a_books_risk.rs) |  | Report a book's risk: value, DV01, par DV01 and the par ladder in one call |
+| [settle_perpetuals_in_other_assets](python/workflows/settle_perpetuals_in_other_assets.py) · [rs](rust/examples/workflows/settle_perpetuals_in_other_assets.rs) |  | Hold inverse and quanto perpetuals, paid in the coin or in a third asset, and hedge a coin holding with one |
 | [slice_a_portfolio_by_desk](python/workflows/slice_a_portfolio_by_desk.py) · [rs](rust/examples/workflows/slice_a_portfolio_by_desk.rs) |  | Slice a portfolio by desk: books with metadata, risk and P&L by group |
 | [sofr_desk_day](python/workflows/sofr_desk_day.py) · [rs](rust/examples/workflows/sofr_desk_day.rs) |  | A USD SOFR desk's day |

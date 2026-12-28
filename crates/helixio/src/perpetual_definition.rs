@@ -5,7 +5,7 @@ use pyo3::prelude::*;
 
 use crate::exceptions::value_err;
 use crate::funding::PyFundingPolicy;
-use crate::intraday::PyLinearPerpetual;
+use crate::perpetual_contract::PerpetualArg;
 
 /// What one source said a term was, and when it was read. `term` is an argument
 /// name of `PerpetualDefinition`, and `value` is as the source wrote it, with its
@@ -68,6 +68,11 @@ impl PyTermEvidence {
 /// refused when it is read: the methods raise `ValueError` and quote the
 /// `evidence`. No other value is used in its place.
 ///
+/// The contract is linear where it settles in the quote asset, inverse where in
+/// the underlying, and otherwise a quanto, which needs its `conversion_rate`.
+/// `multiplier` is units of the underlying per contract, or of the quote asset for
+/// an inverse one.
+///
 /// Rates are decimals per hour. `quantity_increment` is zero where there is no
 /// step, `funding_interval_hours` is zero where funding accrues continuously, and
 /// `min_rate` and `max_rate` are infinite where there is no cap.
@@ -85,8 +90,8 @@ pub struct PyPerpetualDefinition(helixrs::PerpetualDefinition);
 impl PyPerpetualDefinition {
     #[new]
     #[pyo3(signature = (venue, risk_universe, instrument, effective_from, *, underlying, quote,
-        settlement = None, multiplier = None, quantity_increment = None, index_source = None,
-        mark_source = None, collateral = None, trading_calendar = None,
+        settlement = None, multiplier = None, conversion_rate = None, quantity_increment = None,
+        index_source = None, mark_source = None, collateral = None, trading_calendar = None,
         funding_interval_hours = None, convergence_hours = None, interest_rate = None,
         interest_bound = None, min_rate = None, max_rate = None, effective_to = None,
         unresolved = None, evidence = None))]
@@ -100,6 +105,7 @@ impl PyPerpetualDefinition {
         quote: String,
         settlement: Option<String>,
         multiplier: Option<f64>,
+        conversion_rate: Option<f64>,
         quantity_increment: Option<f64>,
         index_source: Option<String>,
         mark_source: Option<String>,
@@ -125,6 +131,7 @@ impl PyPerpetualDefinition {
             quote,
             settlement,
             multiplier,
+            conversion_rate,
             quantity_increment,
             index_source,
             mark_source,
@@ -199,8 +206,8 @@ impl PyPerpetualDefinition {
     }
 
     /// The contract, ready for a position.
-    fn contract(&self) -> PyResult<PyLinearPerpetual> {
-        self.0.contract().map(PyLinearPerpetual).map_err(value_err)
+    fn contract(&self) -> PyResult<PerpetualArg> {
+        PerpetualArg::of(self.0.contract().map_err(value_err)?)
     }
 
     /// The rule that turns a premium into a funding rate.

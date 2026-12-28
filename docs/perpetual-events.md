@@ -5,6 +5,18 @@ reductions, settlements and close. This page lists the events that apply to it,
 what each one changes, and which figure reports it. Amounts are in the
 settlement asset.
 
+## Contracts
+
+| Contract | Settles in | `multiplier` is | P&L of `q` contracts from `a` to `b` |
+|---|---|---|---|
+| `LinearPerpetual` | the quote asset | units of the underlying | `q × multiplier × (b − a)` |
+| `InversePerpetual` | the underlying | units of the quote asset | `q × multiplier × (1/a − 1/b)` |
+| `QuantoPerpetual` | a third asset | units of the underlying | `q × multiplier × (b − a) × conversion_rate` |
+
+The events are the same for all three. An inverse contract averages its entry and
+settlement price harmonically. `explain_intraday_pnl`, `accrue_funding` and
+`periodic_funding` read linear contracts only.
+
 ## Events that apply
 
 | Event | `LedgerEvent` | Size | Cash | P&L line | Notes |
@@ -64,6 +76,7 @@ effective time.
 |---|---|
 | Underlying, quote and settlement asset | `underlying`, `quote`, `settlement` |
 | Contract size and step | `multiplier`, `quantity_increment` |
+| A quanto's fixed rate | `conversion_rate` |
 | Price sources | `index_source`, `mark_source` |
 | Collateral accepted, trading hours | `collateral`, `trading_calendar` |
 | Funding payment times | `funding_interval_hours`, zero for continuous |

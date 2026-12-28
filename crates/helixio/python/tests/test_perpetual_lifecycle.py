@@ -115,3 +115,28 @@ def test_nothing_is_paid_or_accrued_after_the_close():
     assert (later.cash, later.pending_funding) == (closed.cash, 0.0)
     with pytest.raises(ValueError, match="while no size is held"):
         closed.replay([Event.funding("late", START + 6 * HOUR, 1.0)], START + 7 * HOUR)
+
+
+def test_inverse_and_quanto_contracts_cross():
+    inverse = products.InversePerpetual("BTC", quote="USD", multiplier=100.0, quantity_increment=1.0)
+    ledger = risk.PerpetualLedger(inverse, START).replay(
+        [Event.trade("a", START, 400.0, 50_000.0)], START + HOUR,
+        rates=[risk.FundingRate(START, 0.0001, 50_000.0)], max_rate_age=HOUR,
+    )
+    # 40 000 USD: 0.8 BTC at entry, 0.64 at 62 500, and 0.8 x 0.0001 of funding.
+    assert (ledger.unrealised(62_500.0), ledger.pending_funding) == pytest.approx((0.16, -0.00008))
+    assert inverse.notional(400.0, 62_500.0) == pytest.approx(0.64)
+    quanto = products.QuantoPerpetual("ETH", quote="USD", settlement="BTC", conversion_rate=0.005, multiplier=2.0)
+    ledger = risk.PerpetualLedger(quanto, START).replay([Event.trade("a", START, 3.0, 100.0)], START + HOUR)
+    assert ledger.unrealised(110.0) == pytest.approx(0.3)
+    with pytest.raises(ValueError, match="whole number of increments"):
+        inverse.check_quantity(0.5)
+    with pytest.raises(ValueError, match="other than its quote and underlying"):
+        products.QuantoPerpetual("ETH", quote="USD", settlement="USD", conversion_rate=1.0)
+
+
+def test_a_definition_gives_the_kind_its_settlement_makes_it():
+    kinds = [definition(settlement=s, conversion_rate=0.01).contract() for s in ("USDC", "SYN", "BTC")]
+    assert [type(k).__name__ for k in kinds] == ["LinearPerpetual", "InversePerpetual", "QuantoPerpetual"]
+    with pytest.raises(ValueError, match="does not state conversion_rate"):
+        definition(settlement="BTC").contract()

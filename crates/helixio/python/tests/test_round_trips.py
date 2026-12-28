@@ -1348,6 +1348,21 @@ CLASSIFICATION: dict[str, tuple[str, str, object]] = _classify([
         _perpetual().settlement,
         hlx.products.LinearPerpetual(
             "BTC", quote="USDC", settlement=_perpetual().settlement).settlement))),
+    ("InversePerpetual.underlying", _rt("InversePerpetual", lambda: (
+        hlx.products.InversePerpetual("BTC", quote="USD").underlying,
+        hlx.products.InversePerpetual(hlx.products.InversePerpetual("BTC", quote="USD").underlying, quote="USD").underlying))),
+    ("InversePerpetual.quote", _rt("InversePerpetual", lambda: (
+        hlx.products.InversePerpetual("BTC", quote="USD").quote,
+        hlx.products.InversePerpetual("BTC", quote=hlx.products.InversePerpetual("BTC", quote="USD").quote).quote))),
+    ("QuantoPerpetual.underlying", _rt("QuantoPerpetual", lambda: (
+        hlx.products.QuantoPerpetual("ETH", quote="USD", settlement="BTC", conversion_rate=0.01).underlying,
+        hlx.products.QuantoPerpetual(hlx.products.QuantoPerpetual("ETH", quote="USD", settlement="BTC", conversion_rate=0.01).underlying, quote="USD", settlement="BTC", conversion_rate=0.01).underlying))),
+    ("QuantoPerpetual.quote", _rt("QuantoPerpetual", lambda: (
+        hlx.products.QuantoPerpetual("ETH", quote="USD", settlement="BTC", conversion_rate=0.01).quote,
+        hlx.products.QuantoPerpetual("ETH", quote=hlx.products.QuantoPerpetual("ETH", quote="USD", settlement="BTC", conversion_rate=0.01).quote, settlement="BTC", conversion_rate=0.01).quote))),
+    ("QuantoPerpetual.settlement", _rt("QuantoPerpetual", lambda: (
+        hlx.products.QuantoPerpetual("ETH", quote="USD", settlement="BTC", conversion_rate=0.01).settlement,
+        hlx.products.QuantoPerpetual("ETH", quote="USD", settlement=hlx.products.QuantoPerpetual("ETH", quote="USD", settlement="BTC", conversion_rate=0.01).settlement, conversion_rate=0.01).settlement))),
     ("ListedOption.underlying", _rt("ListedOption", lambda: (
         _listed_option().underlying,
         _listed_option(underlying=_listed_option().underlying).underlying))),

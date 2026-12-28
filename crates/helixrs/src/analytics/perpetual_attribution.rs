@@ -302,7 +302,7 @@ pub fn attribute_perpetual(
     Ok(TradeAttribution {
         trade: trade.to_owned(),
         instrument: instrument.to_owned(),
-        settlement: closing.contract().terms().settlement.clone(),
+        settlement: closing.contract().settlement().to_owned(),
         start: opening.time(),
         end: closing.time(),
         quantity: to.quantity,

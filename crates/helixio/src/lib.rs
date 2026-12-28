@@ -45,6 +45,7 @@ mod market_bond;
 mod measures;
 mod named_records;
 mod named_results;
+mod perpetual_contract;
 mod perpetual_definition;
 mod perpetual_ledger;
 mod perpetual_report;
@@ -384,6 +385,8 @@ fn helixio_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(funding::periodic_funding, m)?)?;
     m.add_class::<perpetual_ledger::PyLedgerEvent>()?;
     m.add_class::<perpetual_ledger::PyPerpetualLedger>()?;
+    m.add_class::<perpetual_contract::PyInversePerpetual>()?;
+    m.add_class::<perpetual_contract::PyQuantoPerpetual>()?;
     m.add_class::<perpetual_definition::PyTermEvidence>()?;
     m.add_class::<perpetual_definition::PyPerpetualDefinition>()?;
     m.add_class::<perpetual_definition::PyPerpetualDefinitions>()?;

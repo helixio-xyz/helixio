@@ -84,8 +84,8 @@ impl PyFundingRate {
     }
 }
 
-/// A running total of funding per unit of the underlying, in the settlement
-/// asset, rising when a long position pays. Only differences are read.
+/// A running total of funding per unit of the underlying, or of the quote asset
+/// for an inverse perpetual, in the settlement asset, rising when a long position pays. Only differences are read.
 #[pyclass(name = "FundingIndex", module = "helixio.risk", frozen, from_py_object)]
 #[derive(Clone)]
 pub struct PyFundingIndex(helixrs::FundingIndex);

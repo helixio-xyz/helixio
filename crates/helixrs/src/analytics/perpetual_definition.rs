@@ -19,7 +19,10 @@ use std::fmt;
 use jiff::Timestamp;
 
 use crate::analytics::funding::{FundingError, FundingPolicy};
-use crate::instruments::perpetual::{LinearPerpetual, LinearPerpetualTerms, PerpetualError};
+use crate::instruments::perpetual::{
+    InversePerpetual, InversePerpetualTerms, LinearPerpetual, LinearPerpetualTerms,
+    PerpetualContract, PerpetualError, QuantoPerpetual, QuantoPerpetualTerms,
+};
 
 /// What one source said a term was, and when it was read.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,10 +55,16 @@ pub struct PerpetualDefinitionTerms {
     pub underlying: String,
     /// The asset prices are quoted in.
     pub quote: String,
-    /// The asset P&L, funding and fees are paid in.
+    /// The asset P&L, funding and fees are paid in. It decides the kind of
+    /// contract: linear in the quote asset, inverse in the underlying, and
+    /// otherwise a quanto.
     pub settlement: Option<String>,
-    /// Units of the underlying per contract.
+    /// Units of the underlying per contract, or of the quote asset for an
+    /// inverse one.
     pub multiplier: Option<f64>,
+    /// Units of the settlement asset per unit of the quote asset, for a quanto.
+    /// No other contract reads it.
+    pub conversion_rate: Option<f64>,
     /// The smallest step in size, in contracts. Zero where there is none.
     pub quantity_increment: Option<f64>,
     /// Where the index price comes from.
@@ -106,6 +115,7 @@ impl PerpetualDefinitionTerms {
             quote: quote.into(),
             settlement: None,
             multiplier: None,
+            conversion_rate: None,
             quantity_increment: None,
             index_source: None,
             mark_source: None,
@@ -124,10 +134,11 @@ impl PerpetualDefinitionTerms {
 
     /// The terms that may be left out or unresolved, and whether each is
     /// stated.
-    fn stated(&self) -> [(&'static str, bool); 13] {
+    fn stated(&self) -> [(&'static str, bool); 14] {
         [
             ("settlement", self.settlement.is_some()),
             ("multiplier", self.multiplier.is_some()),
+            ("conversion_rate", self.conversion_rate.is_some()),
             ("quantity_increment", self.quantity_increment.is_some()),
             ("index_source", self.index_source.is_some()),
             ("mark_source", self.mark_source.is_some()),
@@ -344,6 +355,7 @@ impl PerpetualDefinition {
                 terms.funding_interval_hours,
                 &not_negative,
             ),
+            ("conversion_rate", terms.conversion_rate, &positive),
             ("convergence_hours", terms.convergence_hours, &positive),
             ("interest_rate", terms.interest_rate, &f64::is_finite),
             ("interest_bound", terms.interest_bound, &not_negative),
@@ -425,19 +437,44 @@ impl PerpetualDefinition {
     ///
     /// # Errors
     ///
-    /// [`DefinitionError`] where the settlement asset, multiplier or quantity
-    /// increment is unresolved or left out, or they make no linear contract.
-    pub fn contract(&self) -> Result<LinearPerpetual, DefinitionError> {
+    /// [`DefinitionError`] where the settlement asset, multiplier, quantity
+    /// increment or a quanto's conversion rate is unresolved or left out.
+    pub fn contract(&self) -> Result<PerpetualContract, DefinitionError> {
         let t = &self.terms;
+        let settlement = self.read("settlement", t.settlement.as_ref())?;
+        let multiplier = self.read("multiplier", t.multiplier.as_ref())?;
         let increment = self.read("quantity_increment", t.quantity_increment.as_ref())?;
-        LinearPerpetual::new(LinearPerpetualTerms {
-            underlying: t.underlying.clone(),
-            quote: t.quote.clone(),
-            settlement: self.read("settlement", t.settlement.as_ref())?,
-            multiplier: self.read("multiplier", t.multiplier.as_ref())?,
-            quantity_increment: (increment != 0.0).then_some(increment),
-        })
-        .map_err(DefinitionError::Contract)
+        let quantity_increment = (increment != 0.0).then_some(increment);
+        let (underlying, quote) = (t.underlying.clone(), t.quote.clone());
+        let contract = if settlement == quote {
+            LinearPerpetual::new(LinearPerpetualTerms {
+                underlying,
+                quote,
+                settlement,
+                multiplier,
+                quantity_increment,
+            })
+            .map(PerpetualContract::from)
+        } else if settlement == underlying {
+            InversePerpetual::new(InversePerpetualTerms {
+                underlying,
+                quote,
+                multiplier,
+                quantity_increment,
+            })
+            .map(PerpetualContract::from)
+        } else {
+            QuantoPerpetual::new(QuantoPerpetualTerms {
+                underlying,
+                quote,
+                settlement,
+                multiplier,
+                conversion_rate: self.read("conversion_rate", t.conversion_rate.as_ref())?,
+                quantity_increment,
+            })
+            .map(PerpetualContract::from)
+        };
+        contract.map_err(DefinitionError::Contract)
     }
 
     /// The rule that turns a premium into a funding rate.

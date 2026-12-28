@@ -6,7 +6,8 @@ use pyo3::prelude::*;
 
 use crate::exceptions::value_err;
 use crate::funding::{PyFundingAccrual, PyFundingIndex, PyFundingRate, with_source};
-use crate::intraday::{PyFundingPayment, PyLinearPerpetual};
+use crate::intraday::PyFundingPayment;
+use crate::perpetual_contract::PerpetualArg;
 use crate::records;
 
 /// One event of a perpetual position, made by one of the static methods.
@@ -219,6 +220,9 @@ impl PyLedgerEvent {
 /// settlement price is what its P&L was last paid up to. `replay` gives the
 /// ledger at a later time and leaves this one as it is.
 ///
+/// `contract` is linear, inverse or quanto. An inverse contract's average entry
+/// and settlement price are harmonic averages, which keep its P&L.
+///
 /// Amounts are in the contract's settlement asset. Raises `ValueError` for an
 /// invalid opening balance. `time` needs a time zone.
 #[pyclass(name = "PerpetualLedger", module = "helixio.risk", frozen)]
@@ -230,7 +234,7 @@ impl PyPerpetualLedger {
     #[pyo3(signature = (contract, time, *, quantity = 0.0, average_entry = None,
         settlement_price = None, pending_funding = 0.0, cash = 0.0))]
     fn new(
-        contract: PyLinearPerpetual,
+        contract: PerpetualArg,
         time: Timestamp,
         quantity: f64,
         average_entry: Option<f64>,
@@ -246,7 +250,7 @@ impl PyPerpetualLedger {
             cash,
             ..helixrs::LedgerBalance::default()
         };
-        helixrs::PerpetualLedger::new(contract.0, time, opening)
+        helixrs::PerpetualLedger::new(contract, time, opening)
             .map(Self)
             .map_err(value_err)
     }

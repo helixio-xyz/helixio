@@ -92,7 +92,7 @@ fn main() -> Result<()> {
     let definitions = PerpetualDefinitions::new([derive("BTC", 0.0001)?, derive("ETH", 0.001)?])?;
     let btc = definitions.in_force("Derive", "1", "BTC-PERP", start)?;
     let eth = definitions.in_force("Derive", "1", "ETH-PERP", start)?;
-    let step = btc.contract()?.terms().quantity_increment.unwrap_or(0.0);
+    let step = btc.contract()?.quantity_increment().unwrap_or(0.0);
     println!(
         "{}: step {step}, index {}",
         btc.terms().instrument,

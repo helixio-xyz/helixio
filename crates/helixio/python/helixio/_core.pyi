@@ -5840,8 +5840,8 @@ class LinearPerpetual:
     """A linear perpetual future on any underlying, with no expiry.
 
     `multiplier` is units of the underlying per contract. `quote` and
-    `settlement` name assets, such as ``"USDC"``, and must match: inverse and
-    quanto contracts raise `ValueError`. `quantity_increment` is the smallest
+    `settlement` name assets, such as ``"USDC"``, and must match: see
+    `InversePerpetual` and `QuantoPerpetual` for others. `quantity_increment` is the smallest
     step in size, where the venue states one. Keep other venue data, such as
     price ticks, trading hours and funding schedules, with the caller."""
 
@@ -5875,6 +5875,88 @@ class LinearPerpetual:
     def notional(self, quantity: float, price: float) -> float:
         """The signed notional of `quantity` contracts at `price`, in the
         settlement asset."""
+
+class InversePerpetual:
+    """A perpetual future worth a fixed amount of its quote asset, which pays in
+    its underlying.
+
+    `multiplier` is units of the quote asset per contract. From price `a` to `b`,
+    `q` contracts earn `q * multiplier * (1/a - 1/b)` of the underlying.
+    `quantity_increment` is the smallest step in size, where the venue states
+    one. Raises `ValueError` for a blank name or a number that is not positive."""
+
+    def __init__(
+        self,
+        underlying: str,
+        *,
+        quote: str,
+        multiplier: float = 1.0,
+        quantity_increment: float | None = None,
+    ) -> None: ...
+
+    @property
+    def underlying(self) -> str:
+        """What the contract is on, and the asset it pays in."""
+    @property
+    def quote(self) -> str:
+        """The asset prices are quoted in."""
+    @property
+    def multiplier(self) -> float:
+        """Units of the quote asset per contract."""
+    @property
+    def quantity_increment(self) -> float | None:
+        """The smallest step in size, in contracts, or `None`."""
+    def check_quantity(self, quantity: float) -> None:
+        """Raises `ValueError` unless `quantity` is finite and a whole number of
+        quantity increments."""
+    def notional(self, quantity: float, price: float) -> float:
+        """The signed notional of `quantity` contracts at `price`, in the
+        underlying. It falls as the price rises."""
+
+class QuantoPerpetual:
+    """A perpetual future that pays in a third asset at a rate the contract fixes.
+
+    `multiplier` is units of the underlying per contract, and `conversion_rate`
+    units of `settlement` paid per unit of `quote`. It is no market rate and never
+    moves. `quantity_increment` is the smallest step in size, where the venue
+    states one. Raises `ValueError` for a blank name, a number that is not
+    positive, or a settlement asset that is the quote or the underlying."""
+
+    def __init__(
+        self,
+        underlying: str,
+        *,
+        quote: str,
+        settlement: str,
+        conversion_rate: float,
+        multiplier: float = 1.0,
+        quantity_increment: float | None = None,
+    ) -> None: ...
+
+    @property
+    def underlying(self) -> str:
+        """What the contract is on."""
+    @property
+    def quote(self) -> str:
+        """The asset prices are quoted in."""
+    @property
+    def settlement(self) -> str:
+        """The asset P&L, funding and fees are paid in."""
+    @property
+    def conversion_rate(self) -> float:
+        """Units of the settlement asset paid per unit of the quote asset."""
+    @property
+    def multiplier(self) -> float:
+        """Units of the underlying per contract."""
+    @property
+    def quantity_increment(self) -> float | None:
+        """The smallest step in size, in contracts, or `None`."""
+    def check_quantity(self, quantity: float) -> None:
+        """Raises `ValueError` unless `quantity` is finite and a whole number of
+        quantity increments."""
+    def notional(self, quantity: float, price: float) -> float:
+        """The signed notional of `quantity` contracts at `price`, in the settlement
+        asset at the contract's rate."""
 
 class SpotPair:
     """An asset owned outright and the asset it is priced in, such as ``"ETH"`` in
@@ -6042,8 +6124,8 @@ class FundingRate:
     def __init__(self, time: datetime.datetime, hourly_rate: float, price: float) -> None: ...
 
 class FundingIndex:
-    """A running total of funding per unit of the underlying, in the settlement
-    asset, rising when a long position pays. Only differences are read."""
+    """A running total of funding per unit of the underlying, or of the quote asset
+    for an inverse perpetual, in the settlement asset, rising when a long position pays. Only differences are read."""
 
     def __init__(self, time: datetime.datetime, value: float) -> None: ...
 
@@ -6246,12 +6328,15 @@ class PerpetualLedger:
     settlement price is what its P&L was last paid up to. `replay` gives the
     ledger at a later time and leaves this one as it is.
 
+    `contract` is linear, inverse or quanto. An inverse contract's average entry
+    and settlement price are harmonic averages, which keep its P&L.
+
     Amounts are in the contract's settlement asset. Raises `ValueError` for an
     invalid opening balance. `time` needs a time zone."""
 
     def __init__(
         self,
-        contract: LinearPerpetual,
+        contract: LinearPerpetual | InversePerpetual | QuantoPerpetual,
         time: datetime.datetime,
         *,
         quantity: float = 0.0,
@@ -6396,6 +6481,11 @@ class PerpetualDefinition:
     refused when it is read: the methods raise `ValueError` and quote the
     `evidence`. No other value is used in its place.
 
+    The contract is linear where it settles in the quote asset, inverse where in
+    the underlying, and otherwise a quanto, which needs its `conversion_rate`.
+    `multiplier` is units of the underlying per contract, or of the quote asset for
+    an inverse one.
+
     Rates are decimals per hour. `quantity_increment` is zero where there is no
     step, `funding_interval_hours` is zero where funding accrues continuously, and
     `min_rate` and `max_rate` are infinite where there is no cap.
@@ -6412,6 +6502,7 @@ class PerpetualDefinition:
         quote: str,
         settlement: str | None = None,
         multiplier: float | None = None,
+        conversion_rate: float | None = None,
         quantity_increment: float | None = None,
         index_source: str | None = None,
         mark_source: str | None = None,
@@ -6449,7 +6540,7 @@ class PerpetualDefinition:
     @property
     def evidence(self) -> list[TermEvidence]:
         """What each source said."""
-    def contract(self) -> LinearPerpetual:
+    def contract(self) -> LinearPerpetual | InversePerpetual | QuantoPerpetual:
         """The contract, ready for a position."""
     def funding_policy(self) -> FundingPolicy:
         """The rule that turns a premium into a funding rate."""

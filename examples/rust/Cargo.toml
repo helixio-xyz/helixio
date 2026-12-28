@@ -487,6 +487,10 @@ name = "workflows-reconcile_perpetual_subaccount"
 path = "examples/workflows/reconcile_perpetual_subaccount.rs"
 
 [[example]]
+name = "workflows-settle_perpetuals_in_other_assets"
+path = "examples/workflows/settle_perpetuals_in_other_assets.rs"
+
+[[example]]
 name = "workflows-replay_perpetual_ledger"
 path = "examples/workflows/replay_perpetual_ledger.rs"
 
