@@ -207,6 +207,9 @@ def intraday_pnl(start: datetime, end: datetime) -> None:
     call = hlx.products.ListedOption("SYN", quote="USDC", strike=100., expiry=start, kind="call")
     market = hlx.risk.OptionMarket(start, 101., .5, discount=1.)
     assert_type(call.model_price(market, start), float)
+    chain = hlx.vols.OptionChain(end, start, 100., [(90. + 5. * i, "call", .5 + .01 * i) for i in range(6)])
+    fit = hlx.vols.calibrate_listed_vols("SYN", [chain], quote="USDC")
+    assert_type(fit.svi.greeks(call, start, hlx.vols.SmileDynamics.StickyDelta), hlx.risk.ListedOptionGreeks)
     option = hlx.risk.PositionActivity(
         "CALL", call, opening_quantity=1., opening_mark=hlx.risk.MarkPrice(start, 1.),
         settlement=hlx.risk.OptionSettlement(start, -1., 1.),

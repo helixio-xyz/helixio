@@ -136,7 +136,7 @@ impl PySpotPair {
 /// option's payment. The time needs a time zone.
 #[pyclass(name = "OptionMarket", module = "helixio.risk", frozen, from_py_object)]
 #[derive(Clone)]
-pub struct PyOptionMarket(helixrs::OptionMarket);
+pub struct PyOptionMarket(pub(crate) helixrs::OptionMarket);
 
 #[pymethods]
 impl PyOptionMarket {
@@ -174,7 +174,7 @@ impl PyOptionMarket {
     from_py_object
 )]
 #[derive(Clone)]
-pub struct PyListedOption(helixrs::ListedOption);
+pub struct PyListedOption(pub(crate) helixrs::ListedOption);
 
 #[pymethods]
 impl PyListedOption {
