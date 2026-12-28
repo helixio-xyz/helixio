@@ -200,6 +200,30 @@ def ledger(start: datetime, end: datetime) -> None:
     assert_type(replayed.records(), hlx.Records)
 
 
+def delta_hedge(start: datetime, expiry: datetime, end: datetime) -> None:
+    call = hlx.products.ListedOption("SYN", quote="USD", strike=100., expiry=expiry, kind="call")
+    contract = hlx.products.LinearPerpetual("SYN", quote="USD", settlement="USD")
+    package = hlx.products.OptionPackage([hlx.products.PackageLeg(call, 1.)])
+    assert_type(package.legs, list[hlx.products.PackageLeg])
+    assert_type(
+        package.legs[0].contract,
+        hlx.products.LinearPerpetual | hlx.products.SpotPair | hlx.products.ListedOption,
+    )
+    assert_type(hlx.products.OptionPackage.covered_call(contract, call, 1.), hlx.products.OptionPackage)
+    observations = [
+        hlx.risk.PackageObservation(
+            time,
+            [hlx.risk.LegObservation(hlx.risk.MarkPrice(time, 5.), hlx.risk.OptionMarket(time, 105., .5))],
+            [None], financing_rate=.01,
+        )
+        for time in (start, expiry)
+    ]
+    hedge = hlx.risk.PerpetualHedge(contract, [], initial_margin_rate=.1, maintenance_margin_rate=.05)
+    report = hlx.risk.replay_delta_hedge(
+        package, [hlx.risk.LegExecution(5.)], [hedge], observations, end, max_mark_age=timedelta(0))
+    assert_type(report.attribution(), hlx.risk.HedgeAttribution)
+    assert_type(report.hedge("SYN"), hlx.risk.HedgePnl | None)
+    assert_type(report.rebalance_records(), hlx.Records)
 def portfolio_margin(as_of: datetime) -> None:
     r = hlx.risk
     rate = r.MarginRate(initial=1., maintenance=.8)

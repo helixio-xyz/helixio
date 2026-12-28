@@ -152,6 +152,11 @@ pub use crate::error::{Error, Result};
 // knowing the module map. This block is the crate's public vocabulary.
 
 pub use crate::analytics::crypto_option::CryptoOptionLedger;
+pub use crate::analytics::delta_hedge::{
+    DeltaHedgeError, DeltaHedgeReport, HedgeAttribution, HedgePeriod, HedgePnl, HedgeRebalance,
+    LegExecution, LegObservation, PackageLegPnl, PackageObservation, PerpetualHedge,
+    replay_delta_hedge,
+};
 pub use crate::analytics::exposure::{
     CollateralAsset, CollateralBasket, CollateralPath, ExposureProfile, MarginAgreement,
     ValuationAdjustments, WrongWayRisk,
@@ -312,6 +317,7 @@ pub use crate::instruments::money_market::{
     Amortisation, CallableMoneyMarket, CreditLinkedMoneyMarket, MoneyMarket, MoneyMarketDirection,
     MoneyMarketError, MoneyMarketKind, SimpleTerms,
 };
+pub use crate::instruments::option_package::{OptionPackage, OptionPackageError, PackageLeg};
 pub use crate::instruments::perpetual::{LinearPerpetual, LinearPerpetualTerms, PerpetualError};
 pub use crate::instruments::pik::{
     Accretion, Capitalisation, ContractualAccretion, PaymentInKindBond, PikError,

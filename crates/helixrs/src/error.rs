@@ -246,6 +246,7 @@ grouped! {
     crate::instruments::crypto_option::CryptoOptionError,
     crate::instruments::listed_option::ListedOptionError,
     crate::instruments::mortgage::MortgageError,
+    crate::instruments::option_package::OptionPackageError,
     crate::instruments::perpetual::PerpetualError,
     crate::instruments::pik::PikError,
     crate::instruments::rates::RateFutureError,
@@ -339,6 +340,7 @@ grouped! {
 grouped! {
     Book;
     crate::trading::HorizonParseError,
+    crate::analytics::delta_hedge::DeltaHedgeError,
     crate::analytics::funding::FundingError,
     crate::analytics::intraday::IntradayPnlError,
     crate::analytics::perpetual_ledger::LedgerError,

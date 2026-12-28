@@ -12,6 +12,7 @@
 //! moves.
 
 pub mod crypto_option;
+pub mod delta_hedge;
 pub mod exposure;
 pub mod funding;
 /// Discretely monitored currency option analytics.
