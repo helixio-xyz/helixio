@@ -701,3 +701,25 @@ fn a_year_on_year_swap_states_its_own_interpolation() {
     assert_ne!(month, daily);
     assert!(registered == month || registered == daily);
 }
+
+/// A zero-coupon swap based on June 2026 observes March 2026 at its base, a
+/// month the index printed before the store's May print. The store holds
+/// February and May and not March, so the base is refused by name rather than
+/// read off the curve.
+#[test]
+fn a_zero_coupon_swap_refuses_a_missing_base_print_by_name() {
+    let m = market(0.02, &[(d(2026, 2, 1), 240.0), (d(2026, 5, 1), 241.0)]);
+    let lifted = m.lift::<f64>();
+    let view = m.view(&lifted).expect("layout");
+    let swap = zcis(d(2026, 6, 1), maturity(), 0.02);
+    let resolved = view
+        .resolve(&swap.risk_factors().expect("declares"))
+        .expect("resolves");
+    match swap.npv(&resolved) {
+        Err(PricingError::MarketData(helixrs::MarketDataError::MissingFixing { index, date })) => {
+            assert_eq!(&*index, INDEX);
+            assert_eq!(date, d(2026, 3, 1));
+        }
+        other => panic!("expected a refusal naming USCPI 2026-03-01, got {other:?}"),
+    }
+}

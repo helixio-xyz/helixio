@@ -219,7 +219,10 @@ pub(crate) trait CoreError: std::fmt::Display {
 
 impl CoreError for helixrs::CurveError {
     fn raise(&self, message: String) -> PyErr {
-        CurveError::new_err(message)
+        match self {
+            helixrs::CurveError::MarketData(e) => e.raise(message),
+            _ => CurveError::new_err(message),
+        }
     }
     fn is_caller_input(&self) -> bool {
         helixrs::CurveError::is_caller_input(self)
