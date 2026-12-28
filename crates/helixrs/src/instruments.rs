@@ -20,6 +20,7 @@ pub mod contingent;
 pub mod cpi_cap_floor;
 pub mod credit;
 pub mod credit_linked;
+pub mod crypto_option;
 pub mod curve_pin;
 pub mod equity;
 pub mod fee;

@@ -205,6 +205,15 @@ The structured note's pricer is in its contract file; the other products each ha
 The structured note is bound in the bonds binding file.
 The float-float swaption, convertible bond and catastrophe bond share one contract file, one pricer file, one binding file and one template file.
 
+### Intraday cash settlement
+
+For the listed option workflow outside the dated instrument registry, see
+`crates/helixrs/src/instruments/crypto_option.rs`,
+`crates/helixrs/src/analytics/crypto_option.rs` and
+`crates/helixio/src/crypto_option.rs`. The paired workflow is
+`examples/python/workflows/book_crypto_option.py` and
+`examples/rust/examples/workflows/book_crypto_option.rs`.
+
 ## Shared files
 
 Every product touches these files, whatever its family.

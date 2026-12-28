@@ -243,6 +243,7 @@ grouped! {
     crate::instruments::financing::FinancingError,
     crate::instruments::fx::FxError,
     crate::instruments::fx::FxOptionError,
+    crate::instruments::crypto_option::CryptoOptionError,
     crate::instruments::listed_option::ListedOptionError,
     crate::instruments::mortgage::MortgageError,
     crate::instruments::perpetual::PerpetualError,
