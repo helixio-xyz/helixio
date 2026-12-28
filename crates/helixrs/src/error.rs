@@ -313,6 +313,7 @@ grouped! {
     crate::marketdata::base_correlation::BaseCorrelationError,
     crate::marketdata::credit_vol::CreditVolError,
     crate::marketdata::fixings::FixingSourceError,
+    crate::marketdata::intraday::IntradayFixingError,
     crate::marketdata::fx::CurrencyPairParseError,
     crate::marketdata::fx_vol::FxVolError,
     crate::marketdata::listed_vol::ListedVolError,

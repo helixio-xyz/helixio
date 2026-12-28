@@ -39,6 +39,7 @@ mod funding;
 mod indices;
 mod instrument;
 mod intraday;
+mod intraday_fixings;
 mod legs;
 mod listed_vol;
 mod market;
@@ -376,6 +377,8 @@ fn helixio_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<listed_vol::PyOptionChain>()?;
     m.add_class::<listed_vol::PyListedVolFit>()?;
     m.add_function(wrap_pyfunction!(listed_vol::calibrate_listed_vols, m)?)?;
+    m.add_class::<intraday_fixings::PyIntradayFixing>()?;
+    m.add_class::<intraday_fixings::PyIntradayFixings>()?;
     m.add_class::<intraday::PyMarkPrice>()?;
     m.add_class::<intraday::PyPositionTransfer>()?;
     m.add_class::<intraday::PyPositionFill>()?;

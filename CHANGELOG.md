@@ -24,6 +24,9 @@
 
 ### Added
 
+- `IntradayFixings.at` selects the latest observation published by a UTC
+  cutoff for a requested sample. It preserves corrections and provenance,
+  with optional age limits and gaps on a continuous calendar.
 - `risk.portfolio_margin` gives the initial and maintenance margin of options,
   perpetuals and collateral held together, under rules the caller states. It
   shocks spot and volatility jointly, by expiry, and names the worst loss

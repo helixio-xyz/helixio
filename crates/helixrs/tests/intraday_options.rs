@@ -423,3 +423,34 @@ fn an_option_refuses_terms_and_times_it_cannot_price() {
     assert!(call.model_price(&quoted, at(9)).is_err());
     close(call.expiry_years(at(-16)), 1.0 / 365.0);
 }
+
+#[test]
+fn a_fixing_at_expiry_is_visible_before_the_fill_and_settlement() {
+    let fixing = |hour, revision, value| helixrs::IntradayFixing {
+        series: "SYN call settlement".into(),
+        source: "oracle".into(),
+        effective_at: at(8),
+        published_at: at(hour),
+        revision,
+        value,
+        confidence: None,
+    };
+    let history = helixrs::IntradayFixings::new(vec![fixing(8, 0, 7.), fixing(9, 1, 8.)]).unwrap();
+    for (cutoff, expected) in [(8, 7.), (9, 10.), (8, 7.)] {
+        let price = history
+            .at(at(8), at(cutoff), None, false)
+            .unwrap()
+            .unwrap()
+            .value;
+        let position = PositionActivity {
+            fills: vec![fill(8, 1., 6.)],
+            settlement: Some(settled(8, -3., price)),
+            ..exercised()
+        };
+        // Two marked at four and one bought at six, then all three settle.
+        close(
+            explain(&position, 0, 9).unwrap().positions[0].total,
+            expected,
+        );
+    }
+}
