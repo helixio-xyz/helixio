@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Added
+
+- `products.OptionPackage` builds straddles, strangles, verticals, calendars,
+  butterflies, condors, risk reversals, covered calls, protective puts and
+  synthetic futures from `products.PackageLeg`s, each a listed option, spot pair
+  or linear perpetual with a signed quantity. A package is worth the sum of its
+  legs, and may hold options on several underlyings.
+- `risk.replay_delta_hedge` replays a package and one perpetual hedge per
+  underlying from inception through expiry, from the caller's marks, trades and
+  rates. It splits the P&L into delta, gamma, theta, volatility, financing,
+  funding, execution and a residual, reports the margin before and after each
+  hedge trade, and refuses a hedge that is not closed once at expiry. Margin is
+  the caller's rate on the hedge's notional, with no offset against the options.
+- `products.ListedOption.delta` gives the slope of `model_price` in the forward.
+
 ### Changed
 
 - Risk on a book of callable bonds, Bermudans, callable swaps or loans, lattice

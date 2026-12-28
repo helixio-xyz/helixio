@@ -1313,6 +1313,13 @@ CLASSIFICATION: dict[str, tuple[str, str, object]] = _classify([
     ("IntradayPnl.fill_records", (OPEN, "the caller's label, and a time as RFC 3339 text", None)),
     ("FundingAccrual.records", (OPEN, "times as RFC 3339 text", None)),
     ("PerpetualLedger.records", (OPEN, "the caller's ids, an event's kind, and a time as RFC 3339 text", None)),
+    ("DeltaHedgeReport.records", (OPEN, "the underlyings the caller's contracts name, and times as RFC 3339 text", None)),
+    ("DeltaHedgeReport.leg_records", (OPEN, "a leg's place and contract as a label, and its underlying", None)),
+    ("DeltaHedgeReport.rebalance_records", (OPEN, "the caller's ids and underlyings, and a time as RFC 3339 text", None)),
+    ("DeltaHedgeReport.settlement", (OPEN, "the asset the caller's contracts name", None)),
+    ("HedgePnl.underlying", (OPEN, "the underlying the caller's contract names", None)),
+    ("OptionPackage.settlement", (OPEN, "the asset the caller's contracts name", None)),
+    ("OptionPackage.underlyings", (OPEN, "the underlyings the caller's contracts name", None)),
     ("FundingAccrual.settlement", (OPEN, "the asset the caller's contract names", None)),
     ("IntradayPnl.settlement", (OPEN, "the asset the caller's contracts name", None)),
     ("LinearPerpetual.underlying", _rt("LinearPerpetual", lambda: (

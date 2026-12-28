@@ -60,4 +60,22 @@ impl PositionContract {
             Self::Option(option) => option.notional(quantity, price),
         }
     }
+
+    /// What the contract is on: the base asset for spot.
+    pub(crate) fn underlying(&self) -> &str {
+        match self {
+            Self::Perpetual(contract) => &contract.terms().underlying,
+            Self::Spot(pair) => pair.base(),
+            Self::Option(option) => &option.terms().underlying,
+        }
+    }
+
+    /// Units of the underlying per contract.
+    pub(crate) fn multiplier(&self) -> f64 {
+        match self {
+            Self::Perpetual(contract) => contract.terms().multiplier,
+            Self::Spot(_) => 1.0,
+            Self::Option(option) => option.terms().multiplier,
+        }
+    }
 }

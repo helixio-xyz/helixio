@@ -27,6 +27,7 @@ pub mod fx;
 pub mod listed_option;
 pub mod money_market;
 pub mod mortgage;
+pub mod option_package;
 pub mod perpetual;
 pub mod pik;
 pub mod position;

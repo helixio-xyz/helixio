@@ -5932,6 +5932,10 @@ class ListedOption:
         """The Black-76 value of a European option at `at`, per unit of the
         underlying: the intrinsic value at expiry. Raises `ValueError` after
         expiry."""
+    def delta(self, market: OptionMarket, at: datetime.datetime) -> float:
+        """The change in `model_price` per unit change in the forward. At expiry it is
+        the payoff's slope on the side the forward is on. Raises `ValueError` after
+        expiry."""
     def notional(self, quantity: float, price: float) -> float:
         """The signed value of `quantity` contracts at `price`, in the quote asset."""
 
@@ -6313,6 +6317,279 @@ class PerpetualLedger:
         `cash_moved` are paid into cash and `fee` out of it. `quantity`, the
         prices and `cash` are after the event. `time` is RFC 3339 text in UTC,
         and a price is `nan` when flat."""
+
+class PackageLeg:
+    """One contract in a package and how much of it is held. `contract` is a
+    `ListedOption`, a `SpotPair` or a `LinearPerpetual`, and `quantity` is signed,
+    in contracts, positive when bought."""
+
+    def __init__(
+        self,
+        contract: LinearPerpetual | SpotPair | ListedOption,
+        quantity: float,
+    ) -> None: ...
+    def value(self, price: float) -> float:
+        """The leg's signed value at `price` per unit of the underlying, in the
+        settlement asset. A perpetual is worth its notional."""
+    @property
+    def contract(self) -> LinearPerpetual | SpotPair | ListedOption:
+        """The contract, to price or replay on its own."""
+    @property
+    def quantity(self) -> float:
+        """The signed quantity held, in contracts."""
+
+class OptionPackage:
+    """Options, with any underlying held beside them, traded together.
+
+    The package is worth the sum of its `legs`, and each leg keeps its own
+    contract. The static methods build common strategies on a signed `quantity`: a
+    negative one is the same strategy sold. The constructor takes any legs with
+    at least one option and one settlement asset, on several underlyings too.
+
+    Raises `ValueError` for contracts that do not make the strategy, for a
+    quantity that is refused, and for legs that settle in different assets."""
+
+    def __init__(self, legs: list[PackageLeg]) -> None: ...
+    @staticmethod
+    def straddle(call: ListedOption, put: ListedOption, quantity: float) -> OptionPackage:
+        """A call and a put at one strike and expiry, both bought."""
+    @staticmethod
+    def strangle(put: ListedOption, call: ListedOption, quantity: float) -> OptionPackage:
+        """A put and a call at a higher strike, both bought, with one expiry."""
+    @staticmethod
+    def vertical(bought: ListedOption, sold: ListedOption, quantity: float) -> OptionPackage:
+        """`bought` less `sold`: two calls or two puts with one expiry and different
+        strikes."""
+    @staticmethod
+    def calendar(near: ListedOption, far: ListedOption, quantity: float) -> OptionPackage:
+        """`far` less `near`: two calls or two puts at one strike, `near` expiring
+        first."""
+    @staticmethod
+    def butterfly(
+        lower: ListedOption,
+        middle: ListedOption,
+        upper: ListedOption,
+        quantity: float,
+    ) -> OptionPackage:
+        """`lower` and `upper` less twice `middle`: three calls or three puts with one
+        expiry and rising strikes. The wings may be of different widths."""
+    @staticmethod
+    def condor(
+        lowest: ListedOption,
+        lower: ListedOption,
+        upper: ListedOption,
+        highest: ListedOption,
+        quantity: float,
+    ) -> OptionPackage:
+        """The outer strikes less the inner ones, with one expiry and rising strikes:
+        four calls, four puts, or two puts below two calls (an iron condor)."""
+    @staticmethod
+    def risk_reversal(put: ListedOption, call: ListedOption, quantity: float) -> OptionPackage:
+        """`call` less `put`, the call at the higher strike, with one expiry."""
+    @staticmethod
+    def covered_call(
+        underlying: SpotPair | LinearPerpetual,
+        call: ListedOption,
+        quantity: float,
+    ) -> OptionPackage:
+        """`quantity` of `call` sold against the same number of units of `underlying`,
+        a `SpotPair` or a `LinearPerpetual`, bought."""
+    @staticmethod
+    def protective_put(
+        underlying: SpotPair | LinearPerpetual,
+        put: ListedOption,
+        quantity: float,
+    ) -> OptionPackage:
+        """`quantity` of `put` and the same number of units of `underlying`, a
+        `SpotPair` or a `LinearPerpetual`, both bought."""
+    @staticmethod
+    def synthetic_future(call: ListedOption, put: ListedOption, quantity: float) -> OptionPackage:
+        """`call` less `put` at one strike and expiry, which pays the underlying less
+        the strike."""
+    def value(self, prices: list[float]) -> float:
+        """The sum of the legs' values at `prices`, one per leg in order, each per
+        unit of the underlying. Raises `ValueError` for another number of prices."""
+    @property
+    def legs(self) -> list[PackageLeg]:
+        """The legs, in order."""
+    @property
+    def settlement(self) -> str:
+        """The asset every leg settles in."""
+    @property
+    def underlyings(self) -> list[str]:
+        """What the legs are on, each once, in the order they first appear."""
+
+class LegExecution:
+    """What one leg of a package traded at, per unit of the underlying.
+
+    `entry_price` is paid at the first observation. `exit_price` closes a spot or
+    perpetual leg at the last expiry on its underlying; an option takes none,
+    because it settles. Fees are positive when paid. `funding` holds the payments
+    on a perpetual leg."""
+
+    def __init__(
+        self,
+        entry_price: float,
+        *,
+        entry_fee: float = 0.0,
+        exit_price: float | None = None,
+        exit_fee: float = 0.0,
+        funding: list[FundingPayment] | None = None,
+    ) -> None: ...
+
+class LegObservation:
+    """One leg as observed at one time: its `mark` and, for an option, the `market`
+    that explains its moves. The mark of an option at its expiry is the cash per
+    unit of the underlying it settles for, which may be zero."""
+
+    def __init__(self, mark: MarkPrice, market: OptionMarket | None = None) -> None: ...
+
+class PackageObservation:
+    """A package and its hedges as observed at one time.
+
+    `legs` has one entry per leg in the package's order, `None` once a leg has
+    expired. `hedge_marks` has one per hedge in the order the hedges are given,
+    needed where a hedge is held or trades. `financing_rate` is the simple rate
+    per year of 365 days that cash earns, or owed cash pays, until the next
+    observation. The time needs a time zone."""
+
+    def __init__(
+        self,
+        time: datetime.datetime,
+        legs: list[LegObservation | None],
+        hedge_marks: list[MarkPrice | None],
+        *,
+        financing_rate: float = 0.0,
+    ) -> None: ...
+
+class PerpetualHedge:
+    """The perpetual that hedges one underlying of a package. It starts flat.
+
+    `events` may come in any order, and one given twice applies once. Each trade
+    needs an observation at its time. One `LedgerEvent.close` at the last expiry
+    on the underlying closes the hedge. Margin rates are decimals of the hedge's
+    notional at its mark, and are the caller's.
+
+    Funding accrues from `rates`, each in force until the next and for at most
+    `max_rate_age`, or from `index`, with a level at every observation where a
+    size is held. Without either, state funding as events."""
+
+    def __init__(
+        self,
+        contract: LinearPerpetual,
+        events: list[LedgerEvent],
+        *,
+        initial_margin_rate: float,
+        maintenance_margin_rate: float,
+        rates: list[FundingRate] | None = None,
+        max_rate_age: datetime.timedelta | None = None,
+        index: list[FundingIndex] | None = None,
+    ) -> None: ...
+
+class HedgeAttribution:
+    """A P&L by cause. The eight amounts sum to `total`."""
+
+    def total(self) -> float:
+        """The eight amounts summed."""
+    @property
+    def execution(self) -> float:
+        """What trades cost against the mark at their time, and every fee. Negative
+        when it costs."""
+    @property
+    def financing(self) -> float:
+        """Interest on cash, and the change in the options' discount factors."""
+    @property
+    def gamma(self) -> float:
+        """The options' second-order move with their forwards."""
+    @property
+    def delta(self) -> float:
+        """The options' first-order move with their forwards, and the whole price move
+        of the hedge and of any spot or perpetual leg."""
+    @property
+    def theta(self) -> float:
+        """Time passing, with the forwards and volatilities held."""
+    @property
+    def residual(self) -> float:
+        """The rest: cross effects, terms beyond second order, and what option marks
+        did beyond the model."""
+    @property
+    def volatility(self) -> float:
+        """The options' move with their volatilities, to second order."""
+    @property
+    def funding(self) -> float:
+        """Funding of the hedge and of any perpetual leg, positive when received."""
+
+class HedgePnl:
+    """One hedge over the whole replay."""
+
+    @property
+    def underlying(self) -> str:
+        """The underlying."""
+    @property
+    def pnl(self) -> float:
+        """Its P&L, without cash paid in or withdrawn."""
+    @property
+    def closed_at(self) -> datetime.datetime | None:
+        """When it was closed at expiry. `None` if it was flat by then, or the replay
+        ended before."""
+    @property
+    def ledger(self) -> PerpetualLedger:
+        """Its balances at the end, and every event applied."""
+
+class DeltaHedgeReport:
+    """A package and its hedges replayed. Amounts are in `settlement`."""
+
+    def total(self) -> float:
+        """The P&L of the package and its hedges, interest included. It is the
+        periods' P&L summed, and the legs', the hedges' and `interest` summed."""
+    def attribution(self) -> HedgeAttribution:
+        """The whole P&L by cause: `delta`, `gamma`, `theta`, `volatility`,
+        `financing`, `funding`, `execution` and `residual`, which sum to `total`."""
+    def hedge(self, underlying: str) -> HedgePnl | None:
+        """The hedge on `underlying`, or `None` where there is none."""
+    def records(self) -> Records:
+        """One row per period and underlying, in order of time: the `hedge_quantity`
+        held, the `pnl` from marks and cash, and the eight causes that sum to it.
+        A trade belongs to the period that starts at its observation. Times are
+        RFC 3339 text in UTC."""
+    def leg_records(self) -> Records:
+        """One row per leg: `entry_cash`, `exit_cash`, `funding` and `closing_value`
+        less `fees` give its `pnl`. Cash is positive when received, and a perpetual
+        pays none on entry."""
+    def rebalance_records(self) -> Records:
+        """One row per hedge trade: the size before and after, the `package_delta` and
+        the `net_delta` it leaves, in units of the underlying, and the initial and
+        maintenance margin before and after it, with their change. `time` is
+        RFC 3339 text in UTC."""
+    @property
+    def interest(self) -> float:
+        """Interest on the cash of the legs and hedges."""
+    @property
+    def settlement(self) -> str:
+        """The asset every amount is in."""
+
+def replay_delta_hedge(
+    package: OptionPackage,
+    executions: list[LegExecution],
+    hedges: list[PerpetualHedge],
+    observations: list[PackageObservation],
+    end: datetime.datetime,
+    *,
+    max_mark_age: datetime.timedelta,
+) -> DeltaHedgeReport:
+    """Replays `package` and its perpetual `hedges` from the first of `observations`,
+    included, to `end`, excluded, and splits the P&L by cause.
+
+    `executions` has one entry per leg, in the package's order. Each hedge is on
+    a different underlying that the package holds. An option settles at the mark
+    observed at its expiry, so every expiry and every hedge trade needs an
+    observation at its time. End the replay after the last expiry for the hedge
+    to be closed, or at the last observation while legs are held. A mark or
+    option market may be up to `max_mark_age` old and may not come after its
+    observation.
+
+    Raises `ValueError` for an input that is invalid or missing, and for a hedge
+    that is not closed once at expiry. Times need a time zone."""
 
 class FeePayment:
     """A fee charged on a position apart from any fill, such as a liquidation
