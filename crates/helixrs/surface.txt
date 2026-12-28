@@ -137,6 +137,10 @@ collapses_into  PositionMargin                        risk.PortfolioMargin      
 collapses_into  MarginContribution                    risk.PortfolioMargin                                                      # one row of records(), its fields the columns
 collapses_into  StressedPosition                      risk.MarginStress                                                         # one row of records(), its fields the columns
 collapses_into  PortfolioMarginError                  ValueError                                                                # an account, rule or stress refused, named in the message
+collapses_into  StandardContribution                  risk.StandardMargin                                                       # one row of records(), its fields the columns
+collapses_into  OrderReserve                          risk.StandardMargin                                                       # one row of order_records(), its fields the columns
+collapses_into  PerpetualCapacity                     risk.StandardMargin                                                       # one row of capacity_records(), its fields the columns
+collapses_into  OrderedPosition                       risk.OpenOrder                                                            # the position argument, a MarginOption or a MarginPerpetual
 collapses_into  Published                             risk.reset_pnl                                                             # a print the diff lifted out; the verb's rows are already its reading
 collapses_into  strip_overnight_caplet_vols           vols.caplet_vols                                                           # one stripper in Python; the index kind picks the arm, as for the cap itself
 module          deposit_calibration_instrument                          calibration.helpers.deposit                                                # a helper is a calibration instrument: the deposit's, dated by its template

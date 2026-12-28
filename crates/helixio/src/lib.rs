@@ -61,6 +61,7 @@ mod sabr;
 mod scenarios;
 mod securities;
 mod sources;
+mod standard_margin;
 mod stores;
 mod vocab;
 
@@ -431,6 +432,22 @@ fn helixio_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m
     )?)?;
     m.add_function(wrap_pyfunction!(portfolio_margin::closeout_cost, m)?)?;
+    m.add_class::<standard_margin::PyShortOptionRules>()?;
+    m.add_class::<standard_margin::PyStandardMarketRules>()?;
+    m.add_class::<standard_margin::PyCollateralRule>()?;
+    m.add_class::<standard_margin::PyStandardMarginRules>()?;
+    m.add_class::<standard_margin::PyMarginManager>()?;
+    m.add_class::<standard_margin::PyRiskUniverse>()?;
+    m.add_class::<standard_margin::PyCollateralBalance>()?;
+    m.add_class::<standard_margin::PyOpenOrder>()?;
+    m.add_class::<standard_margin::PyStandardMarket>()?;
+    m.add_class::<standard_margin::PyStandardMarginAccount>()?;
+    m.add_class::<standard_margin::PyStandardMargin>()?;
+    m.add_function(wrap_pyfunction!(
+        standard_margin::resolve_margin_manager,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(standard_margin::standard_margin, m)?)?;
     m.add_function(wrap_pyfunction!(predicted_pnl, m)?)?;
     m.add_function(wrap_pyfunction!(reset_pnl, m)?)?;
     m.add_function(wrap_pyfunction!(explain_pnl, m)?)?;

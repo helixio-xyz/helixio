@@ -181,6 +181,7 @@ mod smoothed_calibration;
 mod solver_convergence;
 mod source_seam;
 mod spread_quoted_calibration_instrument;
+mod standard_margin;
 mod stated_date_generation;
 mod step_curve_calibration;
 mod stochastic_recovery;
