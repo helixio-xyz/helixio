@@ -24,6 +24,11 @@ transfers, funding and settlements the caller supplies. ``accrue_funding`` and
 ``replay_delta_hedge`` runs such ledgers beside a ``products.OptionPackage``
 through expiry, and splits the P&L of the two by cause.
 
+``portfolio_margin`` gives the initial and maintenance margin of a
+``MarginAccount`` of options, perpetuals and collateral under rules the caller
+states. ``stress_margin_account`` and ``closeout_cost`` are stresses of the
+caller's own beside it, and are no part of the margin.
+
 Re-exports from the native extension and defines nothing: a behaviour defined
 here would be a behaviour with no Rust twin.
 """
@@ -48,6 +53,7 @@ from helixio._core import (
     IntradayPnl,
     LedgerEvent,
     MarkPrice,
+    ListedOptionGreeks,
     OptionMarket,
     PerpetualLedger,
     OptionSettlement,
@@ -63,6 +69,27 @@ from helixio._core import (
     PackageObservation,
     PerpetualHedge,
     replay_delta_hedge,
+    MarginVolShock,
+    MarginRate,
+    MarginScenario,
+    VolShockRules,
+    SkewRules,
+    ForwardRules,
+    OptionDiscountRules,
+    UnderlyingMarginRules,
+    AccountMarginRules,
+    MarginOption,
+    MarginPerpetual,
+    MarginCollateral,
+    MarginBucket,
+    MarginAccount,
+    PortfolioMargin,
+    UnderlyingStress,
+    CloseoutAssumption,
+    MarginStress,
+    portfolio_margin,
+    stress_margin_account,
+    closeout_cost,
     Measure,
     PortfolioExplain,
     PredictedPnl,
@@ -110,6 +137,7 @@ __all__ = [
     "IntradayPnl",
     "LedgerEvent",
     "MarkPrice",
+    "ListedOptionGreeks",
     "OptionMarket",
     "PerpetualLedger",
     "OptionSettlement",
@@ -125,6 +153,27 @@ __all__ = [
     "PackageObservation",
     "PerpetualHedge",
     "replay_delta_hedge",
+    "MarginVolShock",
+    "MarginRate",
+    "MarginScenario",
+    "VolShockRules",
+    "SkewRules",
+    "ForwardRules",
+    "OptionDiscountRules",
+    "UnderlyingMarginRules",
+    "AccountMarginRules",
+    "MarginOption",
+    "MarginPerpetual",
+    "MarginCollateral",
+    "MarginBucket",
+    "MarginAccount",
+    "PortfolioMargin",
+    "UnderlyingStress",
+    "CloseoutAssumption",
+    "MarginStress",
+    "portfolio_margin",
+    "stress_margin_account",
+    "closeout_cost",
     "Measure",
     "PortfolioExplain",
     "PredictedPnl",

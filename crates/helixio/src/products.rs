@@ -151,6 +151,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(bond_total_return_swap, m)?)?;
     m.add_function(wrap_pyfunction!(equity_total_return_swap, m)?)?;
     m.add_function(wrap_pyfunction!(equity_basket_total_return_swap, m)?)?;
+    m.add_function(wrap_pyfunction!(basket_option, m)?)?;
     m.add_function(wrap_pyfunction!(equity_option, m)?)?;
     m.add_function(wrap_pyfunction!(fee, m)?)?;
     m.add_function(wrap_pyfunction!(money_market, m)?)?;

@@ -134,7 +134,7 @@ fn a_product_lens_resolves_from_a_runtime_name() {
 #[test]
 fn the_product_list_is_stated_once() {
     let names = AnyInstrument::PRODUCT_NAMES;
-    assert_eq!(names.len(), 59, "a product was added or removed");
+    assert_eq!(names.len(), 60, "a product was added or removed");
     let mut sorted = names.to_vec();
     sorted.sort_unstable();
     let before = sorted.len();

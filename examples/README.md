@@ -138,6 +138,7 @@ like quantities before rounding.
 
 | Example | Products | What it shows |
 |---|---|---|
+| [basket_option](python/equity/basket_option.py) · [rs](rust/examples/equity/basket_option.rs) | `BasketOption` | Joint European payoffs on two USD prices |
 | [equity_option](python/equity/equity_option.py) · [rs](rust/examples/equity/equity_option.rs) | `EquityOption` | Single-stock options on a fictional share |
 | [equity_total_return_swap](python/equity/equity_total_return_swap.py) · [rs](rust/examples/equity/equity_total_return_swap.rs) | `EquityTotalReturnSwap` | Equity total return swaps, on one name and on a basket |
 
@@ -226,6 +227,7 @@ like quantities before rounding.
 | [explain_intraday_perpetual_pnl](python/workflows/explain_intraday_perpetual_pnl.py) · [rs](rust/examples/workflows/explain_intraday_perpetual_pnl.rs) |  | Explain the P&L of perpetual futures between two UTC times when positions change in between |
 | [explain_intraday_spot_pnl](python/workflows/explain_intraday_spot_pnl.py) · [rs](rust/examples/workflows/explain_intraday_spot_pnl.rs) |  | Explain the P&L of a spot holding between two UTC times through a fee in the asset bought and a transfer |
 | [hedge_option_package](python/workflows/hedge_option_package.py) · [rs](rust/examples/workflows/hedge_option_package.rs) |  | Hedge an option package with a perpetual through expiry: P&L by cause, the margin of each hedge trade and one close |
+| [fit_listed_vols](python/workflows/fit_listed_vols.py) · [rs](rust/examples/workflows/fit_listed_vols.rs) |  | Fit SVI and SSVI surfaces to a crypto option chain, move spot with the smile held by strike or by delta, and read Greeks an hour before expiry |
 | [mark_a_daily_close](python/workflows/mark_a_daily_close.py) · [rs](rust/examples/workflows/mark_a_daily_close.rs) |  | Mark a daily close: value a book, keep what failed, roll to the next day |
 | [predict_and_reconcile_pnl](python/workflows/predict_and_reconcile_pnl.py) · [rs](rust/examples/workflows/predict_and_reconcile_pnl.rs) |  | Predict a book's P&L between two marks from its risk, and reconcile it by axis against the explain: own gamma, cross gamma and residual |
 | [qad_cash_flow](python/workflows/qad_cash_flow.py) · [rs](rust/examples/workflows/qad_cash_flow.rs) |  | Differentiate a discounted cash flow with respect to its rate and amount |
@@ -234,3 +236,4 @@ like quantities before rounding.
 | [report_a_books_risk](python/workflows/report_a_books_risk.py) · [rs](rust/examples/workflows/report_a_books_risk.rs) |  | Report a book's risk: value, DV01, par DV01 and the par ladder in one call |
 | [slice_a_portfolio_by_desk](python/workflows/slice_a_portfolio_by_desk.py) · [rs](rust/examples/workflows/slice_a_portfolio_by_desk.rs) |  | Slice a portfolio by desk: books with metadata, risk and P&L by group |
 | [sofr_desk_day](python/workflows/sofr_desk_day.py) · [rs](rust/examples/workflows/sofr_desk_day.rs) |  | A USD SOFR desk's day |
+| [stress_portfolio_margin](python/workflows/stress_portfolio_margin.py) · [rs](rust/examples/workflows/stress_portfolio_margin.rs) |  | Margin options, a perpetual and collateral together: the worst of a grid of joint shocks, hedged and unhedged, and stresses beside it |

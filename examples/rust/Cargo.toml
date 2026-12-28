@@ -491,6 +491,10 @@ name = "workflows-replay_perpetual_ledger"
 path = "examples/workflows/replay_perpetual_ledger.rs"
 
 [[example]]
+name = "workflows-stress_portfolio_margin"
+path = "examples/workflows/stress_portfolio_margin.rs"
+
+[[example]]
 name = "workflows-explain_intraday_perpetual_pnl"
 path = "examples/workflows/explain_intraday_perpetual_pnl.rs"
 
@@ -499,5 +503,13 @@ name = "workflows-explain_intraday_spot_pnl"
 path = "examples/workflows/explain_intraday_spot_pnl.rs"
 
 [[example]]
+name = "workflows-fit_listed_vols"
+path = "examples/workflows/fit_listed_vols.rs"
+
+[[example]]
 name = "workflows-explain_intraday_option_pnl"
 path = "examples/workflows/explain_intraday_option_pnl.rs"
+
+[[example]]
+name = "equity-basket_option"
+path = "examples/equity/basket_option.rs"

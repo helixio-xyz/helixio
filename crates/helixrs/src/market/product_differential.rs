@@ -326,6 +326,8 @@ pub(crate) fn market() -> MarketContext {
         )
         .with_future_price(future_contract(), 111.25)
         .expect("a price")
+        .with_equity_spot("SECOND", 108.)
+        .expect("second spot")
         .with_equity_spot(EQUITY, 104.0)
         .expect("a spot")
         .with_equity_vols(
@@ -932,6 +934,40 @@ fn bond_families() -> Vec<(&'static str, AnyInstrument, Vec<RiskAxis>)> {
             "EquityTotalReturnSwap",
             AnyInstrument::EquityTotalReturnSwap(Box::new(equity_trs())),
             vec![RiskAxis::Equity],
+        ),
+        // A 10,000-unit position keeps both spot bumps above roundoff
+        // when differencing the whole mixed book.
+        (
+            "BasketOption",
+            crate::BasketOption::new(
+                crate::BasketTerms {
+                    currency: usd(),
+                    expiry: d(2026, 12, 31),
+                    kind: crate::OptionKind::Call,
+                    strike: 1_000_000.,
+                    payoff: crate::BasketPayoff::Correlation(1_010_000.),
+                },
+                vec![
+                    crate::BasketAsset {
+                        name: EQUITY.into(),
+                        currency: usd(),
+                        weight: 10_000.,
+                        volatility: 0.2,
+                        yield_rate: 0.01,
+                    },
+                    crate::BasketAsset {
+                        name: "SECOND".into(),
+                        currency: usd(),
+                        weight: 10_000.,
+                        volatility: 0.3,
+                        yield_rate: 0.,
+                    },
+                ],
+                &[vec![1., 0.4], vec![0.4, 1.]],
+            )
+            .unwrap()
+            .into(),
+            vec![RiskAxis::Rate, RiskAxis::Equity],
         ),
         // Black-Scholes on the dividend-free forward: the spot, the discount
         // curve the forward and the premium read, and the one vol node.
@@ -1827,7 +1863,7 @@ fn agrees(adjoint: f64, fd: f64) -> bool {
 /// finer fails here. This bound only catches large increases in total work.
 ///
 /// Measured on an Apple M4 Pro, debug profile, which is how the gate is actually
-/// run: **59 families × 160 inputs = 9440 cells, 18939 repricings**. The
+/// run: **60 families × 161 inputs = 9660 cells, 19380 repricings**. The
 /// lattice families are a small share of the cells and almost all of the wall
 /// time. Affordable, so the matrix is not split by cost class: a split would
 /// buy nothing here and would have to be kept honest by a third assertion that
@@ -1888,7 +1924,7 @@ fn every_reported_sensitivity_matches_a_central_difference() {
     }
     assert_eq!(
         repricings,
-        18939,
+        19380,
         "the sweep's repricing count moved: {} families × {} inputs. Both factors \
          are supposed to grow — a new product family is a good reason to update \
          this number, and a fixture market that shrank is not. Update it \

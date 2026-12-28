@@ -103,6 +103,17 @@ collapses_into  PositionContract                      risk.PositionActivity     
 collapses_into  SpotPairError                         ValueError                                                                  # names the pair refuses: a caller input
 collapses_into  PositionPnl                           risk.IntradayPnl                                                            # one row of records(), its fields the columns
 collapses_into  OptionMove                            risk.IntradayPnl                                                            # one row of option_records(), its fields the columns
+collapses_into  ListedVolError                        ValueError                                                                 # terms, a market or a query the surface refuses: a caller input
+collapses_into  ListedVolFitError                     ValueError                                                                 # a chain that cannot be fitted, naming the expiry and its rejected quotes
+collapses_into  ListedVolSpec                         vols.calibrate_listed_vols                                                 # its fields are the vega_weighted and accept keywords
+collapses_into  OptionQuote                           vols.OptionChain                                                           # one (strike, kind, value) row of the quotes argument
+collapses_into  ArbitrageKind                         vols.ListedVolSurface                                                      # the kind column of arbitrage_records()
+collapses_into  ListedVolArbitrage                    vols.ListedVolSurface                                                      # one row of arbitrage_records(), its fields the columns
+collapses_into  ListedVolResidual                     vols.ListedVolFit                                                          # one row of residual_records(), its fields the columns
+collapses_into  RejectedQuote                         vols.ListedVolFit                                                          # one row of rejected_records(), its fields the columns
+collapses_into  RejectionReason                       vols.ListedVolFit                                                          # the reason column of rejected_records()
+collapses_into  SmileFit                              vols.ListedVolFit                                                          # the error columns of parameters()
+collapses_into  SsviParameters                        vols.ListedVolFit                                                          # ssvi_parameters, as a (rho, eta, gamma) tuple
 collapses_into  FillPnl                               risk.IntradayPnl                                                            # one row of fill_records(), its fields the columns
 collapses_into  IntradayPnlError                      ValueError                                                                  # an invalid, unreconciled or unmarked input, named in the message
 collapses_into  MarkProblem                           ValueError                                                                  # one entry of the message listing every mark that cannot be used
@@ -119,6 +130,12 @@ collapses_into  HedgePeriod                           risk.DeltaHedgeReport     
 collapses_into  HedgeRebalance                        risk.DeltaHedgeReport                                                     # one row of rebalance_records(), its fields the columns
 collapses_into  DeltaHedgeError                       ValueError                                                                # an input refused or a hedge not closed once, named in the message
 collapses_into  FundingError                          ValueError                                                                # an invalid, missing or stale input, named in the message
+collapses_into  BucketMargin                          risk.PortfolioMargin                                                      # one row of bucket_records(), and its scenarios the rows of scenario_records()
+collapses_into  LossSource                            risk.PortfolioMargin                                                      # the `shock` column of bucket_records()
+collapses_into  PositionMargin                        risk.PortfolioMargin                                                      # one row of position_records(), its fields the columns
+collapses_into  MarginContribution                    risk.PortfolioMargin                                                      # one row of records(), its fields the columns
+collapses_into  StressedPosition                      risk.MarginStress                                                         # one row of records(), its fields the columns
+collapses_into  PortfolioMarginError                  ValueError                                                                # an account, rule or stress refused, named in the message
 collapses_into  Published                             risk.reset_pnl                                                             # a print the diff lifted out; the verb's rows are already its reading
 collapses_into  strip_overnight_caplet_vols           vols.caplet_vols                                                           # one stripper in Python; the index kind picks the arm, as for the cap itself
 module          deposit_calibration_instrument                          calibration.helpers.deposit                                                # a helper is a calibration instrument: the deposit's, dated by its template
@@ -612,6 +629,10 @@ collapses_into  CreditLinkedSwapError                 ValueError
 collapses_into  RoleLeg                               products.credit_linked_swap                                                # one leg, built from the swap's arguments
 collapses_into  Barrier                               products.equity_option                                                     # the barrier terms as keyword arguments
 collapses_into  FxBarrier                             Instrument.with_fx_barrier                                                 # the barrier levels as keyword arguments
+collapses_into  BasketTerms                           products.basket_option
+collapses_into  BasketOptionError                     ValueError
+collapses_into  BasketAsset                           products.basket_option
+collapses_into  BasketPayoff                          products.basket_option
 collapses_into  EquityOptionError                     ValueError
 collapses_into  OvernightFunding                      products.equity_total_return_swap                                          # the funding leg's terms as keyword arguments
 collapses_into  SimpleTerms                           products.money_market                                                      # the simple-rate terms as keyword arguments
