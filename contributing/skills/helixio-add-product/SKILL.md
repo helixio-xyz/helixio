@@ -22,11 +22,11 @@ paths to the family you picked.
    market/product_differential.rs, including zero exposures. Compare AAD
    against central differences with helixio-validate.
 4. Bind the constructor in crates/helixio/src/products/fx.rs and register
-   it in register_listed of crates/helixio/src/lib.rs. Export the name under crates/helixio/python/helixio and stub it in
-   a new file under its _stubs folder, listed in _stubs/__init__.pyi. File
-   round-trip rows and typed calls as new files too. Follow “Add to a shared
-   list” in CONTRIBUTING.md for every list you add a name to.
-   Follow helixio-dev to rebuild and run family tests, then the correspondence,
+   it in register_listed of crates/helixio/src/lib.rs. Export the name under
+   crates/helixio/python/helixio and stub it in a new file under its _stubs
+   folder, listed in _stubs/__init__.pyi. File round-trip rows and typed calls
+   as new files too. Follow “Add to a shared list” in CONTRIBUTING.md for every
+   list you add a name to. Follow helixio-dev to rebuild and run family tests, then the correspondence,
    stub, signature and parity checks in CONTRIBUTING.md.
 5. Pair examples/python/fx/fx_forward.py with examples/rust/examples/fx/fx_forward.rs
    as a pattern. Match inputs, step numbers, output order and precision. Update

@@ -29,6 +29,8 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
 PROBES = ("merge_probe_one", "merge_probe_two")
+if (ROOT / f"changelog.d/{PROBES[0]}.md").exists():  # this is a merge that --full is checking
+    PROBES = ("merge_probe_six", "merge_probe_ten")
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -157,6 +159,8 @@ def full_checks(repo: Path, logs: Path) -> list[str]:
             if run.returncode:
                 print("\n".join(log.read_text().splitlines()[-60:]), flush=True)
                 failed.append(command)
+                if "maturin develop" in command:
+                    break  # the Python checks would test nothing
         return failed
 
     with ThreadPoolExecutor() as pool:

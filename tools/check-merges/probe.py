@@ -100,7 +100,7 @@ use crate::exceptions::value_err;
 use pyo3::prelude::*;
 
 /// A labelled quantity.
-#[pyclass(name = "{Name}", module = "helixio", frozen)]
+#[pyclass(name = "{Name}", module = "helixio.products", frozen)]
 pub struct Py{Name}(helixrs::{Name});
 
 #[pymethods]
@@ -131,7 +131,7 @@ impl Py{Name} {{
 
 /// What a holding is worth at a price per unit.
 #[pyfunction]
-pub fn {name}_value(held: &Py{Name}, price: f64) -> f64 {{
+pub(crate) fn {name}_value(held: &Py{Name}, price: f64) -> f64 {{
     helixrs::{name}_value(&held.0, price)
 }}
 ''',
