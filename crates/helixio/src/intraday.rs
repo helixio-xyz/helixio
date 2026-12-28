@@ -256,6 +256,13 @@ impl PyListedOption {
         self.0.model_price(&market.0, at).map_err(value_err)
     }
 
+    /// The change in `model_price` per unit change in the forward. At expiry it is
+    /// the payoff's slope on the side the forward is on. Raises `ValueError` after
+    /// expiry.
+    fn delta(&self, market: &PyOptionMarket, at: Timestamp) -> PyResult<f64> {
+        self.0.delta(&market.0, at).map_err(value_err)
+    }
+
     /// The signed value of `quantity` contracts at `price`, in the quote asset.
     fn notional(&self, quantity: f64, price: f64) -> f64 {
         self.0.notional(quantity, price)
@@ -263,17 +270,42 @@ impl PyListedOption {
 }
 
 /// Any contract a position can hold.
-#[derive(FromPyObject)]
+#[derive(FromPyObject, IntoPyObject)]
 pub(crate) enum ContractArg {
     Perpetual(PyLinearPerpetual),
     Spot(PySpotPair),
     Option(PyListedOption),
 }
 
+impl From<ContractArg> for helixrs::PositionContract {
+    fn from(contract: ContractArg) -> Self {
+        match contract {
+            ContractArg::Perpetual(c) => c.0.into(),
+            ContractArg::Spot(c) => c.0.into(),
+            ContractArg::Option(c) => c.0.into(),
+        }
+    }
+}
+
+impl TryFrom<&helixrs::PositionContract> for ContractArg {
+    type Error = PyErr;
+
+    fn try_from(contract: &helixrs::PositionContract) -> PyResult<Self> {
+        match contract {
+            helixrs::PositionContract::Perpetual(c) => {
+                Ok(Self::Perpetual(PyLinearPerpetual(c.clone())))
+            }
+            helixrs::PositionContract::Spot(c) => Ok(Self::Spot(PySpotPair(c.clone()))),
+            helixrs::PositionContract::Option(c) => Ok(Self::Option(PyListedOption(c.clone()))),
+            other => Err(value_err(format!("{other:?} has no Python class"))),
+        }
+    }
+}
+
 /// A price and the time it was observed. The time needs a time zone.
 #[pyclass(name = "MarkPrice", module = "helixio.risk", frozen, from_py_object)]
 #[derive(Clone)]
-pub struct PyMarkPrice(helixrs::MarkPrice);
+pub struct PyMarkPrice(pub(crate) helixrs::MarkPrice);
 
 #[pymethods]
 impl PyMarkPrice {
@@ -500,11 +532,7 @@ impl PyPositionActivity {
     ) -> Self {
         Self(helixrs::PositionActivity {
             label,
-            contract: match contract {
-                ContractArg::Perpetual(c) => c.0.into(),
-                ContractArg::Spot(c) => c.0.into(),
-                ContractArg::Option(c) => c.0.into(),
-            },
+            contract: contract.into(),
             opening_quantity,
             closing_quantity,
             opening_mark: opening_mark.map(|m| m.0),
