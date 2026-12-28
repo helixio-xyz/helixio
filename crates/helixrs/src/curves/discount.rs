@@ -28,7 +28,7 @@ pub fn year_fraction(reference: Date, date: Date) -> Result<f64, CurveError> {
             reference,
         });
     }
-    Ok(f64::from((date - reference).get_days()) / 365.0)
+    Ok(f64::from(crate::dates::ordinal(date) - crate::dates::ordinal(reference)) / 365.0)
 }
 
 /// The date at a proleptic-Gregorian day number, for the trait's default

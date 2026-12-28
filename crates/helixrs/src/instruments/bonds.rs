@@ -2000,6 +2000,14 @@ impl crate::instruments::Product for CallableBond {
     fn legs(&self) -> Option<Vec<&crate::cashflows::legs::Leg>> {
         Some(vec![&self.bond.coupons])
     }
+
+    fn model_nodes(&self, as_of: jiff::civil::Date) -> usize {
+        if self.has_exercisable(as_of) {
+            crate::instruments::lattice_nodes(as_of, self.bond.maturity())
+        } else {
+            0
+        }
+    }
 }
 
 impl CallableBond {
@@ -3415,13 +3423,16 @@ impl From<YieldSolveError> for CallYieldError {
 
 /// The flows per 100 face of the scenario that redeems `bond` on `date` at
 /// `redemption` (a **dirty** amount per 100), as `(time, amount)` pairs
-/// measured from `settlement`.
+/// measured from `settlement`; `dated` and `timed` are the bond's own flows
+/// from there, on `day_count`'s axis.
 ///
 /// The bond's own coupons up to the redemption date, then the redemption plus
 /// whatever coupon that date itself pays. Nothing new is priced:
 /// [`yield_solve_of_flows`] takes it from here.
 fn redemption_flows_per_100(
     bond: &FixedRateBond,
+    dated: &[(Date, f64)],
+    timed: &[(f64, f64)],
     date: Date,
     redemption: f64,
     settlement: Date,
@@ -3430,13 +3441,11 @@ fn redemption_flows_per_100(
     // The two builders filter the same schedule on the same cut, so their
     // outputs align element for element — dates from one, times from the
     // other, zipped once here rather than trusted at every use.
-    let dated = bond.dated_flows_per_100(settlement);
-    let timed = bond.timed_flows_per_100(settlement, day_count);
     let maturity = bond.maturity();
 
     let mut flows: Vec<(f64, f64)> = Vec::with_capacity(dated.len());
     let mut coupon_on_date = 0.0;
-    for ((flow_date, amount), (t, _)) in dated.into_iter().zip(timed) {
+    for (&(flow_date, amount), &(t, _)) in dated.iter().zip(timed) {
         if flow_date < date {
             flows.push((t, amount));
         } else if flow_date == date {
@@ -4270,6 +4279,22 @@ impl CallableBond {
         settlement: Date,
         basis: YieldBasis,
     ) -> Result<f64, CallYieldError> {
+        let dated = self.bond.dated_flows_per_100(settlement);
+        let timed = self.bond.timed_flows_per_100(settlement, basis.day_count);
+        self.yield_to_call_from(&dated, &timed, dirty, entry, settlement, basis)
+    }
+
+    /// [`yield_to_call`](Self::yield_to_call) over the bond's own `dated` and
+    /// `timed` flows from `settlement`, already built.
+    fn yield_to_call_from(
+        &self,
+        dated: &[(Date, f64)],
+        timed: &[(f64, f64)],
+        dirty: f64,
+        entry: &Callability,
+        settlement: Date,
+        basis: YieldBasis,
+    ) -> Result<f64, CallYieldError> {
         if entry.date <= settlement {
             return Err(CallYieldError::Past {
                 date: entry.date,
@@ -4280,6 +4305,8 @@ impl CallableBond {
             .ok_or(CallYieldError::MakeWhole { date: entry.date })?;
         let flows = redemption_flows_per_100(
             &self.bond,
+            dated,
+            timed,
             entry.date,
             redemption,
             settlement,
@@ -4325,7 +4352,10 @@ impl CallableBond {
         basis: YieldBasis,
     ) -> Result<(Date, f64), YieldSolveError> {
         let mut worst_date = self.bond.maturity();
-        let mut worst = self.yield_to_maturity_scenario(dirty, settlement, basis)?;
+        // One schedule walk for every scenario: each truncates these flows.
+        let dated = self.bond.dated_flows_per_100(settlement);
+        let timed = self.bond.timed_flows_per_100(settlement, basis.day_count);
+        let mut worst = yield_solve_of_flows(&timed, self.bond.coupon, dirty, basis)?.value;
         for entry in &self.schedule {
             if entry.date <= settlement || entry.price.is_make_whole() {
                 continue;
@@ -4333,7 +4363,7 @@ impl CallableBond {
             // A scenario that does not solve is not one the holder can be put
             // into at this price, so the ranking skips it rather than failing
             // the whole query on a single unreachable branch.
-            if let Ok(y) = self.yield_to_call(dirty, entry, settlement, basis)
+            if let Ok(y) = self.yield_to_call_from(&dated, &timed, dirty, entry, settlement, basis)
                 && y < worst
             {
                 worst = y;

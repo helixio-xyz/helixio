@@ -413,6 +413,12 @@ impl crate::instruments::Product for BermudanSwaption {
     fn legs(&self) -> Option<Vec<&crate::cashflows::legs::Leg>> {
         None
     }
+
+    fn model_nodes(&self, as_of: jiff::civil::Date) -> usize {
+        self.exercise_dates
+            .last()
+            .map_or(0, |last| crate::instruments::lattice_nodes(as_of, *last))
+    }
 }
 
 impl BermudanSwaption {
@@ -496,6 +502,13 @@ impl crate::instruments::Product for CallableSwap {
     // Bermudan's is not.
     fn legs(&self) -> Option<Vec<&Leg>> {
         None
+    }
+
+    fn model_nodes(&self, as_of: jiff::civil::Date) -> usize {
+        self.cancellation
+            .exercise_dates
+            .last()
+            .map_or(0, |last| crate::instruments::lattice_nodes(as_of, *last))
     }
 }
 
