@@ -22,6 +22,11 @@ transfers, funding and settlements the caller supplies. ``accrue_funding`` and
 ``periodic_funding`` work out that funding from rates or an index, and
 ``PerpetualLedger`` replays a perpetual's events into its cash and prices.
 
+``portfolio_margin`` gives the initial and maintenance margin of a
+``MarginAccount`` of options, perpetuals and collateral under rules the caller
+states. ``stress_margin_account`` and ``closeout_cost`` are stresses of the
+caller's own beside it, and are no part of the margin.
+
 Re-exports from the native extension and defines nothing: a behaviour defined
 here would be a behaviour with no Rust twin.
 """
@@ -54,6 +59,27 @@ from helixio._core import (
     PositionFill,
     PositionTransfer,
     explain_intraday_pnl,
+    MarginVolShock,
+    MarginRate,
+    MarginScenario,
+    VolShockRules,
+    SkewRules,
+    ForwardRules,
+    OptionDiscountRules,
+    UnderlyingMarginRules,
+    AccountMarginRules,
+    MarginOption,
+    MarginPerpetual,
+    MarginCollateral,
+    MarginBucket,
+    MarginAccount,
+    PortfolioMargin,
+    UnderlyingStress,
+    CloseoutAssumption,
+    MarginStress,
+    portfolio_margin,
+    stress_margin_account,
+    closeout_cost,
     Measure,
     PortfolioExplain,
     PredictedPnl,
@@ -109,6 +135,27 @@ __all__ = [
     "PositionFill",
     "PositionTransfer",
     "explain_intraday_pnl",
+    "MarginVolShock",
+    "MarginRate",
+    "MarginScenario",
+    "VolShockRules",
+    "SkewRules",
+    "ForwardRules",
+    "OptionDiscountRules",
+    "UnderlyingMarginRules",
+    "AccountMarginRules",
+    "MarginOption",
+    "MarginPerpetual",
+    "MarginCollateral",
+    "MarginBucket",
+    "MarginAccount",
+    "PortfolioMargin",
+    "UnderlyingStress",
+    "CloseoutAssumption",
+    "MarginStress",
+    "portfolio_margin",
+    "stress_margin_account",
+    "closeout_cost",
     "Measure",
     "PortfolioExplain",
     "PredictedPnl",

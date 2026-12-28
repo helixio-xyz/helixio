@@ -24,7 +24,18 @@
 
 ### Added
 
-
+- `risk.portfolio_margin` gives the initial and maintenance margin of options,
+  perpetuals and collateral held together, under rules the caller states. It
+  shocks spot and volatility jointly, by expiry, and names the worst loss
+  among the scenarios, a skew loss and a forward loss. Positions on one
+  underlying offset one another, and the report has the offset, each
+  position's part in the worst loss and how concentrated the risk is. Low
+  confidence in a price feed and a cash asset below its peg add to initial
+  margin only. Up and down volatility shocks each have a floor of their own.
+  Open orders and liquidation are not covered.
+- `risk.stress_margin_account` and `risk.closeout_cost` stress the same account
+  under the caller's own joint moves and trading costs. They are not part of
+  the margin.
 - Volatility surfaces for options that expire at a UTC time.
   `vols.calibrate_listed_vols` fits raw SVI to each expiry and SSVI to all of
   them from volatilities or premiums, and reports both fits, each quote's error
@@ -39,7 +50,6 @@
   `option_market` gives the `risk.OptionMarket` that `risk.explain_intraday_pnl`
   takes. Inverse and coin-settled options, and settlement on an average price,
   are not covered.
-
 - In Rust, `OvernightCoupon` has a public `whole` field, the first start and
   last end of an unbroken run of observations. Code that writes the struct out
   must set it. `Product` has `model_nodes`, with a default.

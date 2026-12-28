@@ -42,6 +42,7 @@ use helixrs::{CreditQuoteKind, IborProjection, PeriodUnit};
 use helixrs::{LegRole, RepackEngine, RepackRole};
 
 use helixrs::Direction;
+use helixrs::MarginVolShock;
 use helixrs::{AccrualBias, ForwardsInCouponPeriod, NumericalFix, SettlementDateFlows};
 
 use helixrs::{Aggregation, AssetClass, Basis, Preset, QuantityKind, RiskAxis, Scale};
@@ -222,6 +223,7 @@ fn first_vocabularies() -> Vec<Vocabulary> {
         probe!(ResetCompounding),
         probe!(MonthObservation),
         probe!(OptionKind),
+        probe!(MarginVolShock),
         probe!(BarrierKind),
         // A preset is a named record: its name is its code.
         probe!(Preset, |preset: &Preset| preset.name().to_string()),

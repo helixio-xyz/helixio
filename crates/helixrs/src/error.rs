@@ -342,6 +342,7 @@ grouped! {
     crate::analytics::intraday::IntradayPnlError,
     crate::analytics::perpetual_ledger::LedgerError,
     crate::analytics::pnl::PnlError,
+    crate::analytics::portfolio_margin::PortfolioMarginError,
     crate::fpml::Refusal,
     crate::trading::BookPnlError,
     crate::trading::MeasureParseError,

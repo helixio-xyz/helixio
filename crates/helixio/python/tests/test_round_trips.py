@@ -1325,6 +1325,16 @@ CLASSIFICATION: dict[str, tuple[str, str, object]] = _classify([
     ("FundingAccrual.records", (OPEN, "times as RFC 3339 text", None)),
     ("PerpetualLedger.records", (OPEN, "the caller's ids, an event's kind, and a time as RFC 3339 text", None)),
     ("FundingAccrual.settlement", (OPEN, "the asset the caller's contract names", None)),
+    ("PortfolioMargin.records", (OPEN, "the caller's underlying, and what an addend is", None)),
+    ("PortfolioMargin.scenario_records", (OPEN, "the caller's underlying, and a scenario's place in the rules", None)),
+    ("PortfolioMargin.position_records", (OPEN, "the label the caller gave each position", None)),
+    ("PortfolioMargin.bucket_records", (OPEN, "the caller's underlying, and a scenario's place in the rules", None)),
+    ("PortfolioMargin.settlement", (OPEN, "the asset the caller's account names", None)),
+    ("MarginStress.records", (OPEN, "the label the caller gave each position", None)),
+    ("MarginStress.settlement", (OPEN, "the asset the caller's account names", None)),
+    ("MarginVolShock.code", _rt("MarginScenario", lambda: (
+        repr(hlx.risk.MarginScenario(0.1, hlx.risk.MarginVolShock.Up)),
+        repr(hlx.risk.MarginScenario(0.1, hlx.risk.MarginVolShock.Up.code()))))),
     ("IntradayPnl.settlement", (OPEN, "the asset the caller's contracts name", None)),
     ("LinearPerpetual.underlying", _rt("LinearPerpetual", lambda: (
         _perpetual().underlying,

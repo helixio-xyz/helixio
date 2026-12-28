@@ -235,3 +235,4 @@ like quantities before rounding.
 | [report_a_books_risk](python/workflows/report_a_books_risk.py) · [rs](rust/examples/workflows/report_a_books_risk.rs) |  | Report a book's risk: value, DV01, par DV01 and the par ladder in one call |
 | [slice_a_portfolio_by_desk](python/workflows/slice_a_portfolio_by_desk.py) · [rs](rust/examples/workflows/slice_a_portfolio_by_desk.rs) |  | Slice a portfolio by desk: books with metadata, risk and P&L by group |
 | [sofr_desk_day](python/workflows/sofr_desk_day.py) · [rs](rust/examples/workflows/sofr_desk_day.rs) |  | A USD SOFR desk's day |
+| [stress_portfolio_margin](python/workflows/stress_portfolio_margin.py) · [rs](rust/examples/workflows/stress_portfolio_margin.rs) |  | Margin options, a perpetual and collateral together: the worst of a grid of joint shocks, hedged and unhedged, and stresses beside it |
