@@ -852,6 +852,11 @@ pub struct OvernightCoupon {
     /// Whether each observation ends where the next starts, decided once at
     /// build with `total_tau`.
     pub contiguous: bool,
+    /// The first start and last end of a contiguous strip, decided once at
+    /// build with `total_tau`, so a coupon still wholly to come is projected
+    /// without reading its observations; `None` for a broken or empty strip.
+    #[cfg_attr(feature = "serde", serde(with = "crate::persist::dates"))]
+    pub whole: Option<(Date, Date)>,
     /// How the daily observations combine into one coupon rate.
     ///
     /// [`Compounded`](AccrualCompounding::Compounded) is the SOFR and ESTR
@@ -978,6 +983,7 @@ impl OvernightCoupon {
             total_tau: observations.iter().map(|o| o.weight).sum(),
             plain_weights: observations.iter().all(|o| o.weight == o.tau),
             contiguous: observations.windows(2).all(|w| w[0].end == w[1].start),
+            whole: whole_run(&observations),
             observations,
             accumulation,
             payoff: None,
@@ -3016,6 +3022,15 @@ fn day_growth<R: Scalar>(day_count: DayCountFraction, rate: R, tau: f64) -> R {
     }
 }
 
+/// The span a contiguous strip covers, `None` for a broken or empty one.
+pub(crate) fn whole_run(observations: &[Observation]) -> Option<(Date, Date)> {
+    let (first, last) = (observations.first()?, observations.last()?);
+    observations
+        .windows(2)
+        .all(|w| w[0].end == w[1].start)
+        .then_some((first.start, last.end))
+}
+
 /// The compounded growth factor `∏(1 + r_d·tau_d)` over the coupon's days.
 ///
 /// A day whose rate has already fixed contributes `1 + r·tau` from the store; a
@@ -3054,13 +3069,11 @@ fn compounded_growth<R: Scalar>(
 
     // A contiguous coupon wholly after `as_of` is one run, first start to last
     // end; skip walking its days to find that out.
-    if let (true, Some(first), Some(last)) = (
-        coupon.contiguous,
-        coupon.observations.first(),
-        coupon.observations.last(),
-    ) && first.start > as_of
+    if let Some((start, end)) = coupon.whole
+        && coupon.contiguous
+        && start > as_of
     {
-        return close(Some((first.start, last.end)), growth);
+        return close(Some((start, end)), growth);
     }
 
     let mut cursor = None;

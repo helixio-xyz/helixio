@@ -600,7 +600,7 @@ impl_code_vocabulary! {
 
 #[inline]
 fn actual_days(start: Date, end: Date) -> f64 {
-    f64::from((end - start).get_days())
+    f64::from(crate::dates::ordinal(end) - crate::dates::ordinal(start))
 }
 
 /// `NL/365` day numerator: actual days minus every 29 February `d` with

@@ -428,6 +428,14 @@ impl MarketContext {
         )))
     }
 
+    /// This market holding no bond quote, its spreads as they stand: pinning a
+    /// discount curve over it solves none of them again. For a market no
+    /// security spread is read from.
+    pub(crate) fn without_requotes(mut self) -> Self {
+        self.state.bond_quotes.clear();
+        self
+    }
+
     /// This market with the spread of every held price or yield quote whose
     /// bond discounts on `collateral` solved again. A quote that no longer
     /// solves keeps its place and loses its spread, so the bond refuses at

@@ -844,6 +844,14 @@ impl crate::instruments::Product for CallableMoneyMarket {
             &self.money_market.servicing,
         ])
     }
+
+    fn model_nodes(&self, as_of: jiff::civil::Date) -> usize {
+        if self.has_exercisable(as_of) {
+            crate::instruments::lattice_nodes(as_of, self.money_market.maturity())
+        } else {
+            0
+        }
+    }
 }
 
 impl crate::instruments::Product for MoneyMarket {

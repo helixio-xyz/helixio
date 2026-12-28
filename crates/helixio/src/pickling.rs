@@ -36,11 +36,11 @@ fn pickle_error(py: Python<'_>, which: &str, error: &PersistError) -> PyErr {
 }
 
 /// `value` as the bytes a pickle carries.
-pub(crate) fn saved<'py, T: serde::Serialize>(
+pub(crate) fn saved<'py, T: serde::Serialize + Sync>(
     py: Python<'py>,
     value: &T,
 ) -> PyResult<Bound<'py, PyBytes>> {
-    let bytes = match helixrs::persist::to_bytes(value) {
+    let bytes = match py.detach(|| helixrs::persist::to_bytes(value)) {
         Ok(bytes) => bytes,
         Err(error) => return Err(pickle_error(py, "PicklingError", &error)),
     };
@@ -51,7 +51,10 @@ pub(crate) fn saved<'py, T: serde::Serialize>(
 }
 
 /// The value `saved` wrote.
-pub(crate) fn read<T: serde::de::DeserializeOwned>(py: Python<'_>, state: &[u8]) -> PyResult<T> {
+pub(crate) fn read<T: serde::de::DeserializeOwned + Send>(
+    py: Python<'_>,
+    state: &[u8],
+) -> PyResult<T> {
     let zlib = py.import("zlib")?;
     // The one-shot decoder silently ignores everything after the first stream.
     let decoder = zlib.call_method0("decompressobj")?;
@@ -69,7 +72,8 @@ pub(crate) fn read<T: serde::de::DeserializeOwned>(py: Python<'_>, state: &[u8])
         ));
     }
     let raw = raw.cast_into::<PyBytes>()?;
-    helixrs::persist::from_bytes(raw.as_bytes())
+    let bytes = raw.as_bytes();
+    py.detach(|| helixrs::persist::from_bytes(bytes))
         .map_err(|error| pickle_error(py, "UnpicklingError", &error))
 }
 

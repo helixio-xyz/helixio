@@ -307,7 +307,7 @@ impl PyMarketBond {
 #[pyfunction]
 pub(crate) fn readings(py: Python<'_>, bonds: Vec<PyRef<'_, PyMarketBond>>) -> PyResult<PyRecords> {
     let held: Vec<MarketBond> = bonds.iter().map(|b| b.inner.clone()).collect();
-    helixrs::market::market_bond::readings(&held)
+    py.detach(|| helixrs::market::market_bond::readings(&held))
         .map(PyRecords::new)
         .map_err(|e| market_bond_err(py, e))
 }

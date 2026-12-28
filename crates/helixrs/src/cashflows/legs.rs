@@ -2323,6 +2323,7 @@ pub fn overnight_leg_with(
             let total_tau = observations.iter().map(|o| o.weight).sum();
             let plain_weights = observations.iter().all(|o| o.weight == o.tau);
             let contiguous = observations.windows(2).all(|w| w[0].end == w[1].start);
+            let whole = super::coupons::whole_run(&observations);
             let payment_date = payment.payment_date(w[1]);
             AnyCoupon::Overnight(OvernightCoupon {
                 spread_compounding: crate::statics::conventions::OvernightSpreadCompounding::Simple,
@@ -2342,6 +2343,7 @@ pub fn overnight_leg_with(
                 total_tau,
                 plain_weights,
                 contiguous,
+                whole,
                 accumulation,
                 payoff: None,
                 observation_cap: conventions.cap,
@@ -2359,6 +2361,9 @@ pub fn overnight_leg_with(
 /// Public because a caller composing a single [`OvernightCoupon`] needs the
 /// strip [`overnight_leg`] would have built for it, and building a second one
 /// by hand is how the two drift. This is that one.
+///
+/// # Panics
+/// If the strip runs past the last date the calendar can represent.
 #[must_use]
 pub fn overnight_observations(
     calendar: &dyn Calendar,
@@ -2366,12 +2371,13 @@ pub fn overnight_observations(
     end: Date,
     index_day_count: DayCountFraction,
 ) -> Vec<Observation> {
-    let one_day = jiff::Span::new().days(1);
     let mut observations = Vec::new();
     // `next_business_day` is on-or-after, so a business-day start stays put.
     let mut day = calendar.next_business_day(start);
     while day < end {
-        let span_end = calendar.next_business_day(day + one_day).min(end);
+        let span_end = calendar
+            .next_business_day(day.tomorrow().expect("date overflow in an overnight strip"))
+            .min(end);
         observations.push(Observation::plain(
             day,
             span_end,
@@ -3203,6 +3209,7 @@ mod tests {
             total_tau: observations.iter().map(|o| o.tau).sum(),
             plain_weights: observations.iter().all(|o| o.weight == o.tau),
             contiguous: observations.windows(2).all(|w| w[0].end == w[1].start),
+            whole: crate::cashflows::coupons::whole_run(&observations),
             observations: observations.clone(),
             accumulation: AccrualCompounding::Compounded,
             payoff: None,
@@ -3277,6 +3284,7 @@ mod tests {
             total_tau: observations.iter().map(|o| o.tau).sum(),
             plain_weights: observations.iter().all(|o| o.weight == o.tau),
             contiguous: observations.windows(2).all(|w| w[0].end == w[1].start),
+            whole: crate::cashflows::coupons::whole_run(&observations),
             observations: observations.clone(),
             accumulation: AccrualCompounding::Compounded,
             payoff: None,
@@ -3343,6 +3351,7 @@ mod tests {
             total_tau: observations.iter().map(|o| o.tau).sum(),
             plain_weights: observations.iter().all(|o| o.weight == o.tau),
             contiguous: observations.windows(2).all(|w| w[0].end == w[1].start),
+            whole: crate::cashflows::coupons::whole_run(&observations),
             observations,
             accumulation,
             payoff: None,
@@ -3686,6 +3695,7 @@ mod tests {
             total_tau: observations.iter().map(|o| o.tau).sum(),
             plain_weights: observations.iter().all(|o| o.weight == o.tau),
             contiguous: observations.windows(2).all(|w| w[0].end == w[1].start),
+            whole: crate::cashflows::coupons::whole_run(&observations),
             observations,
             accumulation: AccrualCompounding::Compounded,
             payoff: None,

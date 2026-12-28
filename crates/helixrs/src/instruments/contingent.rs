@@ -179,7 +179,7 @@ impl CatastropheBond {
     }
 }
 macro_rules! bond_product {
-    ($ty:ty) => {
+    ($ty:ty $(, $nodes:expr)?) => {
         impl Product for $ty {
             fn currency(&self) -> Currency {
                 self.bond.currency
@@ -193,6 +193,11 @@ macro_rules! bond_product {
                     ("maturity", self.bond.maturity()),
                 ]
             }
+            $(
+                fn model_nodes(&self, _as_of: Date) -> usize {
+                    $nodes(self)
+                }
+            )?
         }
     };
 }
@@ -323,4 +328,7 @@ impl LatticeConvertible {
         Ok(())
     }
 }
-bond_product!(LatticeConvertible);
+// A recombining tree: one node more at every step.
+bond_product!(LatticeConvertible, |c: &LatticeConvertible| {
+    (c.steps as usize).pow(2) / 2
+});
