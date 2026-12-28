@@ -32,6 +32,14 @@ impl PyIntradayFixing {
         })
     }
 
+    fn __repr__(&self) -> String {
+        let row = &self.0;
+        format!(
+            "IntradayFixing({:?}, source={:?}, effective_at={}, published_at={}, revision={}, value={})",
+            row.series, row.source, row.effective_at, row.published_at, row.revision, row.value
+        )
+    }
+
     /// Instrument and measure.
     #[getter]
     fn series(&self) -> &str {
@@ -86,6 +94,10 @@ impl PyIntradayFixings {
         helixrs::IntradayFixings::new(observations.into_iter().map(|row| row.0).collect())
             .map(Self)
             .map_err(value_err)
+    }
+
+    fn __repr__(&self) -> String {
+        self.0.to_string()
     }
 
     /// Return the latest sample visible at cutoff. Both times are inclusive. Age is measured at sample, continuously through weekends. With allow_missing, missing or stale values return None instead of raising ValueError.

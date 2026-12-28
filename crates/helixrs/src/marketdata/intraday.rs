@@ -59,6 +59,21 @@ impl std::error::Error for IntradayFixingError {}
 #[derive(Clone, Debug)]
 pub struct IntradayFixings(Vec<IntradayFixing>);
 
+impl fmt::Display for IntradayFixings {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0.first() {
+            Some(row) => write!(
+                f,
+                "IntradayFixings({:?}, source={:?}, observations={})",
+                row.series,
+                row.source,
+                self.0.len()
+            ),
+            None => f.write_str("IntradayFixings(observations=0)"),
+        }
+    }
+}
+
 impl IntradayFixings {
     /// Accept irregular samples in any order, including an empty history.
     ///

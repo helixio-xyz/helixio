@@ -1319,6 +1319,8 @@ CLASSIFICATION: dict[str, tuple[str, str, object]] = _classify([
                                          "each row: a sentence, not a spelling", None)),
     ("PredictedPnl.records", (OPEN, "as RiskFrame.risk", None)),
     ("simulate_repack_gap_risk", (OPEN, "as RiskFrame.risk", None)),
+    ("IntradayFixing.series", (OPEN, "the caller's instrument and measure label", None)),
+    ("IntradayFixing.source", (OPEN, "the publisher name supplied by the caller", None)),
     ("IntradayPnl.records", (OPEN, "the label the caller gave each position", None)),
     ("IntradayPnl.option_records", (OPEN, "the label the caller gave each position", None)),
     ("IntradayPnl.fill_records", (OPEN, "the caller's label, and a time as RFC 3339 text", None)),

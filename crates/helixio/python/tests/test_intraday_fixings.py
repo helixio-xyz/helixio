@@ -18,6 +18,17 @@ def row(effective, published, revision, value, source="oracle"):
     )
 
 
+def test_reprs_identify_the_version_and_summarize_the_history():
+    correction = row(0, 7, 2, 102)
+    assert repr(correction) == (
+        'IntradayFixing("BTC-USD index", source="oracle", effective_at=2026-12-25T23:59:58Z, '
+        'published_at=2026-12-26T00:00:05Z, revision=2, value=102)'
+    )
+    history = hlx.IntradayFixings([correction, row(0, 1, 0, 100)])
+    assert repr(history) == 'IntradayFixings("BTC-USD index", source="oracle", observations=2)'
+    assert repr(hlx.IntradayFixings([])) == "IntradayFixings(observations=0)"
+
+
 def test_replay_a_correction_across_midnight_on_saturday():
     history = hlx.IntradayFixings([
         row(0, 7, 2, 102), row(3, 9, 0, 105), row(0, 1, 0, 100), row(0, 7, 1, 101),
