@@ -201,7 +201,8 @@ def portfolio_margin(as_of: datetime) -> None:
     rules = r.UnderlyingMarginRules(
         scenarios=scenarios,
         vol_shock=r.VolShockRules(
-            up=.4, down=.25, short_term_power=.3, long_term_power=.13, min_days=1., min_vol=.5),
+            up=.4, down=.25, short_term_power=.3, long_term_power=.13, min_days=1.,
+            min_vol_up=.5, min_vol_down=0.),
         skew=r.SkewRules(
             linear_cap=.25, linear_cap_slope=-.1, abs_cap=.25, abs_cap_slope=-.1,
             min_width=.01, width_scale=4., width_vol=.6),

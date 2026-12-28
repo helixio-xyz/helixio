@@ -6375,8 +6375,9 @@ class VolShockRules:
     Volatility is multiplied by `1 + up * m` or `1 - down * m`, with `m` the
     ratio of 30 days to the days left, no fewer than `min_days`, raised to
     `short_term_power` at 30 days or less and `long_term_power` beyond. The
-    result is held at or above `min_vol` in both directions, so a down shock of
-    a low volatility can raise it."""
+    result is held at or above `min_vol_up` or `min_vol_down`, and a floor of
+    zero is none. With a floor on down shocks, one of a volatility already below
+    it raises the volatility, which can hide the loss on a long option."""
 
     def __init__(
         self,
@@ -6386,7 +6387,8 @@ class VolShockRules:
         short_term_power: float,
         long_term_power: float,
         min_days: float,
-        min_vol: float,
+        min_vol_up: float,
+        min_vol_down: float,
     ) -> None: ...
 
 class SkewRules:
@@ -6454,7 +6456,8 @@ class UnderlyingMarginRules:
     `scenarios` holds the regular and tail shocks alike. `loss_factor` multiplies
     the worst loss. `perpetual_rate` is charged on a perpetual's size and
     `short_option_rate` on each strike's net short size, both as decimals of
-    spot. Calls and puts at one strike and expiry net."""
+    spot. Calls and puts at one strike and expiry net. Each perpetual line is
+    charged on its own, so give one line per contract to net a long and a short."""
 
     def __init__(
         self,

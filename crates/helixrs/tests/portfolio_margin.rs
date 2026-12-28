@@ -30,7 +30,9 @@ fn both(initial: f64, maintenance: f64) -> MarginRate {
     }
 }
 
-/// The reference rules of BTC, or of ETH where `step` is 0.04.
+/// The reference rules of BTC, or of ETH where `step` is 0.04. Volatility is
+/// floored both ways, as the worked example has it. The parameter table floors
+/// up shocks only.
 fn rules(step: f64) -> UnderlyingMarginRules {
     let tail = if step == 0.04 {
         [
@@ -61,7 +63,8 @@ fn rules(step: f64) -> UnderlyingMarginRules {
             short_term_power: 0.3,
             long_term_power: 0.13,
             min_days: 1.0,
-            min_vol: 0.5,
+            min_vol_up: 0.5,
+            min_vol_down: 0.5,
         },
         skew: SkewRules {
             linear_cap: 0.25,
@@ -443,6 +446,36 @@ fn a_shorter_expiry_takes_a_larger_volatility_shock() {
     }
 }
 
+/// A long straddle at 40% volatility, below the 50% floor. A down shock takes
+/// it to 30%, or up to 50% where down shocks are floored too. Expected values
+/// are Black-76 at the money, worked outside the library.
+#[test]
+fn a_floor_on_up_shocks_only_leaves_the_down_shock_a_loss() {
+    let straddle = |min_vol_down| {
+        let legs = [("call", OptionKind::Call), ("put", OptionKind::Put)];
+        let options = legs.map(|(label, kind)| MarginOption {
+            vol: 0.4,
+            ..option(label, kind, 100_500.0, 1.0, 30)
+        });
+        let mut bucket = btc(options.into(), vec![]);
+        bucket.rules.vol_shock.min_vol_down = min_vol_down;
+        margin(&account(0.0, vec![bucket])).buckets.remove(0)
+    };
+    let (up_only, floored) = (straddle(0.0), straddle(0.5));
+    // Scenario 13: spot unchanged, volatility down.
+    close(up_only.scenarios[12].1, -2_478.98, 0.005_1);
+    close(floored.scenarios[12].1, 1_964.19, 0.005_1);
+    assert_eq!(up_only.source, LossSource::Scenario(12));
+    close(up_only.worst_loss, -2_478.98, 0.005_1);
+    close(floored.worst_loss, -256.48, 0.005_1);
+    // The floor on down shocks touches nothing else.
+    for (a, b) in up_only.scenarios.iter().zip(&floored.scenarios) {
+        if a.0.vol_shock != MarginVolShock::Down {
+            assert_eq!(a, b);
+        }
+    }
+}
+
 #[test]
 fn each_expiry_takes_its_own_worst_skew() {
     let near = option("near", OptionKind::Call, 120_000.0, -1.0, 30);
@@ -580,6 +613,10 @@ fn refusals_name_the_reason() {
         (
             |a| a.buckets.push(a.buckets[0].clone()),
             "BTC is given twice",
+        ),
+        (
+            |a| a.buckets[0].rules.vol_shock.min_vol_down = -0.1,
+            "min_vol_down",
         ),
         (
             |a| a.buckets[0].rules.scenarios[0].spot_shock = -1.0,

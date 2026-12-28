@@ -53,7 +53,15 @@ rules = risk.UnderlyingMarginRules(
     scenarios=risk.MarginScenario.grid(0.035, 4)
     + [risk.MarginScenario(spot, risk.MarginVolShock.Up, dampening=dampening) for spot, dampening in tail],
     vol_shock=risk.VolShockRules(
-        up=0.40, down=0.25, short_term_power=0.3, long_term_power=0.13, min_days=1.0, min_vol=0.5
+        up=0.40,
+        down=0.25,
+        short_term_power=0.3,
+        long_term_power=0.13,
+        min_days=1.0,
+        min_vol_up=0.5,
+        # The source's worked example floors down shocks too. Its parameter table
+        # floors up shocks only, which is min_vol_down=0.0.
+        min_vol_down=0.5,
     ),
     skew=risk.SkewRules(
         linear_cap=0.25,

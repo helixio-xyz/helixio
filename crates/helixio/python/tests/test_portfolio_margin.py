@@ -19,7 +19,13 @@ RULES = risk.UnderlyingMarginRules(
     scenarios=risk.MarginScenario.grid(0.035, 4)
     + [risk.MarginScenario(-0.66, "up", dampening=0.122624), risk.MarginScenario(1.0, "up", dampening=0.080871)],
     vol_shock=risk.VolShockRules(
-        up=0.40, down=0.25, short_term_power=0.3, long_term_power=0.13, min_days=1.0, min_vol=0.5
+        up=0.40,
+        down=0.25,
+        short_term_power=0.3,
+        long_term_power=0.13,
+        min_days=1.0,
+        min_vol_up=0.5,
+        min_vol_down=0.5,
     ),
     skew=risk.SkewRules(
         linear_cap=0.25,
@@ -83,6 +89,19 @@ def test_the_published_example_crosses():
     assert scenarios["vol_shock"][:4] == ["up", "up", "static", "down"]
     positions = margin.position_records().to_dict()
     assert sum(positions["worst_pnl"]) == pytest.approx(bucket["worst_loss"])
+
+
+def test_each_direction_has_its_own_volatility_floor():
+    def rules(**floors):
+        return risk.VolShockRules(
+            up=0.4, down=0.25, short_term_power=0.3, long_term_power=0.13, min_days=1.0, **floors
+        )
+
+    assert repr(rules(min_vol_up=0.5, min_vol_down=0.0)) == (
+        "VolShockRules(up=0.4, down=0.25, min_vol_up=0.5, min_vol_down=0)"
+    )
+    with pytest.raises(TypeError, match="min_vol_down"):
+        rules(min_vol_up=0.5)
 
 
 def test_a_hedge_lowers_the_requirement():

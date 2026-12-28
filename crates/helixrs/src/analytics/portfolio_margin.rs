@@ -116,8 +116,9 @@ impl MarginScenario {
 ///
 /// Volatility is multiplied by `1 + up × m` or `1 − down × m`, with `m` the
 /// ratio of 30 days to the days left, raised to a power. The result is held at
-/// or above `min_vol` in both directions, so a down shock of a low volatility
-/// can raise it.
+/// or above a floor of its own in each direction, and a floor of zero is none.
+/// With a floor on down shocks, one of a volatility already below it raises
+/// the volatility, which can hide the loss on a long option.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VolShockRules {
     /// The relative move up at 30 days.
@@ -130,8 +131,10 @@ pub struct VolShockRules {
     pub long_term_power: f64,
     /// The fewest days left the ratio is taken at.
     pub min_days: f64,
-    /// The lowest shocked volatility.
-    pub min_vol: f64,
+    /// The lowest volatility after an up shock.
+    pub min_vol_up: f64,
+    /// The lowest volatility after a down shock.
+    pub min_vol_down: f64,
 }
 
 /// How far a smile tilts, widens or narrows.
@@ -214,7 +217,9 @@ pub struct UnderlyingMarginRules {
     pub discount: OptionDiscountRules,
     /// What the worst loss is multiplied by.
     pub loss_factor: MarginRate,
-    /// The charge on a perpetual's size, as a decimal of spot.
+    /// The charge on a perpetual's size, as a decimal of spot. Each
+    /// [`MarginPerpetual`] is charged on its own, so a long and a short line of
+    /// one contract are both charged. Give one line per contract to net them.
     pub perpetual_rate: MarginRate,
     /// The charge on each strike's net short size, as a decimal of spot. Calls
     /// and puts at one strike and expiry net.
@@ -624,7 +629,8 @@ impl UnderlyingMarginRules {
         not_negative("short_term_power", v.short_term_power)?;
         not_negative("long_term_power", v.long_term_power)?;
         positive("min_days", v.min_days)?;
-        not_negative("min_vol", v.min_vol)?;
+        not_negative("min_vol_up", v.min_vol_up)?;
+        not_negative("min_vol_down", v.min_vol_down)?;
         let k = &self.skew;
         not_negative("linear_cap", k.linear_cap)?;
         number("linear_cap_slope", k.linear_cap_slope, true)?;
@@ -854,12 +860,13 @@ impl VolShockRules {
             self.long_term_power
         };
         let scale = (VOL_SHOCK_DAYS / days.max(self.min_days)).powf(power);
-        let factor = match shock {
-            MarginVolShock::Static => return vol,
-            MarginVolShock::Up => 1.0 + self.up * scale,
-            MarginVolShock::Down => (1.0 - self.down * scale).max(0.0),
-        };
-        (vol * factor).max(self.min_vol)
+        match shock {
+            MarginVolShock::Static => vol,
+            MarginVolShock::Up => (vol * (1.0 + self.up * scale)).max(self.min_vol_up),
+            MarginVolShock::Down => {
+                (vol * (1.0 - self.down * scale).max(0.0)).max(self.min_vol_down)
+            }
+        }
     }
 }
 

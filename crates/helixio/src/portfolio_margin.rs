@@ -108,8 +108,9 @@ impl PyMarginScenario {
 /// Volatility is multiplied by `1 + up * m` or `1 - down * m`, with `m` the
 /// ratio of 30 days to the days left, no fewer than `min_days`, raised to
 /// `short_term_power` at 30 days or less and `long_term_power` beyond. The
-/// result is held at or above `min_vol` in both directions, so a down shock of
-/// a low volatility can raise it.
+/// result is held at or above `min_vol_up` or `min_vol_down`, and a floor of
+/// zero is none. With a floor on down shocks, one of a volatility already below
+/// it raises the volatility, which can hide the loss on a long option.
 #[pyclass(
     name = "VolShockRules",
     module = "helixio.risk",
@@ -122,14 +123,16 @@ pub struct PyVolShockRules(helixrs::VolShockRules);
 #[pymethods]
 impl PyVolShockRules {
     #[new]
-    #[pyo3(signature = (*, up, down, short_term_power, long_term_power, min_days, min_vol))]
+    #[pyo3(signature = (*, up, down, short_term_power, long_term_power, min_days,
+        min_vol_up, min_vol_down))]
     fn new(
         up: f64,
         down: f64,
         short_term_power: f64,
         long_term_power: f64,
         min_days: f64,
-        min_vol: f64,
+        min_vol_up: f64,
+        min_vol_down: f64,
     ) -> Self {
         Self(helixrs::VolShockRules {
             up,
@@ -137,14 +140,15 @@ impl PyVolShockRules {
             short_term_power,
             long_term_power,
             min_days,
-            min_vol,
+            min_vol_up,
+            min_vol_down,
         })
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "VolShockRules(up={}, down={}, min_vol={})",
-            self.0.up, self.0.down, self.0.min_vol
+            "VolShockRules(up={}, down={}, min_vol_up={}, min_vol_down={})",
+            self.0.up, self.0.down, self.0.min_vol_up, self.0.min_vol_down
         )
     }
 }
@@ -281,7 +285,8 @@ impl PyOptionDiscountRules {
 /// `scenarios` holds the regular and tail shocks alike. `loss_factor` multiplies
 /// the worst loss. `perpetual_rate` is charged on a perpetual's size and
 /// `short_option_rate` on each strike's net short size, both as decimals of
-/// spot. Calls and puts at one strike and expiry net.
+/// spot. Calls and puts at one strike and expiry net. Each perpetual line is
+/// charged on its own, so give one line per contract to net a long and a short.
 #[pyclass(
     name = "UnderlyingMarginRules",
     module = "helixio.risk",
