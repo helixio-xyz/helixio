@@ -491,8 +491,16 @@ name = "workflows-settle_perpetuals_in_other_assets"
 path = "examples/workflows/settle_perpetuals_in_other_assets.rs"
 
 [[example]]
+name = "workflows-hedge_option_package"
+path = "examples/workflows/hedge_option_package.rs"
+
+[[example]]
 name = "workflows-replay_perpetual_ledger"
 path = "examples/workflows/replay_perpetual_ledger.rs"
+
+[[example]]
+name = "workflows-stress_portfolio_margin"
+path = "examples/workflows/stress_portfolio_margin.rs"
 
 [[example]]
 name = "workflows-explain_intraday_perpetual_pnl"
@@ -503,5 +511,13 @@ name = "workflows-explain_intraday_spot_pnl"
 path = "examples/workflows/explain_intraday_spot_pnl.rs"
 
 [[example]]
+name = "workflows-fit_listed_vols"
+path = "examples/workflows/fit_listed_vols.rs"
+
+[[example]]
 name = "workflows-explain_intraday_option_pnl"
 path = "examples/workflows/explain_intraday_option_pnl.rs"
+
+[[example]]
+name = "equity-basket_option"
+path = "examples/equity/basket_option.rs"

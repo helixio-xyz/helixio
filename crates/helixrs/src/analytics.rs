@@ -11,14 +11,17 @@
 //! than bumping; the sequential explain revalues the book as each axis group
 //! moves.
 
+pub mod delta_hedge;
 pub mod exposure;
 pub mod funding;
 /// Discretely monitored currency option analytics.
 pub mod fx_paths;
 pub mod intraday;
+pub mod listed_vol;
 pub mod option_move;
 pub mod perpetual_attribution;
 pub mod perpetual_definition;
 pub mod perpetual_ledger;
 pub mod perpetual_valuation;
 pub mod pnl;
+pub mod portfolio_margin;

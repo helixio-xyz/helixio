@@ -150,7 +150,7 @@ impl LedgerEventKind {
         }
     }
 
-    fn changes_size(&self) -> bool {
+    pub(super) fn changes_size(&self) -> bool {
         matches!(
             self,
             Self::Trade { .. }

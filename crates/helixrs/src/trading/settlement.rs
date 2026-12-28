@@ -633,6 +633,54 @@ impl Settles for crate::instruments::straddle::Straddle {
     }
 }
 
+fn asset_print(name: &str, expiry: Date, w: &Window<'_>) -> Result<f64, PricingError> {
+    let key = equity_key(name);
+    let level = w.level(
+        expiry,
+        |market| Ok(market.try_fixing(&key, expiry)),
+        |market| {
+            market
+                .equity_spot(name)
+                .ok_or_else(|| PricingError::MissingEquitySpot {
+                    name: name.to_owned(),
+                })
+        },
+    )?;
+    let spot = match level {
+        Some(spot) => spot,
+        None => w.close.unwrap_or(w.before).fixing(&key, expiry)?,
+    };
+    Ok(spot)
+}
+
+impl Settles for crate::BasketOption {
+    fn settled(&self, _: &AnyInstrument, w: &Window<'_>) -> Settled {
+        if !w.pays(self.expiry) {
+            return Ok(Vec::new());
+        }
+        let prices = self
+            .assets
+            .iter()
+            .map(|a| asset_print(&a.name, self.expiry, w).map(|s| s * a.weight))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(vec![Payment {
+            date: self.expiry,
+            amount: self.cash(&prices, 1.),
+            currency: self.currency,
+        }])
+    }
+    fn settles_on(&self, from: Date, to: Date) -> Vec<(String, Date)> {
+        if from < self.expiry && self.expiry < to {
+            self.names
+                .iter()
+                .map(|n| (equity_key(n), self.expiry))
+                .collect()
+        } else {
+            Vec::new()
+        }
+    }
+}
+
 impl Settles for EquityOption {
     fn settled(&self, _: &AnyInstrument, w: &Window<'_>) -> Settled {
         equity_option(self, w)
@@ -1118,22 +1166,7 @@ fn equity_option(o: &EquityOption, w: &Window<'_>) -> Settled {
             "EquityOption",
         ));
     }
-    let key = equity_key(&o.name);
-    let level = w.level(
-        o.expiry,
-        |market| Ok(market.try_fixing(&key, o.expiry)),
-        |market| {
-            market
-                .equity_spot(&o.name)
-                .ok_or_else(|| PricingError::MissingEquitySpot {
-                    name: o.name.clone(),
-                })
-        },
-    )?;
-    let spot = match level {
-        Some(spot) => spot,
-        None => w.close.unwrap_or(w.before).fixing(&key, o.expiry)?,
-    };
+    let spot = asset_print(&o.name, o.expiry, w)?;
     Ok(vec![Payment {
         date: o.expiry,
         amount: o.quantity * intrinsic(o.kind, spot, o.strike),
@@ -1235,6 +1268,7 @@ mod tests {
             ] {
                 prints.push((index, day, 0.0));
             }
+            prints.push(("EQ-SECOND", day, 108.));
             prints.push(("EQ-ACME-EQ", day, EQUITY_SPOT));
             prints.push(("FX-EURUSD", day, SPOT));
             if day.day() == 1 {
@@ -1260,6 +1294,8 @@ mod tests {
                 CpiVolSurface::flat(STILL, VolConvention::Lognormal).expect("flat"),
             )
             .with_fixings(FixingStore::from_observations(&prints).expect("prints"))
+            .with_equity_spot("SECOND", 108.)
+            .expect("second spot")
             .with_equity_spot(fixture::EQUITY, EQUITY_SPOT)
             .expect("a spot")
             .with_equity_vols(fixture::EQUITY, price_vols())
@@ -1301,6 +1337,12 @@ mod tests {
         match &mut product {
             // The event intensity is a term of the note, not of the market.
             AnyInstrument::CatastropheBond(b) => b.intensity = 0.0,
+            AnyInstrument::BasketOption(o) => {
+                for a in &mut o.assets {
+                    a.volatility = 0.;
+                    a.yield_rate = 0.;
+                }
+            }
             // Likewise this option's volatility.
             AnyInstrument::FloatFloatSwaption(o) => o.normal_vol = 0.0,
             // Both legs are compiled receive-oriented; the fixture's is not.

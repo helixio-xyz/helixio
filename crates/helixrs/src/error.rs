@@ -238,12 +238,14 @@ grouped! {
     crate::instruments::credit::CreditError,
     crate::instruments::credit::CreditDefaultSwapOptionError,
     crate::instruments::credit_linked::CreditLinkedSwapError,
+    crate::instruments::basket::BasketOptionError,
     crate::instruments::equity::EquityOptionError,
     crate::instruments::financing::FinancingError,
     crate::instruments::fx::FxError,
     crate::instruments::fx::FxOptionError,
     crate::instruments::listed_option::ListedOptionError,
     crate::instruments::mortgage::MortgageError,
+    crate::instruments::option_package::OptionPackageError,
     crate::instruments::perpetual::PerpetualError,
     crate::instruments::pik::PikError,
     crate::instruments::rates::RateFutureError,
@@ -314,6 +316,7 @@ grouped! {
     crate::marketdata::fixings::FixingSourceError,
     crate::marketdata::fx::CurrencyPairParseError,
     crate::marketdata::fx_vol::FxVolError,
+    crate::marketdata::listed_vol::ListedVolError,
     crate::marketdata::rate_vol::RateVolError,
 }
 
@@ -322,6 +325,7 @@ grouped! {
     crate::calibration::ProvenanceShape,
     crate::calibration::RecipeQuoteError,
     crate::calibration::BondCalibrationInstrumentError,
+    crate::calibration::listed_vol::ListedVolFitError,
     crate::calibration::sabr::SabrCalibrationError,
     crate::curves::fit::FitError,
     crate::models::analytic::ModelError,
@@ -335,6 +339,7 @@ grouped! {
 grouped! {
     Book;
     crate::trading::HorizonParseError,
+    crate::analytics::delta_hedge::DeltaHedgeError,
     crate::analytics::funding::FundingError,
     crate::analytics::intraday::IntradayPnlError,
     crate::analytics::perpetual_attribution::AttributionError,
@@ -342,6 +347,7 @@ grouped! {
     crate::analytics::perpetual_ledger::LedgerError,
     crate::analytics::perpetual_valuation::PerpetualValuationError,
     crate::analytics::pnl::PnlError,
+    crate::analytics::portfolio_margin::PortfolioMarginError,
     crate::fpml::Refusal,
     crate::trading::BookPnlError,
     crate::trading::MeasureParseError,

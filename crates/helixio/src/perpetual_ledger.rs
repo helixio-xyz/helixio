@@ -19,7 +19,7 @@ use crate::records;
 /// positive for a buy or a size received. Times need a time zone.
 #[pyclass(name = "LedgerEvent", module = "helixio.risk", frozen, from_py_object)]
 #[derive(Clone)]
-pub struct PyLedgerEvent(helixrs::LedgerEvent);
+pub struct PyLedgerEvent(pub(crate) helixrs::LedgerEvent);
 
 fn event(
     id: String,
