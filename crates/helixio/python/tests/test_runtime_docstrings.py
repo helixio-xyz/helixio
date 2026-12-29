@@ -15,7 +15,7 @@ import helixio as hlx
 
 def _documented() -> list[str]:
     """The stub's documented functions, classes and members, by dotted name."""
-    tree = ast.parse(source_seam.STUB_PATH.read_text())
+    tree = ast.parse(source_seam.stub_text(50_000))
     names = []
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and ast.get_docstring(node):

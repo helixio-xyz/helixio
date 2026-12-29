@@ -13,6 +13,7 @@ import functools
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import tomllib
@@ -33,6 +34,9 @@ PACKAGE_DIR = pathlib.Path(hlx.__file__).parent
 
 #: The type stub: the caller's view of the surface.
 STUB_PATH = pathlib.Path(hlx._core.__file__).with_name("_core.pyi")
+
+#: The parts of the stub kept one file per addition. `__init__.pyi` lists them.
+STUB_PARTS_DIR = STUB_PATH.with_name("_stubs")
 
 #: The API surface declaration every crossing check is driven from.
 SURFACE_PATH = pathlib.Path(hlx.__file__).parents[3] / "helixrs" / "surface.txt"
@@ -96,8 +100,17 @@ def binding_source(minimum: int) -> str:
 
 
 def stub_text(minimum: int) -> str:
-    """The type stub."""
-    return _floor(STUB_PATH.read_text(), minimum, f"the stub at {STUB_PATH.name}")
+    """The type stub: `_core.pyi` and every part it re-exports, as one module.
+
+    A part that `__init__.pyi` does not list would be read here and be missing
+    for a type checker, so the list has to match the folder."""
+    listed = re.findall(r"^from helixio\._stubs\.(\w+) import \*$", (STUB_PARTS_DIR / "__init__.pyi").read_text(), re.M)
+    parts = sorted(p for p in STUB_PARTS_DIR.glob("*.pyi") if p.stem != "__init__")
+    assert sorted(listed) == [p.stem for p in parts], (
+        f"_stubs/__init__.pyi lists {sorted(listed)} and the folder holds {[p.stem for p in parts]}"
+    )
+    text = "\n".join(p.read_text() for p in [STUB_PATH, *parts])
+    return _floor(text, minimum, f"the stub at {STUB_PATH.name}")
 
 
 def binding_file(name: str, minimum: int) -> str:
@@ -179,12 +192,17 @@ def example_paths() -> list[pathlib.Path]:
     )
 
 
+def _suite_files() -> list[pathlib.Path]:
+    here = pathlib.Path(__file__).parent
+    return sorted([*here.glob("*.py"), *here.glob("round_trips/*.py")])
+
+
 def test_sources(minimum: int) -> dict[str, str]:
     """Every Python module of this test suite, by file name, as written.
 
     What a lint over the tests themselves reads; floored on the total so a
     glob that finds nothing fails instead of reporting a clean tree."""
-    found = {path.name: path.read_text() for path in sorted(pathlib.Path(__file__).parent.glob("*.py"))}
+    found = {path.name: path.read_text() for path in _suite_files()}
     _floor("".join(found.values()), minimum, "the test suite's sources")
     return found
 

@@ -26,6 +26,9 @@ User skills for pricing, market data and AI workflows live in the separate `heli
   Use decimal rates, spreads and volatilities. State signs, dates and units.
 - Keep PyO3 bindings, exports and stubs aligned in crates/helixio. Rebuild
   the extension after Rust edits before testing Python.
+- Put the changelog entry in a new file under changelog.d. Add a new stub,
+  round-trip row or typed client as a new file, and names to shared lists one
+  per line, as “Add to a shared list” in CONTRIBUTING.md says. Write no counts.
 - Verify numerical changes independently. Keep Python and Rust examples
   synchronized and update affected docs. Report commands, failures and skips.
 - Use synthetic reproductions. Verify data rights and attribution before

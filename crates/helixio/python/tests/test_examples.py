@@ -394,6 +394,7 @@ def _index_rows() -> dict[str, list[str]]:
     rows = {}
     for _, python, rust, products in INDEX_ROW.findall(source_seam.examples_index_text(FLOOR)):
         assert python == rust, f"index row links {python}.py to the Rust twin {rust}.rs"
+        assert python not in rows, f"the index has two rows for {python}"
         rows[python] = re.findall(r"`(\w+)`", products)
     return rows
 
@@ -407,7 +408,7 @@ def test_the_index_lists_every_example_and_only_existing_ones():
     )
 
 
-def test_readme_coverage_matches_index_and_instrument_registry():
+def test_every_registered_product_has_an_example():
     rows = _index_rows()
     indexed = {name for names in rows.values() for name in names} - {"MarketBond"}
     source = source_seam.core_source(10_000)
@@ -418,5 +419,12 @@ def test_readme_coverage_matches_index_and_instrument_registry():
         f"registered products no example names {sorted(products - indexed)}, "
         f"index names that are no registered product {sorted(indexed - products)}"
     )
+
+
+def test_the_readme_claims_coverage_without_a_count():
+    """The claim holds by the two tests above. A number here would be rewritten
+    by every pull request that adds an example, and two of them that write the
+    same number merge into a wrong one."""
     readme = " ".join(source_seam.readme_text(1_000).split())
-    assert f"{len(rows)} paired examples covering {len(indexed)} of the {len(products)}" in readme
+    assert "has a paired example for every instrument variant" in readme
+    assert not re.search(r"\d+ (paired|of the \d+) ", readme)

@@ -18,7 +18,7 @@ env:
 
 jobs:
   version:
-    name: tag matches the workspace version
+    name: tag matches the workspace version and the changelog
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -27,6 +27,7 @@ jobs:
           echo "the workspace is $version; the ref is $GITHUB_REF_TYPE $GITHUB_REF_NAME"
           test "$GITHUB_REF_TYPE" = tag
           test "v$version" = "$GITHUB_REF_NAME"
+          python3 tools/changelog/changelog.py released "$version"
 
   # The test suites, and a Windows wheel of its own with clean installs. The
   # files published are the ones built below, which `installs` checks.

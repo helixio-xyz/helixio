@@ -28,10 +28,15 @@ def check(wheel: Path, client: Path) -> None:
     run("uv", "pip", "install", "--python", python, "--no-index", wheel, check=True)
     for fixture in ("valid.py", "invalid.py"):
         shutil.copyfile(HERE / fixture, client / fixture)
+    shutil.copytree(HERE / "clients", client / "clients", ignore=shutil.ignore_patterns("__pycache__"))
+    clients = ["valid.py", *sorted(p.relative_to(client).as_posix() for p in client.glob("clients/*.py"))]
+    if len(clients) < 2:
+        raise SystemExit("No typed clients were found in clients")
 
-    run(python, "-I", "valid.py", check=True)
+    for name in clients:
+        run(python, "-I", name, check=True)
     checker = (python, "-I", "-m", "mypy", "--strict")
-    run(*checker, "valid.py", check=True)
+    run(*checker, *clients, check=True)
     result = run(*checker, "--output", "json", "invalid.py", capture_output=True, text=True)
     diagnostics = [json.loads(line) for line in result.stdout.splitlines()]
     expected = 'Argument 1 to "MarketContext" has incompatible type "int"; expected "date | str | None"'
