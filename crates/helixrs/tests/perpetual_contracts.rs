@@ -131,7 +131,7 @@ fn an_inverse_long_through_a_partial_exit_matches_the_ledger() {
 fn an_inverse_short_through_a_partial_exit_matches_the_ledger() {
     // Sell 10 at 50 000 and buy back 4 at 48 000, marked 45 000 at the close.
     // The short gains as the price falls: 1 000 × (1/45 000 − 1/50 000) from
-    // the sale, and −400 × (1/48 000 − 1/45 000) from the buy-back: 1/450 − 1/1800
+    // the sale, and −400 × (1/45 000 − 1/48 000) from the buy-back: 1/450 − 1/1800
     // = 1/600 BTC.
     let fills = vec![fill(1, -10.0, 50_000.0), fill(4, 4.0, 48_000.0)];
     let position = activity(inverse(), 0.0, fills.clone(), 45_000.0);
@@ -191,17 +191,34 @@ fn an_inverse_transfer_moves_its_fall_in_notional_out_of_the_position() {
 }
 
 #[test]
-fn an_inverse_conversion_shock_moves_the_usd_value_and_not_the_btc_pnl() {
-    // The inverse P&L is paid in BTC, so a BTC/USD rate S changes only its USD
-    // value, P&L × S. The short's P&L of 1/600 BTC is worth 75 USD at 45 000
-    // and 66.67 USD at 40 000.
+fn an_inverse_conversion_shock_moves_the_open_position_with_the_contract_price() {
+    // The contract's price is the BTC/USD rate, so an open position's P&L in
+    // BTC moves with the rate, not only its USD value. The short still holds 6
+    // contracts. Marked at 45 000 its P&L is 1/600 BTC, worth 75 USD. Marked at
+    // 40 000 it is 1 000 × (1/40 000 − 1/50 000) − 400 × (1/40 000 − 1/48 000)
+    // = 1/300 BTC, worth 133.33 USD. The short's gain rises as the price falls.
     let fills = vec![fill(1, -10.0, 50_000.0), fill(4, 4.0, 48_000.0)];
-    let position = activity(inverse(), 0.0, fills, 45_000.0);
-    let explained = explain_intraday_pnl(&[position], at(0), at(8), DAY).unwrap();
-    let btc = explained.total();
-    close(btc, 1.0 / 600.0);
-    close(btc * 45_000.0, 75.0);
-    close(btc * 40_000.0, 200.0 / 3.0);
+
+    let at_45 = activity(inverse(), 0.0, fills.clone(), 45_000.0);
+    let explained_45 = explain_intraday_pnl(&[at_45], at(0), at(8), DAY).unwrap();
+    close(explained_45.total(), 1.0 / 600.0);
+    close(explained_45.total() * 45_000.0, 75.0);
+    let ledger_45 = ledger_of(&inverse(), &fills, 8);
+    close(
+        ledger_45.balance().realised + ledger_45.unrealised(45_000.0),
+        explained_45.total(),
+    );
+
+    let at_40 = activity(inverse(), 0.0, fills.clone(), 40_000.0);
+    let explained_40 = explain_intraday_pnl(&[at_40], at(0), at(8), DAY).unwrap();
+    close(explained_40.total(), 1.0 / 300.0);
+    close(explained_40.total() * 40_000.0, 400.0 / 3.0);
+    close(explained_40.residual(), 0.0);
+    let ledger_40 = ledger_of(&inverse(), &fills, 8);
+    close(
+        ledger_40.balance().realised + ledger_40.unrealised(40_000.0),
+        explained_40.total(),
+    );
 }
 
 #[test]
@@ -343,4 +360,99 @@ fn periodic_funding_on_a_quanto_short_is_paid_to_the_short() {
     }];
     let payments = periodic_funding(&activity, &rates, 8.0, at(0), at(8)).unwrap();
     close(payments[0].amount, 0.48);
+}
+
+/// The ledger holding `quantity` opened at hour 0 at `price`, settled at hour 8
+/// at the same price, and replayed to hour 9 with funding accrued from `rates`.
+fn funding_ledger(
+    contract: &PerpetualContract,
+    quantity: f64,
+    price: f64,
+    rates: &[FundingRate],
+) -> PerpetualLedger {
+    let events = vec![
+        LedgerEvent {
+            id: "open".into(),
+            time: at(0),
+            sequence: 0,
+            settlement_price: None,
+            kind: LedgerEventKind::Trade {
+                quantity,
+                price,
+                fee: 0.0,
+            },
+        },
+        LedgerEvent {
+            id: "settle".into(),
+            time: at(8),
+            sequence: 0,
+            settlement_price: Some(price),
+            kind: LedgerEventKind::Settlement,
+        },
+    ];
+    PerpetualLedger::new(contract.clone(), at(0), LedgerBalance::default())
+        .unwrap()
+        .replay(
+            &events,
+            Some(FundingSource::Rates {
+                rates,
+                max_age: DAY,
+            }),
+            at(9),
+        )
+        .unwrap()
+}
+
+#[test]
+fn funding_on_inverse_and_quanto_perpetuals_agrees_with_the_ledger_long_and_short() {
+    // Eight hours at hourly 0.01%, settled after hour 8, and the ninth hour
+    // accrued but not paid. The long pays and the short is paid.
+    // Inverse 10 contracts at 50 000: 10 × 100 × 0.0001 × (1/50 000) = 0.000002 BTC
+    // per hour, so 0.000016 BTC over eight hours.
+    // Quanto 4 ETH at 3 000 and 0.05 BTC per USD: 4 × 0.05 × 0.0001 × 3 000 =
+    // 0.06 BTC per hour, so 0.48 BTC over eight hours.
+    let cases = [
+        (inverse(), 10.0, 50_000.0, -0.000_016, -0.000_002),
+        (inverse(), -10.0, 50_000.0, 0.000_016, 0.000_002),
+        (quanto(0.05), 4.0, 3_000.0, -0.48, -0.06),
+        (quanto(0.05), -4.0, 3_000.0, 0.48, 0.06),
+    ];
+    for (contract, quantity, price, settled, pending) in cases {
+        let rates = [FundingRate {
+            time: at(0),
+            hourly_rate: 0.0001,
+            price,
+        }];
+        let activity = PositionActivity {
+            opening_quantity: quantity,
+            closing_quantity: quantity,
+            ..PositionActivity::new("FUN", contract.clone())
+        };
+
+        let periodic: f64 = periodic_funding(&activity, &rates, 8.0, at(0), at(8))
+            .unwrap()
+            .iter()
+            .map(|p| p.amount)
+            .sum();
+        close(periodic, settled);
+
+        let accrual = accrue_funding(
+            &activity,
+            FundingSource::Rates {
+                rates: &rates,
+                max_age: DAY,
+            },
+            &[at(8)],
+            0.0,
+            at(0),
+            at(9),
+        )
+        .unwrap();
+        close(accrual.paid(), settled);
+
+        let ledger = funding_ledger(&contract, quantity, price, &rates);
+        close(ledger.balance().funding_settled, settled);
+        close(ledger.balance().pending_funding, pending);
+        close(ledger.balance().funding_settled, periodic);
+    }
 }

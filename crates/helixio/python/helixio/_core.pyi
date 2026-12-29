@@ -5906,9 +5906,11 @@ class InversePerpetual:
     `quantity_increment` is the smallest step in size, where the venue states
     one. Raises `ValueError` for a blank name or a number that is not positive.
 
-    Currency exposure: the P&L is paid in the underlying, so its amount in the
-    underlying depends only on the entry and exit prices. A caller who reads it in
-    the quote asset multiplies it by the underlying's price at that time."""
+    Currency exposure: the P&L is paid in the underlying, so a realised amount
+    in the underlying depends only on the entry and exit prices. An open
+    position's amount in the underlying also moves with its mark, because the
+    mark is the contract's price. A caller who reads it in the quote asset
+    multiplies it by the underlying's price at that time."""
 
     def __init__(
         self,
@@ -6489,8 +6491,10 @@ class FundingRate:
     def __init__(self, time: datetime.datetime, hourly_rate: float, price: float) -> None: ...
 
 class FundingIndex:
-    """A running total of funding per unit of the underlying, or of the quote asset
-    for an inverse perpetual, in the settlement asset, rising when a long position pays. Only differences are read."""
+    """A running total of funding per unit of the underlying in the quote asset,
+    or per unit of the quote asset for an inverse perpetual, rising when a long
+    position pays. A quanto's payment is this times its conversion rate. Only
+    differences are read."""
 
     def __init__(self, time: datetime.datetime, value: float) -> None: ...
 
