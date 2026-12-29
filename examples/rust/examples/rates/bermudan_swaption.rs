@@ -218,6 +218,35 @@ fn bermudan_gaussian(market: &MarketContext, payer: &BermudanSwaption) -> Result
     Ok(gaussian)
 }
 
+// When is the payer first exercised? Probabilities are undiscounted, under the
+// model's risk-neutral measure: not a forecast. Each date takes its share of
+// what is still unexercised, and what no date takes is never exercised.
+fn exercise_timing(market: &MarketContext) -> Result<()> {
+    let payer = bermudan(&exercises(), Side::Payer, STRIKE)?;
+    let when = payer.exercise_probabilities(market, Some(300))?;
+    let read = |name: &str| when[name].numbers().expect("a number column");
+    let first = read("first_exercise_probability");
+    let given = read("conditional_probability");
+    let digital = read("digital_value");
+    for (i, date) in exercises().iter().enumerate() {
+        println!(
+            "{date} first {:.6} given alive {:.6} digital {:.6}",
+            first[i], given[i], digital[i]
+        );
+    }
+    let never = read("never_exercised_probability")[0];
+    println!("never exercised {never:.6}");
+    assert!((first.iter().sum::<f64>() + never - 1.0).abs() < 1e-10);
+    // A payer exercises above one critical short rate on each date.
+    let edges = payer.exercise_boundaries(market, Some(300))?;
+    let region = edges["region"].text().expect("a text column");
+    let lower = edges["lower_rate"].numbers().expect("a number column");
+    for (i, date) in exercises().iter().enumerate() {
+        println!("{date} {} {:.6}", region[i], lower[i]);
+    }
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let market = mark_the_market()?;
     let (payers, receivers) = exercise_rights(&market)?;
@@ -247,6 +276,7 @@ fn main() -> Result<()> {
             println!("{} payer exercise from {low:.6} to {high:.6}", region.date);
         }
     }
+    exercise_timing(&market)?;
     println!(
         "Paid resets {:?}",
         helixrs::ratchet_rates(0.03, 0.005, 0.003, &[0.09, -0.02, 0.033])?

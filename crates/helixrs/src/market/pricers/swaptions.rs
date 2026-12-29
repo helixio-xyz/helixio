@@ -1,5 +1,6 @@
 //! European and Bermudan swaptions and callable swaps.
 
+mod exercise;
 mod portfolio;
 mod simulation;
 use super::common::{ONE_BP, hull_white_parameters, require_annuity};

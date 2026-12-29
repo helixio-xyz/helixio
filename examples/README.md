@@ -51,8 +51,8 @@ like quantities before rounding.
 
 | Example | Products | What it shows |
 |---|---|---|
-| [bermudan_swaption](python/rates/bermudan_swaption.py) · [rs](rust/examples/rates/bermudan_swaption.rs) | `BermudanSwaption` | SOFR Bermudan lattice, Gaussian integration, two-factor regression and a cancellable ratchet |
-| [callable_swap](python/rates/callable_swap.py) · [rs](rust/examples/rates/callable_swap.rs) | `CallableSwap` | A cancellable SOFR swap on the Hull-White lattice |
+| [bermudan_swaption](python/rates/bermudan_swaption.py) · [rs](rust/examples/rates/bermudan_swaption.rs) | `BermudanSwaption` | SOFR Bermudan lattice, Gaussian integration, two-factor regression, first-exercise probabilities and a cancellable ratchet |
+| [callable_swap](python/rates/callable_swap.py) · [rs](rust/examples/rates/callable_swap.rs) | `CallableSwap` | A cancellable SOFR swap on the Hull-White lattice, and when each side cancels |
 | [cap_floor](python/rates/cap_floor.py) · [rs](rust/examples/rates/cap_floor.rs) | `InterestRateCapFloor` | Caps and floors on SOFR and EURIBOR |
 | [cms_spread](python/rates/cms_spread.py) · [rs](rust/examples/rates/cms_spread.rs) |  | CMS spread coupons on 10Y less 2Y: the coupon, a spread option against correlation, and a floored leg |
 | [cms_swap](python/rates/cms_swap.py) · [rs](rust/examples/rates/cms_swap.rs) | `CmsSwap` | A EUR CMS swap |

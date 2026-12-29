@@ -160,6 +160,19 @@ print(f"Shared tree {pay:.2f} {receive:.2f}, Gaussian {gaussian:.2f}")
 for date, intervals in tree.exercise_regions(0):
     for low, high in intervals:
         print(f"{date} payer exercise from {low:.6f} to {high:.6f}")
+# When is the payer first exercised? Probabilities are undiscounted, under the
+# model's risk-neutral measure: not a forecast. Each date takes its share of
+# what is still unexercised, and what no date takes is never exercised.
+when = options[0].exercise_probabilities(market, steps=300)
+for row in when.to_records():
+    print(f"{row['exercise_date']} first {row['first_exercise_probability']:.6f} "
+          f"given alive {row['conditional_probability']:.6f} digital {row['digital_value']:.6f}")
+never = when["never_exercised_probability"][0]
+print(f"never exercised {never:.6f}")
+assert abs(sum(when["first_exercise_probability"]) + never - 1.0) < 1e-10
+# A payer exercises above one critical short rate on each date.
+for row in options[0].exercise_boundaries(market, steps=300).to_records():
+    print(f"{row['exercise_date']} {row['region']} {row['lower_rate']:.6f}")
 print("Paid resets", hlx.models.ratchet_rates(0.03, 0.005, 0.003, [0.09, -0.02, 0.033]))
 
 model = hlx.models.Gaussian2(0.03, 0.20, 0.010, 0.006, -0.4)
