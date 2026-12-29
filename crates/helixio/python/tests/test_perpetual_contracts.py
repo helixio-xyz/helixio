@@ -43,9 +43,22 @@ def explain(contract, closing: float, fills, closing_price: float) -> float:
 
 def test_an_inverse_short_through_a_partial_exit_is_one_six_hundredth_of_a_btc():
     # Sell 10 at 50 000 and buy back 4 at 48 000, marked 45 000 at the close:
-    # 1 000 × (1/45 000 − 1/50 000) − 400 × (1/48 000 − 1/45 000) = 1/450 − 1/1800.
+    # 1 000 × (1/45 000 − 1/50 000) − 400 × (1/45 000 − 1/48 000) = 1/450 − 1/1800 = 1/600.
     fills = [risk.PositionFill(at(1), -10.0, 50_000.0), risk.PositionFill(at(4), 4.0, 48_000.0)]
     assert explain(inverse(), -6.0, fills, 45_000.0) == pytest.approx(1 / 600, abs=1e-12)
+
+
+def test_an_inverse_conversion_shock_moves_the_open_position_with_the_contract_price():
+    # The same short still holds 6 contracts. Marked at 40 000 its P&L is
+    # 1 000 × (1/40 000 − 1/50 000) − 400 × (1/40 000 − 1/48 000) = 1/300 BTC,
+    # worth 133.33 USD. At 45 000 it is 1/600 BTC, worth 75 USD.
+    fills = [risk.PositionFill(at(1), -10.0, 50_000.0), risk.PositionFill(at(4), 4.0, 48_000.0)]
+    btc_at_45 = explain(inverse(), -6.0, fills, 45_000.0)
+    btc_at_40 = explain(inverse(), -6.0, fills, 40_000.0)
+    assert btc_at_45 == pytest.approx(1 / 600, abs=1e-12)
+    assert btc_at_40 == pytest.approx(1 / 300, abs=1e-12)
+    assert btc_at_45 * 45_000 == pytest.approx(75.0, abs=1e-9)
+    assert btc_at_40 * 40_000 == pytest.approx(400 / 3, abs=1e-9)
 
 
 def test_an_inverse_long_through_a_partial_exit():

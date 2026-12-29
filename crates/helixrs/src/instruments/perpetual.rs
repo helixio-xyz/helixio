@@ -230,10 +230,11 @@ pub struct InversePerpetualTerms {
 /// A perpetual future worth a fixed amount of its quote asset, which pays in
 /// its underlying.
 ///
-/// Currency exposure: the P&L is paid in the underlying, so its amount in
-/// BTC depends only on the entry and exit prices. A caller who reads it in the
-/// quote asset multiplies it by the underlying's price at that time, so the
-/// quote-asset value moves with the underlying's price as well.
+/// Currency exposure: the P&L is paid in the underlying, so a realised amount
+/// in the underlying depends only on the entry and exit prices. An open
+/// position's amount in the underlying also moves with its mark, because the
+/// mark is the contract's price. A caller who reads it in the quote asset
+/// multiplies it by the underlying's price at that time.
 #[derive(Clone, Debug, PartialEq)]
 pub struct InversePerpetual {
     terms: InversePerpetualTerms,

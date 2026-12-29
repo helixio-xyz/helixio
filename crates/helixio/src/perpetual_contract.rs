@@ -13,9 +13,11 @@ use crate::intraday::PyLinearPerpetual;
 /// `quantity_increment` is the smallest step in size, where the venue states
 /// one. Raises `ValueError` for a blank name or a number that is not positive.
 ///
-/// Currency exposure: the P&L is paid in the underlying, so its amount in the
-/// underlying depends only on the entry and exit prices. A caller who reads it in
-/// the quote asset multiplies it by the underlying's price at that time.
+/// Currency exposure: the P&L is paid in the underlying, so a realised amount
+/// in the underlying depends only on the entry and exit prices. An open
+/// position's amount in the underlying also moves with its mark, because the
+/// mark is the contract's price. A caller who reads it in the quote asset
+/// multiplies it by the underlying's price at that time.
 #[pyclass(
     name = "InversePerpetual",
     module = "helixio.products",
