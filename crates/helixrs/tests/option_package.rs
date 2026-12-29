@@ -1,8 +1,9 @@
 //! Option strategies built from legs. Payoffs are worked by hand.
 
 use helixrs::{
-    LinearPerpetual, LinearPerpetualTerms, ListedOption, ListedOptionTerms, OptionKind,
-    OptionMarket, OptionPackage, OptionPackageError, PackageLeg, PositionContract, SpotPair,
+    InversePerpetual, InversePerpetualTerms, LinearPerpetual, LinearPerpetualTerms, ListedOption,
+    ListedOptionTerms, OptionKind, OptionMarket, OptionPackage, OptionPackageError, PackageLeg,
+    PositionContract, QuantoPerpetual, QuantoPerpetualTerms, SpotPair,
 };
 use jiff::{SignedDuration, Timestamp};
 
@@ -272,4 +273,42 @@ fn an_options_delta_matches_a_central_difference() {
         assert_eq!(option.delta(&market(103.0), at(30)).unwrap(), expected);
         assert!(option.delta(&market(103.0), at(31)).is_err());
     }
+}
+
+#[test]
+fn a_package_refuses_an_inverse_or_quanto_perpetual_leg() {
+    // A package values a leg as size times price, which these do not follow.
+    let inverse = InversePerpetual::new(InversePerpetualTerms {
+        underlying: "SYN".into(),
+        quote: "USD".into(),
+        multiplier: 100.0,
+        quantity_increment: None,
+    })
+    .unwrap();
+    let legs = vec![
+        PackageLeg::new(inverse, 1.0),
+        PackageLeg::new(call(100.0), -1.0),
+    ];
+    assert_eq!(
+        OptionPackage::new(legs),
+        Err(OptionPackageError::NonLinearPerpetual { kind: "inverse" })
+    );
+
+    let quanto = QuantoPerpetual::new(QuantoPerpetualTerms {
+        underlying: "SYN".into(),
+        quote: "USD".into(),
+        settlement: "BTC".into(),
+        multiplier: 1.0,
+        conversion_rate: 0.05,
+        quantity_increment: None,
+    })
+    .unwrap();
+    let legs = vec![
+        PackageLeg::new(quanto, 1.0),
+        PackageLeg::new(call(100.0), -1.0),
+    ];
+    assert_eq!(
+        OptionPackage::new(legs),
+        Err(OptionPackageError::NonLinearPerpetual { kind: "quanto" })
+    );
 }

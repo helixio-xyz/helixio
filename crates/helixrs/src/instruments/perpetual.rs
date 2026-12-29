@@ -229,6 +229,11 @@ pub struct InversePerpetualTerms {
 
 /// A perpetual future worth a fixed amount of its quote asset, which pays in
 /// its underlying.
+///
+/// Currency exposure: the P&L is paid in the underlying, so its amount in
+/// BTC depends only on the entry and exit prices. A caller who reads it in the
+/// quote asset multiplies it by the underlying's price at that time, so the
+/// quote-asset value moves with the underlying's price as well.
 #[derive(Clone, Debug, PartialEq)]
 pub struct InversePerpetual {
     terms: InversePerpetualTerms,
@@ -294,6 +299,11 @@ pub struct QuantoPerpetualTerms {
 }
 
 /// A perpetual future that pays in a third asset at a rate the contract fixes.
+///
+/// Currency exposure: the P&L in the settlement asset is fixed by the contract's
+/// rate, so a move in the market rate between the settlement and the quote asset
+/// does not change it. A caller who reads it in the quote asset multiplies it by
+/// the market rate at that time, and only that value moves with the market rate.
 #[derive(Clone, Debug, PartialEq)]
 pub struct QuantoPerpetual {
     terms: QuantoPerpetualTerms,

@@ -9,7 +9,10 @@
 //!
 //! A position is valued at its signed notional and a fill pays that notional
 //! in cash. For spot both are literal. For a perpetual no such cash changes
-//! hands on a venue, but the two cancel, and the total is the P&L. It follows
+//! hands on a venue, but the two cancel, and the total is the P&L. An inverse
+//! perpetual is the exception: its value is minus its notional, because its
+//! P&L from `a` to `b` is the fall in its notional, so the P&L is the change in
+//! that value. A quanto is valued at its notional in its settlement asset. It follows
 //! that a venue settling a perpetual's unrealised P&L into cash makes no P&L
 //! and is not an input: only the funding part of such a settlement is.
 //!

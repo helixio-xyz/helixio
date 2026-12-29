@@ -1,4 +1,4 @@
-"""Working out the funding of a perpetual future, in four steps.
+"""Working out the funding of a perpetual future, in five steps.
 
 What it is
     A funding rate from impact prices under rules the caller states, then what a
@@ -13,10 +13,12 @@ What it shows
     1. an hourly rate from a premium, a bounded interest part and caps;
     2. funding accrued as the size and the rate change, paid at one time;
     3. the same position paid on the size held at each hour instead;
-    4. the payments as the funding line of the intraday P&L.
+    4. the payments as the funding line of the intraday P&L;
+    5. the same kind of payment on an inverse and a quanto perpetual.
 
 Limitations
-    Linear perpetuals only. The caller supplies the rules, prices and payment
+    Steps 1 to 4 use linear perpetuals; step 5 pays an inverse and a quanto one
+    in its own convention. The caller supplies the rules, prices and payment
     times, and averages the premium where the rules say so.
 
 Market
@@ -90,3 +92,21 @@ held = risk.PositionActivity(
 )
 report = risk.explain_intraday_pnl([held], start, end, max_mark_age=dt.timedelta(minutes=1))
 print(f"funding in the P&L {report.records().to_dict()['funding'][0]:.4f}")
+
+# --- 5. Inverse and quanto -------------------------------------------------------
+# Over the same three hours at 0.01% an hour. An inverse long of 10 is charged on
+# the reciprocal price, in BTC: 10 x 100 x 0.0001 x (1/50 000) x 3 = 0.000006 BTC.
+# A quanto short of 4 ETH is paid in BTC at 0.05 per USD: 4 x 0.05 x 0.0001 x
+# 3 000 x 3 = 0.18 BTC.
+inverse = products.InversePerpetual("BTC", quote="USD", multiplier=100.0)
+quanto = products.QuantoPerpetual("ETH", quote="USD", settlement="BTC", conversion_rate=0.05)
+inverse_long = risk.PositionActivity("BTC-INV", inverse, opening_quantity=10.0, closing_quantity=10.0)
+quanto_short = risk.PositionActivity("ETH-QUA", quanto, opening_quantity=-4.0, closing_quantity=-4.0)
+inverse_paid = risk.periodic_funding(
+    inverse_long, [risk.FundingRate(start, 0.0001, 50_000.0)], start, end, period_hours=3.0
+)
+quanto_paid = risk.periodic_funding(
+    quanto_short, [risk.FundingRate(start, 0.0001, 3_000.0)], start, end, period_hours=3.0
+)
+print(f"inverse long paid {inverse_paid[0].amount:.6f} BTC")
+print(f"quanto short paid {quanto_paid[0].amount:.6f} BTC")

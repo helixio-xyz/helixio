@@ -82,8 +82,10 @@ pub struct FundingRate {
 pub struct FundingIndex {
     /// When it was read.
     pub time: Timestamp,
-    /// The total in the settlement asset, rising when a long position pays.
-    /// Only differences are read.
+    /// The total per unit of the underlying in the quote asset, rising when a
+    /// long position pays; for an inverse perpetual, per unit of the quote asset.
+    /// A quanto's payment is this times its conversion rate. Only differences
+    /// are read.
     pub value: f64,
 }
 

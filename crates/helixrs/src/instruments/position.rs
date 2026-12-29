@@ -6,7 +6,9 @@ use crate::instruments::perpetual::{
 };
 use crate::instruments::spot::SpotPair;
 
-/// What a position holds: a contract worth its size times its price.
+/// What a position holds: a contract whose value moves with its size and price.
+/// For a linear perpetual, spot or option that is size times price; an inverse
+/// perpetual is valued at minus its notional, so its P&L is the change in value.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum PositionContract {

@@ -500,7 +500,9 @@ impl PyFeePayment {
 /// One position over a window: the signed size and mark at each end, and the
 /// fills, transfers, funding and other fees in between.
 ///
-/// `contract` is a `LinearPerpetual`, a `SpotPair` or a `ListedOption`. A spot holding takes no
+/// `contract` is a `LinearPerpetual`, an `InversePerpetual`, a `QuantoPerpetual`, a `SpotPair` or a
+/// `ListedOption`. An inverse perpetual is valued at minus its notional, so its P&L is the fall in
+/// that notional. A spot holding takes no
 /// funding. It may be negative, and interest on an asset borrowed is then given
 /// in `fees`. A mark is needed where the size beside it is not zero.
 /// `opening_average_entry` is needed for realised and unrealised P&L unless
