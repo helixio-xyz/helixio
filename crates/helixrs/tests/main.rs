@@ -83,6 +83,7 @@ mod equity_barrier_option;
 mod equity_barrier_routes;
 mod equity_option;
 mod equity_total_return_swap;
+mod exercise_probabilities;
 mod finite_pool_tranche;
 mod fixings_needed;
 mod floating_money_market;

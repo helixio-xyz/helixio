@@ -215,11 +215,32 @@ fn short_rate_vol(market: &MarketContext, holder: f64, plain: f64) -> Result<()>
     Ok(())
 }
 
+// Who cancels, and when? The holder's right goes when rates have fallen, the
+// counterparty's when they have risen. Probabilities are undiscounted, under
+// the model's risk-neutral measure.
+fn who_cancels(market: &MarketContext) -> Result<()> {
+    for by in [CallableBy::Holder, CallableBy::Counterparty] {
+        let when = callable_payer(by, RATE)?.exercise_probabilities(market, None)?;
+        let side = when["exercised_by"].text().expect("a text column");
+        let read = |name: &str| when[name].numbers().expect("a number column");
+        let first = read("first_exercise_probability");
+        for (i, date) in CANCEL_DATES.iter().enumerate() {
+            println!("{date} cancelled by {}: {:.6}", side[i], first[i]);
+        }
+        println!(
+            "never cancelled {:.6}",
+            read("never_exercised_probability")[0]
+        );
+    }
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let (market, plain) = mark_the_market()?;
     let holder = holders_right(&market, plain)?;
     let sold = counterpartys_right(&market, plain)?;
     worth_something(holder, plain, sold);
     zero_cost(&market)?;
-    short_rate_vol(&market, holder, plain)
+    short_rate_vol(&market, holder, plain)?;
+    who_cancels(&market)
 }

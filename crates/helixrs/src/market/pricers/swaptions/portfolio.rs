@@ -1,12 +1,11 @@
 //! Shared Hull–White pricing for physically delivered Bermudans.
+use super::exercise::{decisions, market_rates, runs};
 use super::{
-    BermudanSwaption, DEFAULT_STEPS_PER_YEAR, DiscretizedAsset, DiscretizedBermudan,
-    HullWhiteLattice, PricingError, PricingRiskFactors, PricingView, Scalar, TimeGrid, YieldCurve,
-    hull_white_parameters,
+    BermudanSwaption, DEFAULT_STEPS_PER_YEAR, DiscretizedBermudan, HullWhiteLattice, PricingError,
+    PricingRiskFactors, PricingView, Scalar, TimeGrid, YieldCurve, hull_white_parameters,
 };
 use crate::{CalibratedSigma, MarketContext, Priceable, SigmaPin, SigmaTerm, StripPoint};
 use jiff::civil::Date;
-use std::cell::RefCell;
 
 fn invalid(detail: &str) -> PricingError {
     PricingError::MalformedDeclaration {
@@ -36,7 +35,7 @@ pub struct BermudanPortfolio {
 // Allocate the requested total number of steps in proportion to elapsed
 // time while reserving at least one step for each remaining event.
 #[allow(clippy::cast_possible_truncation)] // Rounded civil days and step counts fit i64.
-fn event_grid(
+pub(super) fn event_grid(
     as_of: Date,
     mut anchors: Vec<Date>,
     steps: Option<u32>,
@@ -176,50 +175,23 @@ impl BermudanPortfolio {
     /// Exercise regions for one trade. None means an invalid trade index.
     #[must_use]
     pub fn exercise_regions(&self, index: usize) -> Option<Vec<ExerciseRegion>> {
-        let trace = Trace {
-            asset: self.trades.get(index)?,
-            rows: RefCell::new(Vec::new()),
-        };
-        self.tree.rollback(&trace, 0.);
-        let mut rows = trace.rows.into_inner();
-        rows.reverse();
-        Some(rows)
-    }
-}
-
-struct Trace<'a> {
-    asset: &'a DiscretizedBermudan<f64>,
-    rows: RefCell<Vec<ExerciseRegion>>,
-}
-impl DiscretizedAsset<f64> for Trace<'_> {
-    fn last_step(&self) -> usize {
-        self.asset.last
-    }
-    fn adjust_values(&self, step: usize, tree: &HullWhiteLattice<f64>, values: &mut [f64]) {
-        let Some((_, forward, _)) = self.asset.exercises.iter().find(|x| x.0 == step) else {
-            return;
-        };
-        // Invert the same forward shift used by swap_value. The fitted
-        // one-step rate reflects rounding grid times to civil discount dates.
-        let shift = tree.implied_forward(step) - *forward;
-        let continuation = values.to_vec();
-        self.asset.adjust_values(step, tree, values);
-        let mut intervals = Vec::new();
-        let mut run = None;
-        for (j, (&v, c)) in tree.levels(step).zip(values.iter().zip(continuation)) {
-            if v > c {
-                let rate = tree.node_rate(step, j) - shift;
-                let (_, end) = run.get_or_insert((rate, rate));
-                *end = rate;
-            } else if let Some(pair) = run.take() {
-                intervals.push(pair);
-            }
-        }
-        intervals.extend(run);
-        self.rows.borrow_mut().push(ExerciseRegion {
-            date: tree.grid().dates[step],
-            intervals,
-        });
+        let trade = self.trades.get(index)?;
+        let (_, taken) = decisions(&self.tree, trade);
+        let regions = trade.exercises.iter().zip(taken);
+        Some(
+            regions
+                .map(|((step, forward, _), (_, taken))| {
+                    let rates = market_rates(&self.tree, *step, *forward);
+                    ExerciseRegion {
+                        date: self.tree.grid().dates[*step],
+                        intervals: runs(&taken)
+                            .into_iter()
+                            .map(|(a, b)| (rates[a], rates[b]))
+                            .collect(),
+                    }
+                })
+                .collect(),
+        )
     }
 }
 

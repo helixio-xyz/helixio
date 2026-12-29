@@ -499,6 +499,47 @@ impl PyInstrument {
         Ok(records::PyRecords::new(records))
     }
 
+    /// When a Bermudan swaption, or a callable swap's cancellation right, is
+    /// first exercised, one row per exercise date. Probabilities are
+    /// undiscounted, under the model's risk-neutral measure, and
+    /// first_exercise_probability sums with never_exercised_probability to one.
+    /// conditional_probability is nan where nothing survives or no decision is
+    /// open. digital_value is the present value of one unit paid on first
+    /// exercise. exercised_by is the deciding side. steps is the total number
+    /// of lattice steps, by default the grid the price uses.
+    #[pyo3(signature=(market,*,steps=None))]
+    fn exercise_probabilities(
+        &self,
+        py: Python<'_>,
+        market: &PyMarket,
+        steps: Option<u32>,
+    ) -> PyResult<records::PyRecords> {
+        let (product, core) = (&self.inner, &market.inner);
+        let records = py
+            .detach(|| product.exercise_probabilities(core, steps))
+            .map_err(err)?;
+        Ok(records::PyRecords::new(records))
+    }
+
+    /// The decimal short rates at which a Bermudan swaption, or a callable
+    /// swap's cancellation right, is exercised, one row per date and interval.
+    /// region is none, all, above, below, between or disconnected. A bound is
+    /// nan where the interval runs off the lattice. Bounds are exercising
+    /// nodes, within one rate_step of the critical rate.
+    #[pyo3(signature=(market,*,steps=None))]
+    fn exercise_boundaries(
+        &self,
+        py: Python<'_>,
+        market: &PyMarket,
+        steps: Option<u32>,
+    ) -> PyResult<records::PyRecords> {
+        let (product, core) = (&self.inner, &market.inner);
+        let records = py
+            .detach(|| product.exercise_boundaries(core, steps))
+            .map_err(err)?;
+        Ok(records::PyRecords::new(records))
+    }
+
     /// The par spread — the margin over the floating side that values the
     /// instrument at zero, where the product defines one.
     #[pyo3(name="par_spread",signature=(market,*,cds_config=None))]

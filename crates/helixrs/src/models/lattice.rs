@@ -597,6 +597,74 @@ impl<R: Scalar> HullWhiteLattice<R> {
     }
 }
 
+/// What one exercise slice takes out of the mass still unexercised.
+pub(crate) struct ExerciseMass {
+    /// Undiscounted probability of first exercise on this slice.
+    pub(crate) exercised: f64,
+    /// Undiscounted probability of being unexercised after it.
+    pub(crate) surviving: f64,
+    /// Present value of one unit paid on this slice on first exercise.
+    pub(crate) digital: f64,
+}
+
+impl HullWhiteLattice<f64> {
+    /// Carries unit mass forward from the root on the rollback's own branch
+    /// probabilities, removing at each `(step, exercised nodes)` slice what
+    /// exercises there before advancing. Slices are ascending by step. The
+    /// discounted state prices travel beside the mass, never in it.
+    pub(crate) fn first_exercise(&self, decisions: &[(usize, Vec<bool>)]) -> Vec<ExerciseMass> {
+        let last = decisions.last().map_or(0, |d| d.0);
+        let max_w = (0..=last).map(|i| self.width(i)).max().unwrap_or(1);
+        // Per node: probability, state price.
+        let mut cur = vec![(0.0, 0.0); max_w];
+        let mut next = cur.clone();
+        cur[0] = (1.0, 1.0);
+        let mut out = Vec::with_capacity(decisions.len());
+        let mut due = decisions.iter().peekable();
+        for i in 0..=last {
+            let w = self.width(i);
+            if let Some((_, taken)) = due.next_if(|d| d.0 == i) {
+                let mut slice = ExerciseMass {
+                    exercised: 0.0,
+                    surviving: 0.0,
+                    digital: 0.0,
+                };
+                for (node, &taken) in cur[..w].iter_mut().zip(taken) {
+                    if taken {
+                        slice.exercised += node.0;
+                        slice.digital += node.1;
+                        *node = (0.0, 0.0);
+                    } else {
+                        slice.surviving += node.0;
+                    }
+                }
+                out.push(slice);
+            }
+            if i == last {
+                break;
+            }
+            next[..self.width(i + 1)].fill((0.0, 0.0));
+            let hw_next = self.half_width(i + 1) as i64;
+            let base = (-self.alpha[i] * self.grid.dt(i)).exp();
+            let span = self.branch_off[i]..self.branch_off[i + 1];
+            for ((&(mass, price), q), node) in cur
+                .iter()
+                .zip(&self.qpow[span.clone()])
+                .zip(&self.branch[span])
+            {
+                let price = price * base * q;
+                for &(p, child_j) in node {
+                    let child = &mut next[(child_j + hw_next) as usize];
+                    child.0 += p * mass;
+                    child.1 += p * price;
+                }
+            }
+            std::mem::swap(&mut cur, &mut next);
+        }
+        out
+    }
+}
+
 /// Quotes a **continuously compounded** spread at a periodic frequency:
 /// `s_m = m·(e^{s/m} − 1)` with `m` the periods per year. The engine's
 /// canonical spread (the OAS the lattice discounts with) is continuous;

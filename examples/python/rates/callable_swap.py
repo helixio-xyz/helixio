@@ -140,3 +140,12 @@ wider = market.with_hull_white("USD", HW_MEAN_REVERSION, HW_SIGMA + 0.0015)
 print(f"sigma +15bp: holder cancellable {holder:,.2f} -> {callable_payer(hlx.products.CallableBy.Holder).npv(wider):,.2f}")
 assert callable_payer(hlx.products.CallableBy.Holder).npv(wider) > holder
 assert abs(swap(hlx.products.Side.Payer).npv(wider) - plain) < 1e-6, "the model does not touch the swap"
+
+# Who cancels, and when? The holder's right goes when rates have fallen, the
+# counterparty's when they have risen. Probabilities are undiscounted, under
+# the model's risk-neutral measure.
+for by in (hlx.products.CallableBy.Holder, hlx.products.CallableBy.Counterparty):
+    when = callable_payer(by).exercise_probabilities(market)
+    for row in when.to_records():
+        print(f"{row['exercise_date']} cancelled by {row['exercised_by']}: {row['first_exercise_probability']:.6f}")
+    print(f"never cancelled {when['never_exercised_probability'][0]:.6f}")

@@ -2798,6 +2798,23 @@ class Instrument:
         switches raise SolveError. Use par_rate for just the rate. par_spread
         is unsupported because the cancellation spread rule is unspecified.
         """
+    def exercise_probabilities(self, market: MarketContext, *, steps: int | None = None) -> Records:
+        """When a Bermudan swaption, or a callable swap's cancellation right, is
+        first exercised, one row per exercise date. Probabilities are
+        undiscounted, under the model's risk-neutral measure, and
+        first_exercise_probability sums with never_exercised_probability to one.
+        conditional_probability is nan where nothing survives or no decision is
+        open. digital_value is the present value of one unit paid on first
+        exercise. exercised_by is the deciding side. steps is the total number
+        of lattice steps, by default the grid the price uses.
+        """
+    def exercise_boundaries(self, market: MarketContext, *, steps: int | None = None) -> Records:
+        """The decimal short rates at which a Bermudan swaption, or a callable
+        swap's cancellation right, is exercised, one row per date and interval.
+        region is none, all, above, below, between or disconnected. A bound is
+        nan where the interval runs off the lattice. Bounds are exercising
+        nodes, within one rate_step of the critical rate.
+        """
     def par_spread(self, market: MarketContext, *, cds_config: IsdaCdsConfig | None = None) -> float:
         """The par spread — the margin over the floating side that values the
         instrument at zero, where the product defines one.

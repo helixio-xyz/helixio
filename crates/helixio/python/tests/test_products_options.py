@@ -425,6 +425,29 @@ def test_callable_coupon_rebooks_and_reports_solver_details(by):
         underlying().callable_fair_rate(m)
 
 
+@pytest.mark.parametrize("by", ["holder", "counterparty"])
+def test_exercise_probabilities_and_boundaries(by):
+    m = market(hull_white=True)
+    dates = [VALUATION, D(2028, 1, 5), D(2029, 1, 5)]
+    trade = hlx.products.callable_swap(underlying(), dates, callable_by=by)
+    value = trade.npv(m)
+    rows = trade.exercise_probabilities(m).to_records()
+    assert [r["exercise_date"] for r in rows] == dates
+    assert [r["status"] for r in rows] == ["expired", "live", "live"]
+    assert {(r["exercised_by"], r["measure"]) for r in rows} == {(by, "risk_neutral")}
+    first = [r["first_exercise_probability"] for r in rows]
+    assert min(first) >= 0 and first[0] == 0 and math.isnan(rows[0]["conditional_probability"])
+    assert sum(first) + rows[0]["never_exercised_probability"] == pytest.approx(1, abs=1e-10)
+    edges = trade.exercise_boundaries(m, steps=200)
+    side = "below" if by == "holder" else "above"
+    assert edges["region"] == ["", side, side]
+    assert trade.npv(m) == value
+    with pytest.raises(hlx.PricingError, match="exercise_probabilities"):
+        underlying().exercise_probabilities(m)
+    with pytest.raises(hlx.PricingError):
+        trade.exercise_boundaries(m, steps=1)
+
+
 def test_callable_flat_policy_reports_the_failed_bracket():
     # At vanishing volatility the holder can walk away from the entire swap
     # on its start date. A zero-cost plateau cannot identify a unique rate.
