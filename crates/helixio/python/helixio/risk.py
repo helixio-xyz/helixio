@@ -36,6 +36,9 @@ caller's own beside it, and are no part of the margin.
 account's ``MarginManager`` in its ``RiskUniverse``. It reserves for open orders
 and gives the funds, leverage and perpetual sizes left.
 
+``swap_credit_adjustments`` gives the CVA and DVA of one uncollateralised swap,
+from swaptions on what is left of it at each fixed-leg boundary.
+
 Re-exports from the native extension and defines nothing: a behaviour defined
 here would be a behaviour with no Rust twin.
 """
@@ -140,6 +143,8 @@ from helixio._core import (
     QuantityKind,
     AssetClass,
     CarryRollLeg,
+    SwapCreditAdjustments,
+    swap_credit_adjustments,
 )
 from helixio._core import credit_measures as credit
 from helixio._core import equity_measures as equity
@@ -252,4 +257,6 @@ __all__ = [
     "QuantityKind",
     "AssetClass",
     "CarryRollLeg",
+    "SwapCreditAdjustments",
+    "swap_credit_adjustments",
 ]

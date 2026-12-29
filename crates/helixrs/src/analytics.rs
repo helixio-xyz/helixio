@@ -27,3 +27,4 @@ pub mod perpetual_valuation;
 pub mod pnl;
 pub mod portfolio_margin;
 pub mod standard_margin;
+pub mod swap_credit;

@@ -36,6 +36,7 @@ example = [
     { name = "cashflows-legs_and_coupons", path = "examples/cashflows/legs_and_coupons.rs" },
     { name = "cashflows-multi_reset_coupons", path = "examples/cashflows/multi_reset_coupons.rs" },
     { name = "collateral-basket_stress", path = "examples/collateral/basket_stress.rs" },
+    { name = "collateral-swap_credit_adjustments", path = "examples/collateral/swap_credit_adjustments.rs" },
     { name = "collateral-counterparty_csa", path = "examples/collateral/counterparty_csa.rs" },
     { name = "collateral-cross_currency_csa", path = "examples/collateral/cross_currency_csa.rs" },
     { name = "collateral-csa_discounting", path = "examples/collateral/csa_discounting.rs" },

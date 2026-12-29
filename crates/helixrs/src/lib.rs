@@ -608,6 +608,11 @@ pub use crate::instruments::contingent::{
 #[rustfmt::skip]
 pub use crate::{
     analytics::fx_paths::FxPathError,
+    analytics::swap_credit::CreditAdjustmentError,
+    analytics::swap_credit::CreditAdjustmentRequest,
+    analytics::swap_credit::CreditInterval,
+    analytics::swap_credit::SwapCreditAdjustments,
+    analytics::swap_credit::swap_credit_adjustments,
     market::pricers::Refinancing,
     market::pricers::mortgage::MortgageModelError,
 };

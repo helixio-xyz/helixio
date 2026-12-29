@@ -215,6 +215,7 @@ like quantities before rounding.
 | [counterparty_csa](python/collateral/counterparty_csa.py) · [rs](rust/examples/collateral/counterparty_csa.rs) |  | A counterparty's CSA decides which curve discounts a trade |
 | [cross_currency_csa](python/collateral/cross_currency_csa.py) · [rs](rust/examples/collateral/cross_currency_csa.rs) | `CrossCurrencySwap` | A TRY/USD cross-currency swap under a USD and a EUR CSA |
 | [csa_discounting](python/collateral/csa_discounting.py) · [rs](rust/examples/collateral/csa_discounting.rs) |  | A CSA named by the currency it posts, and what it does to a USD swap |
+| [swap_credit_adjustments](python/collateral/swap_credit_adjustments.py) · [rs](rust/examples/collateral/swap_credit_adjustments.rs) |  | CVA and DVA of one uncollateralised SOFR swap from payer and receiver swaptions |
 
 ### workflows
 

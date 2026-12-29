@@ -150,6 +150,7 @@ grouped! {
 
 grouped! {
     Book;
+    crate::analytics::swap_credit::CreditAdjustmentError,
     crate::trading::HorizonParseError,
     crate::analytics::delta_hedge::DeltaHedgeError,
     crate::analytics::funding::FundingError,
