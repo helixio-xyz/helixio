@@ -152,7 +152,7 @@ pub(crate) fn financing_margin(
 
 /// Two-way cash or security margin. Timing parameters count observations on the supplied grid.
 #[pyclass(name = "MarginAgreement", module = "helixio", frozen)]
-pub struct PyMarginAgreement(helixrs::MarginAgreement);
+pub struct PyMarginAgreement(pub(crate) helixrs::MarginAgreement);
 
 #[pymethods]
 impl PyMarginAgreement {

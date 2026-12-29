@@ -42,6 +42,7 @@ mod indices;
 mod instrument;
 mod intraday;
 mod intraday_fixings;
+mod swap_credit;
 mod legs;
 mod listed_vol;
 mod market;
@@ -276,6 +277,8 @@ fn register_listed(m: &Bound<'_, PyModule>) -> PyResult<()> {
     bindings! { m;
         class intraday_fixings::PyIntradayFixing;
         class intraday_fixings::PyIntradayFixings;
+        class swap_credit::PySwapCreditAdjustments;
+        function swap_credit::swap_credit_adjustments;
     }
     Ok(())
 }

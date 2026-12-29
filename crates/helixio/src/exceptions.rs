@@ -344,6 +344,24 @@ impl CoreError for helixrs::BondReadingError {
     }
 }
 
+impl CoreError for helixrs::CreditAdjustmentError {
+    fn raise(&self, message: String) -> PyErr {
+        match self {
+            Self::Pricing(e) => e.raise(message),
+            _ => PyValueError::new_err(message),
+        }
+    }
+    fn is_caller_input(&self) -> bool {
+        match self {
+            Self::Pricing(e) => e.is_caller_input(),
+            _ => true,
+        }
+    }
+    fn cause(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        std::error::Error::source(self)
+    }
+}
+
 impl CoreError for helixrs::YieldSolveError {
     fn raise(&self, message: String) -> PyErr {
         SolveError::new_err(message)

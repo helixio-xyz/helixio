@@ -407,6 +407,17 @@ impl ValuationAdjustments {
     }
 }
 
+/// Average joint survival over an interval, given both parties alive at its
+/// start and constant intensities that accumulate to `hazard` across it. One
+/// party's own cumulative hazard times this is its chance to default first.
+pub(crate) fn mean_joint_survival(hazard: f64) -> f64 {
+    if hazard == 0. {
+        1.
+    } else {
+        -(-hazard).exp_m1() / hazard
+    }
+}
+
 impl ExposureProfile {
     /// Each path has one signed value per future time. Weights are relative
     /// probabilities. PFE is the first positive-part value whose cumulative
@@ -633,7 +644,7 @@ impl ExposureProfile {
             let a = c.ln() - s.ln();
             let b = o.ln() - t.ln();
             let h = a + b;
-            let alive = d * c * o * if h == 0. { 1. } else { -(-h).exp_m1() / h };
+            let alive = d * c * o * mean_joint_survival(h);
             let (positive, negative) = exposure(i);
             result.cva += alive * a * (1. - counterparty_recovery) * positive;
             result.dva += alive * b * (1. - own_recovery) * negative;

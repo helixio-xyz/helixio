@@ -730,6 +730,11 @@ collapses_into  FxOptionError                         ValueError                
 collapses_into  MortgageError                         ValueError                                                                 # a pool or scenario term out of range, one message per cause
 collapses_into  MortgageModelError                    ValueError                                                                 # an option-adjusted mortgage reading refused, one message per cause
 collapses_into  FxPathError                           ValueError                                                                 # an FX path reading refused, one message per cause
+collapses_into  CreditAdjustmentError                 ValueError                                                                  # a margined, netted or unsupported swap, one message per cause; a missing input keeps its own class
+collapses_into  CreditAdjustmentRequest               risk.swap_credit_adjustments                                                # its fields are the verb's keywords
+collapses_into  CreditInterval                        risk.SwapCreditAdjustments                                                  # one row of records(), its fields the columns
+collapses_into  DEFAULT_CONVENTION                    risk.SwapCreditAdjustments                                                  # the result's default_convention
+collapses_into  LIMITATIONS                           risk.SwapCreditAdjustments                                                  # the result's limitations
 collapses_into  ScheduleBuilder                       dates.schedule                                                             # the builder's clauses are the verb's keyword arguments
 collapses_into  CdsBuilder                            products.credit_default_swap                                               # the builder's clauses are the verb's keyword arguments: coupon, side, accrual_on_default
 collapses_into  CdsTerm                               products.credit_default_swap                                               # a whole-year tenor or a maturity: the verb's `tenor` and `maturity` arguments
