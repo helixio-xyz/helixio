@@ -12,7 +12,8 @@ use crate::perpetual_ledger::{PyLedgerEvent, PyPerpetualLedger};
 use crate::records;
 
 /// One contract in a package and how much of it is held. `contract` is a
-/// `ListedOption`, a `SpotPair` or a `LinearPerpetual`, and `quantity` is signed,
+/// `ListedOption`, a `SpotPair` or a perpetual (`LinearPerpetual`, `InversePerpetual` or
+/// `QuantoPerpetual`), and `quantity` is signed,
 /// in contracts, positive when bought.
 #[pyclass(
     name = "PackageLeg",
@@ -36,7 +37,13 @@ impl PyPackageLeg {
     fn __repr__(&self) -> String {
         let contract = match &self.0.contract {
             helixrs::PositionContract::Perpetual(c) => {
-                format!("LinearPerpetual({})", c.terms().underlying)
+                let kind = match c {
+                    helixrs::PerpetualContract::Linear(_) => "LinearPerpetual",
+                    helixrs::PerpetualContract::Inverse(_) => "InversePerpetual",
+                    helixrs::PerpetualContract::Quanto(_) => "QuantoPerpetual",
+                    other => return format!("{other:?}"),
+                };
+                format!("{kind}({})", c.underlying())
             }
             helixrs::PositionContract::Spot(c) => format!("SpotPair({}, {})", c.base(), c.quote()),
             helixrs::PositionContract::Option(c) => {
@@ -75,7 +82,8 @@ impl PyPackageLeg {
 /// at least one option and one settlement asset, on several underlyings too.
 ///
 /// Raises `ValueError` for contracts that do not make the strategy, for a
-/// quantity that is refused, and for legs that settle in different assets.
+/// quantity that is refused, for legs that settle in different assets, and for an
+/// inverse or quanto perpetual leg, which a package cannot value as size times price.
 #[pyclass(
     name = "OptionPackage",
     module = "helixio.products",

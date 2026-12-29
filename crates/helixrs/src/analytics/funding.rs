@@ -5,10 +5,10 @@
 //!
 //! # Contracts
 //!
-//! [`accrue_funding`] and [`periodic_funding`] read linear perpetuals. A
-//! [`PerpetualLedger`](crate::PerpetualLedger) accrues for inverse and quanto
-//! contracts too. An inverse one is charged on its size over the price, in its
-//! underlying.
+//! [`accrue_funding`] and [`periodic_funding`] take any perpetual: linear,
+//! inverse or quanto, as a [`PerpetualLedger`](crate::PerpetualLedger) does.
+//! An inverse one is charged on its size over the price, in its underlying; a
+//! quanto one pays in its settlement asset at its fixed rate.
 //!
 //! # Rates
 //!
@@ -82,8 +82,10 @@ pub struct FundingRate {
 pub struct FundingIndex {
     /// When it was read.
     pub time: Timestamp,
-    /// The total in the settlement asset, rising when a long position pays.
-    /// Only differences are read.
+    /// The total per unit of the underlying in the quote asset, rising when a
+    /// long position pays; for an inverse perpetual, per unit of the quote asset.
+    /// A quanto's payment is this times its conversion rate. Only differences
+    /// are read.
     pub value: f64,
 }
 
@@ -330,7 +332,7 @@ pub fn accrue_funding(
 ) -> Result<FundingAccrual, FundingError> {
     let held = Held::read(activity, start, end)?;
     number("opening_accrued", opening_accrued, true)?;
-    let book = SourceBook::read(source, false)?;
+    let book = SourceBook::read(source, held.inverse)?;
     accrue_held(&held, &book, settlements, opening_accrued, start, end)
 }
 
@@ -418,7 +420,12 @@ pub fn periodic_funding(
         inside(time, start, end)?;
         let quantity = held.before(time);
         if quantity != 0.0 {
-            let per_unit = rate.hourly_rate * rate.price * period_hours;
+            let base = if held.inverse {
+                1.0 / rate.price
+            } else {
+                rate.price
+            };
+            let per_unit = rate.hourly_rate * base * period_hours;
             payments.push(FundingPayment {
                 time,
                 amount: -quantity * held.multiplier * per_unit + 0.0,
@@ -440,6 +447,8 @@ fn inside(time: Timestamp, start: Timestamp, end: Timestamp) -> Result<(), Fundi
 pub(crate) struct Held<'a> {
     settlement: &'a str,
     multiplier: f64,
+    /// Whether funding is charged on the reciprocal of the price.
+    inverse: bool,
     opening: f64,
     /// The size after every event at each time one happens.
     sizes: BTreeMap<Timestamp, f64>,
@@ -451,6 +460,7 @@ impl<'a> Held<'a> {
         Self {
             settlement,
             multiplier,
+            inverse: false,
             opening: quantity,
             sizes: BTreeMap::new(),
         }
@@ -474,8 +484,8 @@ impl<'a> Held<'a> {
                 contract,
             }))
         };
-        let terms = match &activity.contract {
-            PositionContract::Perpetual(contract) => contract.terms(),
+        let contract = match &activity.contract {
+            PositionContract::Perpetual(contract) => contract,
             PositionContract::Spot(_) => return refused("spot"),
             PositionContract::Option(_) => return refused("option"),
         };
@@ -501,8 +511,9 @@ impl<'a> Held<'a> {
             })
             .collect();
         Ok(Self {
-            settlement: &terms.settlement,
-            multiplier: terms.multiplier,
+            settlement: contract.settlement(),
+            multiplier: contract.funding_multiplier(),
+            inverse: contract.is_inverse(),
             opening: activity.opening_quantity,
             sizes,
         })

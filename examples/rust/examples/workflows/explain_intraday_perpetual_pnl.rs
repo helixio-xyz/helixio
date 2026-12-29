@@ -16,18 +16,22 @@
 //!   1. contracts on a coin and on a share, from terms alone;
 //!   2. the window: marks, fills and funding;
 //!   3. the explain by position and by fill;
-//!   4. a stale mark refused with a reason.
+//!   4. a stale mark refused with a reason;
+//!   5. an inverse and a quanto perpetual, each in its own settlement asset.
 //!
-//! Limitations: linear perpetuals only. The caller supplies marks and funding
-//! cash: nothing here calculates a funding rate.
+//! Limitations: steps 1 to 4 use linear perpetuals; step 5 explains an inverse
+//! and a quanto one on their own, since their settlement assets differ. The
+//! caller supplies marks and funding cash: nothing here calculates a funding
+//! rate.
 //!
 //! Market: made-up data for illustration.
 //!
 //! Run:  cargo run -p helixio-examples --example workflows-explain_intraday_perpetual_pnl
 
 use helixrs::{
-    FundingPayment, LinearPerpetual, LinearPerpetualTerms, MarkPrice, PositionActivity,
-    PositionFill, Result, explain_intraday_pnl,
+    FundingPayment, InversePerpetual, InversePerpetualTerms, LinearPerpetual, LinearPerpetualTerms,
+    MarkPrice, PositionActivity, PositionFill, QuantoPerpetual, QuantoPerpetualTerms, Result,
+    explain_intraday_pnl,
 };
 use jiff::{SignedDuration, Timestamp};
 
@@ -127,6 +131,72 @@ fn main() -> Result<()> {
     // --- 4. A stale mark ---------------------------------------------------------
     if let Err(refusal) = explain_intraday_pnl(&positions, start, after(9), fresh) {
         println!("refused: {refusal}");
+    }
+
+    inverse_and_quanto(start, end, fresh, after)?;
+    Ok(())
+}
+
+/// Step 5: an inverse and a quanto perpetual, each explained in its own asset.
+fn inverse_and_quanto(
+    start: Timestamp,
+    end: Timestamp,
+    fresh: SignedDuration,
+    after: impl Fn(i64) -> Timestamp,
+) -> Result<()> {
+    // --- 5. Inverse and quanto ---------------------------------------------------
+    // Explained one at a time, as each settles in its own asset. An inverse short
+    // of 10 sold at 50 000 and 4 bought back at 48 000, marked 45 000, makes
+    // 1/450 - 1/1800 = 1/600 BTC. A quanto long of 4 ETH bought at 3 000 and 1 sold
+    // at 3 200, marked 3 300, makes 4 x 300 x 0.05 - 1 x 100 x 0.05 = 55 BTC.
+    let inverse = InversePerpetual::new(InversePerpetualTerms {
+        underlying: "BTC".into(),
+        quote: "USD".into(),
+        multiplier: 100.0,
+        quantity_increment: None,
+    })?;
+    let quanto = QuantoPerpetual::new(QuantoPerpetualTerms {
+        underlying: "ETH".into(),
+        quote: "USD".into(),
+        settlement: "BTC".into(),
+        multiplier: 1.0,
+        conversion_rate: 0.05,
+        quantity_increment: None,
+    })?;
+    let execution = |hours, quantity, price| PositionFill {
+        time: after(hours),
+        quantity,
+        price,
+        fee: 0.0,
+        base_fee: 0.0,
+        reference_price: None,
+        sequence: 0,
+    };
+    let inverse_short = PositionActivity {
+        closing_quantity: -6.0,
+        closing_mark: Some(MarkPrice {
+            time: end,
+            price: 45_000.0,
+        }),
+        fills: vec![execution(1, -10.0, 50_000.0), execution(4, 4.0, 48_000.0)],
+        ..PositionActivity::new("BTC-INV", inverse)
+    };
+    let quanto_long = PositionActivity {
+        closing_quantity: 3.0,
+        closing_mark: Some(MarkPrice {
+            time: end,
+            price: 3_300.0,
+        }),
+        fills: vec![execution(1, 4.0, 3_000.0), execution(4, -1.0, 3_200.0)],
+        ..PositionActivity::new("ETH-QUA", quanto)
+    };
+    for (label, position) in [("BTC-INV", inverse_short), ("ETH-QUA", quanto_long)] {
+        let one = explain_intraday_pnl(&[position], start, end, fresh)?;
+        println!(
+            "{label}: total {:.6} {}",
+            one.total(),
+            one.settlement.as_deref().unwrap_or("-")
+        );
     }
     Ok(())
 }

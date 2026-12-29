@@ -5904,7 +5904,11 @@ class InversePerpetual:
     `multiplier` is units of the quote asset per contract. From price `a` to `b`,
     `q` contracts earn `q * multiplier * (1/a - 1/b)` of the underlying.
     `quantity_increment` is the smallest step in size, where the venue states
-    one. Raises `ValueError` for a blank name or a number that is not positive."""
+    one. Raises `ValueError` for a blank name or a number that is not positive.
+
+    Currency exposure: the P&L is paid in the underlying, so its amount in the
+    underlying depends only on the entry and exit prices. A caller who reads it in
+    the quote asset multiplies it by the underlying's price at that time."""
 
     def __init__(
         self,
@@ -5941,7 +5945,11 @@ class QuantoPerpetual:
     units of `settlement` paid per unit of `quote`. It is no market rate and never
     moves. `quantity_increment` is the smallest step in size, where the venue
     states one. Raises `ValueError` for a blank name, a number that is not
-    positive, or a settlement asset that is the quote or the underlying."""
+    positive, or a settlement asset that is the quote or the underlying.
+
+    Currency exposure: the P&L in the settlement asset is fixed by the rate, so a
+    move in the market rate does not change it. A caller who converts it to the
+    quote asset multiplies it by the market rate at that time."""
 
     def __init__(
         self,
@@ -7170,19 +7178,20 @@ def reconcile_subaccount(
 
 class PackageLeg:
     """One contract in a package and how much of it is held. `contract` is a
-    `ListedOption`, a `SpotPair` or a `LinearPerpetual`, and `quantity` is signed,
+    `ListedOption`, a `SpotPair` or a perpetual (`LinearPerpetual`, `InversePerpetual` or
+    `QuantoPerpetual`), and `quantity` is signed,
     in contracts, positive when bought."""
 
     def __init__(
         self,
-        contract: LinearPerpetual | SpotPair | ListedOption,
+        contract: LinearPerpetual | InversePerpetual | QuantoPerpetual | SpotPair | ListedOption,
         quantity: float,
     ) -> None: ...
     def value(self, price: float) -> float:
         """The leg's signed value at `price` per unit of the underlying, in the
         settlement asset. A perpetual is worth its notional."""
     @property
-    def contract(self) -> LinearPerpetual | SpotPair | ListedOption:
+    def contract(self) -> LinearPerpetual | InversePerpetual | QuantoPerpetual | SpotPair | ListedOption:
         """The contract, to price or replay on its own."""
     @property
     def quantity(self) -> float:
@@ -7197,7 +7206,8 @@ class OptionPackage:
     at least one option and one settlement asset, on several underlyings too.
 
     Raises `ValueError` for contracts that do not make the strategy, for a
-    quantity that is refused, and for legs that settle in different assets."""
+    quantity that is refused, for legs that settle in different assets, and for an
+    inverse or quanto perpetual leg, which a package cannot value as size times price."""
 
     def __init__(self, legs: list[PackageLeg]) -> None: ...
     @staticmethod
@@ -8065,7 +8075,9 @@ class PositionActivity:
     """One position over a window: the signed size and mark at each end, and the
     fills, transfers, funding and other fees in between.
 
-    `contract` is a `LinearPerpetual`, a `SpotPair` or a `ListedOption`. A spot holding takes no
+    `contract` is a `LinearPerpetual`, an `InversePerpetual`, a `QuantoPerpetual`, a `SpotPair` or a
+    `ListedOption`. An inverse perpetual is valued at minus its notional, so its P&L is the fall in
+    that notional. A spot holding takes no
     funding. It may be negative, and interest on an asset borrowed is then given
     in `fees`. A mark is needed where the size beside it is not zero.
     `opening_average_entry` is needed for realised and unrealised P&L unless
@@ -8080,7 +8092,7 @@ class PositionActivity:
     def __init__(
         self,
         label: str,
-        contract: LinearPerpetual | SpotPair | ListedOption,
+        contract: LinearPerpetual | InversePerpetual | QuantoPerpetual | SpotPair | ListedOption,
         *,
         opening_quantity: float = 0.0,
         closing_quantity: float = 0.0,

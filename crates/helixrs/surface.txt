@@ -103,7 +103,7 @@ collapses_into  ListedOptionTerms                     products.ListedOption     
 collapses_into  PerpetualError                        ValueError                                                                  # terms or a size the contract refuses: a caller input
 collapses_into  CryptoOptionError                     ValueError                                                                  # invalid terms or booking instructions
 collapses_into  ListedOptionError                     ValueError                                                                  # terms or a size the contract refuses: a caller input
-collapses_into  PositionContract                      risk.PositionActivity                                                       # the contract argument: a LinearPerpetual, a SpotPair or a ListedOption
+collapses_into  PositionContract                      risk.PositionActivity                                                       # the contract argument: a LinearPerpetual, an InversePerpetual, a QuantoPerpetual, a SpotPair or a ListedOption
 collapses_into  SpotPairError                         ValueError                                                                  # names the pair refuses: a caller input
 collapses_into  PositionPnl                           risk.IntradayPnl                                                            # one row of records(), its fields the columns
 collapses_into  OptionMove                            risk.IntradayPnl                                                            # one row of option_records(), its fields the columns

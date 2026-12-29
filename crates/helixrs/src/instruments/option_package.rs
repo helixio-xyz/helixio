@@ -14,7 +14,7 @@ use std::fmt;
 use jiff::Timestamp;
 
 use crate::instruments::listed_option::ListedOption;
-use crate::instruments::perpetual::PerpetualError;
+use crate::instruments::perpetual::{PerpetualContract, PerpetualError};
 use crate::instruments::position::PositionContract;
 use crate::models::analytic::OptionKind;
 
@@ -59,6 +59,12 @@ pub enum OptionPackageError {
     },
     /// A quantity the leg's perpetual refuses.
     Perpetual(PerpetualError),
+    /// A perpetual leg that is not linear. A package values its legs as size
+    /// times price, which an inverse or quanto perpetual does not follow.
+    NonLinearPerpetual {
+        /// The kind of perpetual given, such as `inverse`.
+        kind: &'static str,
+    },
     /// Two legs settle in different assets, which do not add up.
     MixedSettlement {
         /// The first leg's settlement asset.
@@ -91,6 +97,11 @@ impl fmt::Display for OptionPackageError {
                 "a package quantity must be finite and not zero, got {value}"
             ),
             Self::Perpetual(cause) => write!(f, "{cause}"),
+            Self::NonLinearPerpetual { kind } => write!(
+                f,
+                "a package holds only linear perpetuals, got {kind} perpetual; valuing \
+                 one in a package is not supported"
+            ),
             Self::MixedSettlement { expected, found } => write!(
                 f,
                 "a package settles in one asset, got {expected} and {found}"
@@ -221,6 +232,14 @@ impl OptionPackage {
                 });
             }
             if let PositionContract::Perpetual(contract) = &leg.contract {
+                let kind = match contract {
+                    PerpetualContract::Linear(_) => None,
+                    PerpetualContract::Inverse(_) => Some("inverse"),
+                    PerpetualContract::Quanto(_) => Some("quanto"),
+                };
+                if let Some(kind) = kind {
+                    return Err(OptionPackageError::NonLinearPerpetual { kind });
+                }
                 contract
                     .check_quantity(leg.quantity)
                     .map_err(OptionPackageError::Perpetual)?;

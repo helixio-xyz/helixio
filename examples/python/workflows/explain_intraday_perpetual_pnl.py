@@ -15,11 +15,13 @@ What it shows
     1. contracts on a coin and on a share, from terms alone;
     2. the window: marks, fills and funding;
     3. the explain by position and by fill;
-    4. a stale mark refused with a reason.
+    4. a stale mark refused with a reason;
+    5. an inverse and a quanto perpetual, each in its own settlement asset.
 
 Limitations
-    Linear perpetuals only. The caller supplies marks and funding cash: nothing
-    here calculates a funding rate.
+    Steps 1 to 4 use linear perpetuals; step 5 explains an inverse and a quanto
+    one on their own, since their settlement assets differ. The caller supplies
+    marks and funding cash: nothing here calculates a funding rate.
 
 Market
     Made-up data for illustration.
@@ -90,3 +92,30 @@ try:
     risk.explain_intraday_pnl(positions, start, end + dt.timedelta(hours=1), max_mark_age=fresh)
 except ValueError as refusal:
     print(f"refused: {refusal}")
+
+# --- 5. Inverse and quanto -------------------------------------------------------
+# Explained one at a time, as each settles in its own asset. An inverse short of
+# 10 sold at 50 000 and 4 bought back at 48 000, marked 45 000, makes
+# 1/450 - 1/1800 = 1/600 BTC. A quanto long of 4 ETH bought at 3 000 and 1 sold at
+# 3 200, marked 3 300, makes 4 x 300 x 0.05 - 1 x 100 x 0.05 = 55 BTC.
+inverse = products.InversePerpetual("BTC", quote="USD", multiplier=100.0)
+quanto = products.QuantoPerpetual("ETH", quote="USD", settlement="BTC", conversion_rate=0.05)
+inverse_short = risk.PositionActivity(
+    "BTC-INV",
+    inverse,
+    opening_quantity=0.0,
+    closing_quantity=-6.0,
+    closing_mark=risk.MarkPrice(end, 45_000.0),
+    fills=[risk.PositionFill(after(1), -10.0, 50_000.0), risk.PositionFill(after(4), 4.0, 48_000.0)],
+)
+quanto_long = risk.PositionActivity(
+    "ETH-QUA",
+    quanto,
+    opening_quantity=0.0,
+    closing_quantity=3.0,
+    closing_mark=risk.MarkPrice(end, 3_300.0),
+    fills=[risk.PositionFill(after(1), 4.0, 3_000.0), risk.PositionFill(after(4), -1.0, 3_200.0)],
+)
+for label, position in [("BTC-INV", inverse_short), ("ETH-QUA", quanto_long)]:
+    one = risk.explain_intraday_pnl([position], start, end, max_mark_age=fresh)
+    print(f"{label}: total {one.total():.6f} {one.settlement}")

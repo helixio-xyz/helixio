@@ -4,6 +4,7 @@ use jiff::{SignedDuration, Timestamp};
 use pyo3::prelude::*;
 
 use crate::exceptions::value_err;
+use crate::perpetual_contract::{PyInversePerpetual, PyQuantoPerpetual};
 use crate::records;
 use crate::vocab::Named;
 
@@ -273,6 +274,8 @@ impl PyListedOption {
 #[derive(FromPyObject, IntoPyObject)]
 pub(crate) enum ContractArg {
     Perpetual(PyLinearPerpetual),
+    InversePerpetual(PyInversePerpetual),
+    QuantoPerpetual(PyQuantoPerpetual),
     Spot(PySpotPair),
     Option(PyListedOption),
 }
@@ -281,6 +284,8 @@ impl From<ContractArg> for helixrs::PositionContract {
     fn from(contract: ContractArg) -> Self {
         match contract {
             ContractArg::Perpetual(c) => c.0.into(),
+            ContractArg::InversePerpetual(c) => c.0.into(),
+            ContractArg::QuantoPerpetual(c) => c.0.into(),
             ContractArg::Spot(c) => c.0.into(),
             ContractArg::Option(c) => c.0.into(),
         }
@@ -292,9 +297,18 @@ impl TryFrom<&helixrs::PositionContract> for ContractArg {
 
     fn try_from(contract: &helixrs::PositionContract) -> PyResult<Self> {
         match contract {
-            helixrs::PositionContract::Perpetual(c) => {
-                Ok(Self::Perpetual(PyLinearPerpetual(c.clone())))
-            }
+            helixrs::PositionContract::Perpetual(c) => match c {
+                helixrs::PerpetualContract::Linear(c) => {
+                    Ok(Self::Perpetual(PyLinearPerpetual(c.clone())))
+                }
+                helixrs::PerpetualContract::Inverse(c) => {
+                    Ok(Self::InversePerpetual(PyInversePerpetual(c.clone())))
+                }
+                helixrs::PerpetualContract::Quanto(c) => {
+                    Ok(Self::QuantoPerpetual(PyQuantoPerpetual(c.clone())))
+                }
+                other => Err(value_err(format!("{other:?} has no Python class"))),
+            },
             helixrs::PositionContract::Spot(c) => Ok(Self::Spot(PySpotPair(c.clone()))),
             helixrs::PositionContract::Option(c) => Ok(Self::Option(PyListedOption(c.clone()))),
             other => Err(value_err(format!("{other:?} has no Python class"))),
@@ -486,7 +500,9 @@ impl PyFeePayment {
 /// One position over a window: the signed size and mark at each end, and the
 /// fills, transfers, funding and other fees in between.
 ///
-/// `contract` is a `LinearPerpetual`, a `SpotPair` or a `ListedOption`. A spot holding takes no
+/// `contract` is a `LinearPerpetual`, an `InversePerpetual`, a `QuantoPerpetual`, a `SpotPair` or a
+/// `ListedOption`. An inverse perpetual is valued at minus its notional, so its P&L is the fall in
+/// that notional. A spot holding takes no
 /// funding. It may be negative, and interest on an asset borrowed is then given
 /// in `fees`. A mark is needed where the size beside it is not zero.
 /// `opening_average_entry` is needed for realised and unrealised P&L unless

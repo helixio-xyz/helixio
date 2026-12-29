@@ -12,6 +12,10 @@ use crate::intraday::PyLinearPerpetual;
 /// `q` contracts earn `q * multiplier * (1/a - 1/b)` of the underlying.
 /// `quantity_increment` is the smallest step in size, where the venue states
 /// one. Raises `ValueError` for a blank name or a number that is not positive.
+///
+/// Currency exposure: the P&L is paid in the underlying, so its amount in the
+/// underlying depends only on the entry and exit prices. A caller who reads it in
+/// the quote asset multiplies it by the underlying's price at that time.
 #[pyclass(
     name = "InversePerpetual",
     module = "helixio.products",
@@ -93,6 +97,10 @@ impl PyInversePerpetual {
 /// moves. `quantity_increment` is the smallest step in size, where the venue
 /// states one. Raises `ValueError` for a blank name, a number that is not
 /// positive, or a settlement asset that is the quote or the underlying.
+///
+/// Currency exposure: the P&L in the settlement asset is fixed by the rate, so a
+/// move in the market rate does not change it. A caller who converts it to the
+/// quote asset multiplies it by the market rate at that time.
 #[pyclass(
     name = "QuantoPerpetual",
     module = "helixio.products",

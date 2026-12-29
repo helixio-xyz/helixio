@@ -1,9 +1,10 @@
-//! Working out the funding of a perpetual future, in four steps.
+//! Working out the funding of a perpetual future, in five steps.
 //!
 //! The Rust twin of `examples/python/workflows/accrue_perpetual_funding.py`:
 //! an hourly rate from impact prices under the caller's rules, funding accrued
 //! as the size and the rate change, the same position paid by the hour, and
-//! the payments in the intraday P&L.
+//! the payments in the intraday P&L. Step 5 pays an inverse and a quanto
+//! perpetual in their own conventions.
 //!
 //! Run:  cargo run -p helixio-examples --example workflows-accrue_perpetual_funding
 
@@ -12,6 +13,7 @@ use helixrs::{
     PositionActivity, PositionFill, Result, accrue_funding, explain_intraday_pnl, funding_premium,
     periodic_funding,
 };
+use helixrs::{InversePerpetual, InversePerpetualTerms, QuantoPerpetual, QuantoPerpetualTerms};
 use jiff::{SignedDuration, Timestamp};
 
 fn main() -> Result<()> {
@@ -116,5 +118,65 @@ fn main() -> Result<()> {
     };
     let report = explain_intraday_pnl(&[held], start, end, SignedDuration::from_mins(1))?;
     println!("funding in the P&L {:.4}", report.positions[0].funding);
+
+    inverse_and_quanto(start, end)?;
+    Ok(())
+}
+
+/// Step 5: an inverse and a quanto perpetual, funded in their own conventions.
+fn inverse_and_quanto(start: Timestamp, end: Timestamp) -> Result<()> {
+    // --- 5. Inverse and quanto ---------------------------------------------------
+    // Over the same three hours at 0.01% an hour. An inverse long of 10 is charged
+    // on the reciprocal price, in BTC: 10 x 100 x 0.0001 x (1/50 000) x 3 = 0.000006
+    // BTC. A quanto short of 4 ETH is paid in BTC at 0.05 per USD: 4 x 0.05 x
+    // 0.0001 x 3 000 x 3 = 0.18 BTC.
+    let inverse = InversePerpetual::new(InversePerpetualTerms {
+        underlying: "BTC".into(),
+        quote: "USD".into(),
+        multiplier: 100.0,
+        quantity_increment: None,
+    })?;
+    let quanto = QuantoPerpetual::new(QuantoPerpetualTerms {
+        underlying: "ETH".into(),
+        quote: "USD".into(),
+        settlement: "BTC".into(),
+        multiplier: 1.0,
+        conversion_rate: 0.05,
+        quantity_increment: None,
+    })?;
+    let inverse_long = PositionActivity {
+        opening_quantity: 10.0,
+        closing_quantity: 10.0,
+        ..PositionActivity::new("BTC-INV", inverse)
+    };
+    let quanto_short = PositionActivity {
+        opening_quantity: -4.0,
+        closing_quantity: -4.0,
+        ..PositionActivity::new("ETH-QUA", quanto)
+    };
+    let inverse_paid = periodic_funding(
+        &inverse_long,
+        &[FundingRate {
+            time: start,
+            hourly_rate: 0.0001,
+            price: 50_000.0,
+        }],
+        3.0,
+        start,
+        end,
+    )?;
+    let quanto_paid = periodic_funding(
+        &quanto_short,
+        &[FundingRate {
+            time: start,
+            hourly_rate: 0.0001,
+            price: 3_000.0,
+        }],
+        3.0,
+        start,
+        end,
+    )?;
+    println!("inverse long paid {:.6} BTC", inverse_paid[0].amount);
+    println!("quanto short paid {:.6} BTC", quanto_paid[0].amount);
     Ok(())
 }

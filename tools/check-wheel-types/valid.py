@@ -241,7 +241,11 @@ def delta_hedge(start: datetime, expiry: datetime, end: datetime) -> None:
     assert_type(package.legs, list[hlx.products.PackageLeg])
     assert_type(
         package.legs[0].contract,
-        hlx.products.LinearPerpetual | hlx.products.SpotPair | hlx.products.ListedOption,
+        hlx.products.LinearPerpetual
+        | hlx.products.InversePerpetual
+        | hlx.products.QuantoPerpetual
+        | hlx.products.SpotPair
+        | hlx.products.ListedOption,
     )
     assert_type(hlx.products.OptionPackage.covered_call(contract, call, 1.), hlx.products.OptionPackage)
     observations = [

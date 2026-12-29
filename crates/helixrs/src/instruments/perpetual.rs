@@ -229,6 +229,11 @@ pub struct InversePerpetualTerms {
 
 /// A perpetual future worth a fixed amount of its quote asset, which pays in
 /// its underlying.
+///
+/// Currency exposure: the P&L is paid in the underlying, so its amount in
+/// BTC depends only on the entry and exit prices. A caller who reads it in the
+/// quote asset multiplies it by the underlying's price at that time, so the
+/// quote-asset value moves with the underlying's price as well.
 #[derive(Clone, Debug, PartialEq)]
 pub struct InversePerpetual {
     terms: InversePerpetualTerms,
@@ -294,6 +299,11 @@ pub struct QuantoPerpetualTerms {
 }
 
 /// A perpetual future that pays in a third asset at a rate the contract fixes.
+///
+/// Currency exposure: the P&L in the settlement asset is fixed by the contract's
+/// rate, so a move in the market rate between the settlement and the quote asset
+/// does not change it. A caller who reads it in the quote asset multiplies it by
+/// the market rate at that time, and only that value moves with the market rate.
 #[derive(Clone, Debug, PartialEq)]
 pub struct QuantoPerpetual {
     terms: QuantoPerpetualTerms,
@@ -392,6 +402,16 @@ impl PerpetualContract {
         }
     }
 
+    /// What the contract is on, such as `BTC` or `AAPL`.
+    #[must_use]
+    pub fn underlying(&self) -> &str {
+        match self {
+            Self::Linear(c) => &c.terms.underlying,
+            Self::Inverse(c) => &c.terms.underlying,
+            Self::Quanto(c) => &c.terms.underlying,
+        }
+    }
+
     /// The contract's multiplier, in the units its kind gives it.
     #[must_use]
     pub fn multiplier(&self) -> f64 {
@@ -429,6 +449,20 @@ impl PerpetualContract {
             Self::Linear(c) => c.notional(quantity, price),
             Self::Inverse(c) => c.notional(quantity, price),
             Self::Quanto(c) => c.notional(quantity, price),
+        }
+    }
+
+    /// The quantity whose change over a move is the P&L, in the settlement asset.
+    /// It is the notional, except for an inverse contract: its P&L from `a` to
+    /// `b` is the fall in its notional, so its value is the notional's negative.
+    pub(crate) fn value(&self, quantity: f64, price: f64) -> f64 {
+        if quantity == 0.0 {
+            // An inverse notional at a zero price is 0/0; a flat size is worth 0.
+            return 0.0;
+        }
+        match self {
+            Self::Inverse(_) => -self.notional(quantity, price),
+            Self::Linear(_) | Self::Quanto(_) => self.notional(quantity, price),
         }
     }
 
