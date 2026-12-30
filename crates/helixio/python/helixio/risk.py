@@ -41,6 +41,12 @@ breached as spot, volatility and collateral move: one threshold where that means
 something, and a surface where it does not. ``partial_closeout`` closes part of
 the positions with slippage and fees and says whether coverage is restored.
 
+``account_margin`` margins a ``Subaccount`` by the manager and rules in force for
+it on a date, whichever of the two ways that manager margins. Its result gives
+the funds left, the contributions, the breach and the effect of stressed prices,
+feeds and liquidity. ``compare_margins`` and ``compare_to_snapshot`` explain the
+difference between two accounts, or from a dated statement, item by item.
+
 ``swap_credit_adjustments`` gives the CVA and DVA of one uncollateralised swap,
 from swaptions on what is left of it at each fixed-leg boundary.
 
@@ -150,6 +156,22 @@ from helixio._core import (
     QuantityKind,
     AssetClass,
     CarryRollLeg,
+    PortfolioMarketRules,
+    PortfolioCollateralRule,
+    PortfolioManagerRules,
+    MarginRulebook,
+    ManagerAssignment,
+    Subaccount,
+    EffectiveManager,
+    AccountMargin,
+    StressedAccountMargin,
+    SnapshotFigure,
+    MarginSnapshot,
+    MarginComparison,
+    resolve_subaccount_manager,
+    account_margin,
+    compare_margins,
+    compare_to_snapshot,
     ShockRange,
     LiquidationBoundary,
     PartialClose,
@@ -273,6 +295,22 @@ __all__ = [
     "QuantityKind",
     "AssetClass",
     "CarryRollLeg",
+    "PortfolioMarketRules",
+    "PortfolioCollateralRule",
+    "PortfolioManagerRules",
+    "MarginRulebook",
+    "ManagerAssignment",
+    "Subaccount",
+    "EffectiveManager",
+    "AccountMargin",
+    "StressedAccountMargin",
+    "SnapshotFigure",
+    "MarginSnapshot",
+    "MarginComparison",
+    "resolve_subaccount_manager",
+    "account_margin",
+    "compare_margins",
+    "compare_to_snapshot",
     "ShockRange",
     "LiquidationBoundary",
     "PartialClose",
