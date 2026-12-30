@@ -139,6 +139,11 @@ deep = hlx.products.equity_option(
 ).npv(market)
 print(f"American put {american_put:,.2f} (European {put:,.2f}); American call {american_call:,.2f}")
 print(f"deep American put at 120: {deep:,.2f}, intrinsic {SHARES * (120.0 - SPOT):,.2f}")
+# Explicit finite differences leave the default American approximation intact.
+grid = option(hlx.products.OptionKind.Put, exercise="american").grid_prices(market, [64, 128, 256])
+for row in grid:
+    print(f"American grid {row['intervals']} price {row['price']:.4f}")
+    assert row["price"] > put
 assert american_put > put
 assert american_call == call
 assert abs(deep - SHARES * (120.0 - SPOT)) < 1e-6

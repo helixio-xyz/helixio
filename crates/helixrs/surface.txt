@@ -780,3 +780,4 @@ collapses_into  ConvertibleRight          products.lattice_convertible        # 
 collapses_into  FxExotic                  products.fx_digital                # also fx_geometric_asian and fx_quanto
 collapses_into  FxPayoff                  products.fx_quanto                 # the constructor selects the payoff
 collapses_into  Refinancing               bonds.mortgage_oas                 # volatility, margin and response also cross through mortgage_price_at_oas
+under core::finite_difference internal - # Generic stencil callbacks and work arrays behind Instrument.grid_prices

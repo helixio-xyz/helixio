@@ -7,6 +7,7 @@ use crate::market::context::{
 };
 
 mod barrier;
+mod grid;
 
 // --- EquityTotalReturnSwap --------------------------------------------------
 
@@ -198,7 +199,7 @@ impl<R: Scalar> Priceable<R> for crate::instruments::equity::EquityOption {
                 vols.year_fraction(self.expiry),
                 view.as_of,
                 barrier,
-            );
+            )?;
             return Ok(value * self.quantity);
         }
         let forward = spot / discount;

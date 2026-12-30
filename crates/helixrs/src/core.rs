@@ -6,6 +6,7 @@
 
 pub(crate) mod convert;
 pub(crate) mod linear;
+pub mod finite_difference;
 pub mod scalar;
 pub mod sides;
 pub(crate) mod solve;
