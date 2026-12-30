@@ -113,6 +113,9 @@ collapses_into  ListedVolSpec                         vols.calibrate_listed_vols
 collapses_into  OptionQuote                           vols.OptionChain                                                           # one (strike, kind, value) row of the quotes argument
 collapses_into  ArbitrageKind                         vols.ListedVolSurface                                                      # the kind column of arbitrage_records()
 collapses_into  ListedVolArbitrage                    vols.ListedVolSurface                                                      # one row of arbitrage_records(), its fields the columns
+collapses_into  LocalVolIssue                         vols.local_vol_regions                                                     # the issue column of local_vol_regions()
+collapses_into  LocalVolRegion                        vols.local_vol_regions                                                     # one row of local_vol_regions(), its fields the columns
+collapses_into  LocalVolError                         ValueError                                                                 # a point or a query the surface refuses, from local_vol
 collapses_into  ListedVolResidual                     vols.ListedVolFit                                                          # one row of residual_records(), its fields the columns
 collapses_into  RejectedQuote                         vols.ListedVolFit                                                          # one row of rejected_records(), its fields the columns
 collapses_into  RejectionReason                       vols.ListedVolFit                                                          # the reason column of rejected_records()

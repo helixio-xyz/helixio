@@ -171,6 +171,9 @@ pub use crate::analytics::intraday::{
     PositionTransfer, explain_intraday_pnl,
 };
 pub use crate::analytics::listed_vol::ListedOptionGreeks;
+pub use crate::analytics::local_vol::{
+    LocalVolError, LocalVolIssue, LocalVolRegion, local_vol, local_vol_regions,
+};
 pub use crate::analytics::option_move::OptionMove;
 pub use crate::analytics::perpetual_attribution::{
     AttributionError, StatementLine, StatementPosition, SubaccountReconciliation,

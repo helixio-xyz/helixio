@@ -1,7 +1,7 @@
 //! Volatility surfaces for listed options, the fit that builds one from
 //! quotes, and the Greeks read from it.
 
-use helixrs::{DeltaConvention, DeltaQuote};
+use helixrs::{Column, DeltaConvention, DeltaQuote, Records};
 use jiff::Timestamp;
 use pyo3::prelude::*;
 
@@ -589,4 +589,53 @@ pub(crate) fn calibrate_listed_vols(
     })
     .map(PyListedVolFit)
     .map_err(value_err)
+}
+
+/// Dupire local volatility at `strike` on `expiry`, a decimal per year, read
+/// off `surface`: the volatility a local-vol model would need at that point.
+///
+/// Raises `ValueError` where the surface admits no local volatility there, as
+/// a calendar fall or a butterfly failure; `local_vol_regions` lists where.
+#[pyfunction]
+pub(crate) fn local_vol(
+    py: Python<'_>,
+    surface: &PyListedVolSurface,
+    expiry: Timestamp,
+    strike: f64,
+) -> PyResult<f64> {
+    py.detach(|| helixrs::local_vol(&surface.0, expiry, strike))
+        .map_err(value_err)
+}
+
+/// Every point of `log_moneyness` on each listed expiry of `surface` where
+/// Dupire local volatility cannot be read, as a table of `expiry` (RFC 3339 in
+/// UTC), `strike`, `log_moneyness`, `issue` (`calendar` or `butterfly`) and
+/// `amount` (the fall in total variance, or the denominator). Empty when the
+/// grid is clear.
+#[pyfunction]
+#[pyo3(signature = (surface, log_moneyness))]
+pub(crate) fn local_vol_regions(
+    py: Python<'_>,
+    surface: &PyListedVolSurface,
+    log_moneyness: Vec<f64>,
+) -> PyResult<PyRecords> {
+    let found = py
+        .detach(|| helixrs::local_vol_regions(&surface.0, &log_moneyness))
+        .map_err(value_err)?;
+    let number = |read: fn(&helixrs::LocalVolRegion) -> f64| {
+        Column::Number(found.iter().map(read).collect())
+    };
+    Ok(PyRecords::new(Records::new(vec![
+        (
+            "expiry",
+            Column::Text(found.iter().map(|r| r.expiry.to_string()).collect()),
+        ),
+        ("strike", number(|r| r.strike)),
+        ("log_moneyness", number(|r| r.log_moneyness)),
+        (
+            "issue",
+            Column::Text(found.iter().map(|r| r.issue.to_string()).collect()),
+        ),
+        ("amount", number(|r| r.amount)),
+    ])))
 }

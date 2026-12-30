@@ -20,6 +20,7 @@ pub mod fx_paths;
 pub mod intraday;
 pub mod liquidation;
 pub mod listed_vol;
+pub mod local_vol;
 pub mod option_move;
 pub mod perpetual_attribution;
 pub mod perpetual_definition;
