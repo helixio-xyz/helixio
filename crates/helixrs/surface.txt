@@ -102,9 +102,9 @@ collapses_into  PerpetualContract                     risk.PerpetualLedger      
 collapses_into  ListedOptionTerms                     products.ListedOption                                                    # the constructor's keywords, read back as its properties
 collapses_into  PerpetualError                        ValueError                                                                  # terms or a size the contract refuses: a caller input
 collapses_into  CryptoOptionError                     ValueError                                                                  # invalid terms or booking instructions
-collapses_into  MarkError                            ValueError                                                                  # refusals of impact prices and marks raise ValueError naming the input
-collapses_into  BookSide                             ValueError                                                                  # named in the insufficient-depth refusal's message, never a value of its own
-collapses_into  ClampBound                           ReconstructedMark                                                           # crosses as the string "lower" or "upper"
+collapses_into  MarkError                             ValueError                                                                  # refusals of impact prices and marks raise ValueError naming the input
+collapses_into  BookSide                              ValueError                                                                  # named in the insufficient-depth refusal's message, never a value of its own
+collapses_into  ClampBound                            ReconstructedMark                                                           # crosses as the string "lower" or "upper"
 collapses_into  ListedOptionError                     ValueError                                                                  # terms or a size the contract refuses: a caller input
 collapses_into  PositionContract                      risk.PositionActivity                                                       # the contract argument: a LinearPerpetual, an InversePerpetual, a QuantoPerpetual, a SpotPair or a ListedOption
 collapses_into  SpotPairError                         ValueError                                                                  # names the pair refuses: a caller input

@@ -183,11 +183,6 @@ pub use crate::analytics::perpetual_definition::{
 pub use crate::analytics::perpetual_ledger::{
     LedgerBalance, LedgerEntry, LedgerError, LedgerEvent, LedgerEventKind, PerpetualLedger,
 };
-pub use crate::analytics::perpetual_marks::{
-    BookLevel, BookSide, ClampBound, ImpactNotional, ImpactPrices, MarkComparison, MarkError,
-    MarkObservation, MarkProfile, OrderBook, ReconstructedMark, impact_prices, reconcile_marks,
-    reconstruct_mark,
-};
 pub use crate::analytics::perpetual_valuation::{
     PerpetualPrices, PerpetualValuation, PerpetualValuationError, value_perpetual,
 };
@@ -615,6 +610,20 @@ pub use crate::{
     analytics::fx_paths::FxPathError,
     analytics::settlement_window::SettlementWindow,
     analytics::settlement_window::WindowValue,
+    analytics::perpetual_marks::BookLevel,
+    analytics::perpetual_marks::BookSide,
+    analytics::perpetual_marks::ClampBound,
+    analytics::perpetual_marks::ImpactNotional,
+    analytics::perpetual_marks::ImpactPrices,
+    analytics::perpetual_marks::MarkComparison,
+    analytics::perpetual_marks::MarkError,
+    analytics::perpetual_marks::MarkObservation,
+    analytics::perpetual_marks::MarkProfile,
+    analytics::perpetual_marks::OrderBook,
+    analytics::perpetual_marks::ReconstructedMark,
+    analytics::perpetual_marks::impact_prices,
+    analytics::perpetual_marks::reconcile_marks,
+    analytics::perpetual_marks::reconstruct_mark,
     analytics::liquidation::BreachCrossing,
     analytics::liquidation::ClosedPosition,
     analytics::liquidation::CloseoutOutcome,

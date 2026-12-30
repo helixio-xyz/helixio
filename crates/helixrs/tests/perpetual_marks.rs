@@ -3,8 +3,10 @@
 //! prices and reference marks are synthetic.
 
 use helixrs::{
-    BookLevel, BookSide, ClampBound, ImpactNotional, MarkError, MarkObservation, MarkProfile,
-    OrderBook, impact_prices, reconcile_marks, reconstruct_mark,
+    BookLevel, BookSide, ClampBound, ImpactNotional, LedgerBalance, LinearPerpetual,
+    LinearPerpetualTerms, MarkError, MarkObservation, MarkProfile, OrderBook, PerpetualLedger,
+    PerpetualPrices, funding_premium, impact_prices, reconcile_marks, reconstruct_mark,
+    value_perpetual,
 };
 use jiff::{SignedDuration, Timestamp};
 
@@ -37,6 +39,7 @@ fn profile() -> MarkProfile {
         window: SignedDuration::from_mins(30),
         lower_ratio: 0.94,
         upper_ratio: 1.06,
+        max_gap: None,
     }
 }
 
@@ -62,7 +65,14 @@ fn contracts_fill_the_best_levels_first() {
 fn quote_notional_averages_price_over_the_contracts_bought() {
     // Selling 300 of quote into the bids: 200 takes 2 at 100, the last 100
     // takes 100/99 at 99. Average = 300 / (2 + 100/99).
-    let bid = impact_prices(&book(), ImpactNotional::Quote(300.0)).unwrap();
+    let bid = impact_prices(
+        &book(),
+        ImpactNotional::Quote {
+            amount: 300.0,
+            multiplier: 1.0,
+        },
+    )
+    .unwrap();
     close(bid.impact_bid, 300.0 / (2.0 + 100.0 / 99.0));
     // Buying 300 of quote from the asks: 101 takes 1 at 101, the last 199
     // takes 199/102 at 102.
@@ -114,7 +124,13 @@ fn a_crossed_or_invalid_book_is_refused() {
         })
     ));
     assert!(matches!(
-        impact_prices(&book(), ImpactNotional::Quote(-1.0)),
+        impact_prices(
+            &book(),
+            ImpactNotional::Quote {
+                amount: -1.0,
+                multiplier: 1.0
+            }
+        ),
         Err(MarkError::InvalidNumber {
             input: "notional",
             ..
@@ -228,4 +244,126 @@ fn reference_marks_get_a_row_each_and_a_reason_where_none_is_built() {
         Some(MarkError::InsufficientHistory { .. })
     ));
     assert_eq!(rows[1].difference(), None);
+}
+
+#[test]
+fn quote_notional_counts_the_multiplier() {
+    // Multiplier 0.01: a level of 2 contracts at 100 is worth 2 of quote, so
+    // selling 3 of quote reaches the bid at 99: 1 of quote there takes 1/0.99
+    // contracts. Average per unit of underlying = 3 / (0.01 × (2 + 1/0.99)).
+    let notional = ImpactNotional::Quote {
+        amount: 3.0,
+        multiplier: 0.01,
+    };
+    let prices = impact_prices(&book(), notional).unwrap();
+    close(prices.impact_bid, 3.0 / (0.01 * (2.0 + 1.0 / 0.99)));
+    // Buying 3 of quote from the asks: 1 contract at 101 is worth 1.01 of
+    // quote; the last 1.99 takes 1.99/1.02 contracts at 102.
+    close(prices.impact_ask, 3.0 / (0.01 * (1.0 + 1.99 / 1.02)));
+}
+
+#[test]
+fn a_short_quote_side_is_refused_in_quote_units() {
+    // Asks hold 1 × 101 + 4 × 102 = 509 of quote with multiplier 1. The bids are
+    // made deep so that the bid side is not the one refused.
+    let mut deep_bids = book();
+    deep_bids.bids.push(level(98.0, 100.0));
+    let err = impact_prices(
+        &deep_bids,
+        ImpactNotional::Quote {
+            amount: 600.0,
+            multiplier: 1.0,
+        },
+    )
+    .unwrap_err();
+    assert_eq!(
+        err,
+        MarkError::InsufficientDepth {
+            side: BookSide::Ask,
+            notional: ImpactNotional::Quote {
+                amount: 600.0,
+                multiplier: 1.0,
+            },
+            available: 509.0,
+        }
+    );
+}
+
+#[test]
+fn an_empty_side_reads_zero_not_negative_zero() {
+    let mut one_sided = book();
+    one_sided.bids.clear();
+    let err = impact_prices(&one_sided, ImpactNotional::Contracts(1.0)).unwrap_err();
+    let MarkError::InsufficientDepth { available, .. } = err else {
+        panic!("expected a depth refusal");
+    };
+    assert_eq!(available.to_string(), "0");
+}
+
+#[test]
+fn a_hole_inside_the_window_is_refused_when_max_gap_is_set() {
+    // Observations at 0 and 25, mark at 30: the one at 0 stood 25 minutes.
+    let series = [obs(0, 101.0, 100.0), obs(25, 103.0, 100.0)];
+    let mut gapped = profile();
+    gapped.max_gap = Some(SignedDuration::from_mins(10));
+    let err = reconstruct_mark(&series, at(30), &gapped).unwrap_err();
+    assert_eq!(
+        err,
+        MarkError::Gap {
+            from: at(0),
+            to: at(25),
+            max_gap: SignedDuration::from_mins(10),
+        }
+    );
+    // The same series builds with max_gap unset.
+    assert!(reconstruct_mark(&series, at(30), &profile()).is_ok());
+}
+
+#[test]
+fn a_stale_last_observation_is_refused_when_max_gap_is_set() {
+    // One observation at 0, read ten hours later: its hold runs to the mark time.
+    let series = [obs(0, 101.0, 100.0)];
+    let mut gapped = profile();
+    gapped.max_gap = Some(SignedDuration::from_hours(1));
+    assert_eq!(
+        reconstruct_mark(&series, at(600), &gapped).unwrap_err(),
+        MarkError::Gap {
+            from: at(0),
+            to: at(600),
+            max_gap: SignedDuration::from_hours(1),
+        }
+    );
+    let rows = reconcile_marks(&series, &gapped, &[(at(600), 103.0)]).unwrap();
+    assert!(matches!(rows[0].reason, Some(MarkError::Gap { .. })));
+}
+
+#[test]
+fn impact_prices_feed_the_perpetual_premium() {
+    // Impact bid 299/3 and ask 305/3 at spot 99. The bid is above spot by
+    // 299/3 - 99 = 2/3, the ask is not below spot, so the premium is
+    // (2/3) / 99 = 2/297.
+    let prices = impact_prices(&book(), ImpactNotional::Contracts(3.0)).unwrap();
+    let expected = 2.0 / 297.0;
+    close(
+        funding_premium(prices.impact_bid, prices.impact_ask, 99.0).unwrap(),
+        expected,
+    );
+    let contract = LinearPerpetual::new(LinearPerpetualTerms {
+        underlying: "BTC".into(),
+        quote: "USDC".into(),
+        settlement: "USDC".into(),
+        multiplier: 1.0,
+        quantity_increment: None,
+    })
+    .unwrap();
+    let ledger = PerpetualLedger::new(contract, at(0), LedgerBalance::default()).unwrap();
+    let reading = PerpetualPrices {
+        index: Some(99.0),
+        spot: Some(99.0),
+        impact_bid: Some(prices.impact_bid),
+        impact_ask: Some(prices.impact_ask),
+        ..PerpetualPrices::new(at(0))
+    };
+    let valuation = value_perpetual(&ledger, &reading, 8.0, SignedDuration::ZERO).unwrap();
+    close(valuation.premium.unwrap(), expected);
 }

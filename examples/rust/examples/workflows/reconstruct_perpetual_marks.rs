@@ -1,21 +1,23 @@
 //! Impact prices from an order book, and a perpetual's mark rebuilt from its
-//! observations, in five steps.
+//! observations, in six steps.
 //!
 //! The Rust twin of `examples/python/workflows/reconstruct_perpetual_marks.py`:
-//! the impact bid and ask of a synthetic book over a set notional, and the mark
-//! of a perpetual rebuilt from perp and spot observations, with both band edges
-//! and a reference series.
+//! the impact bid and ask of a synthetic book over a set notional, the mark of a
+//! perpetual rebuilt from perp and spot observations with both band edges and a
+//! reference series, and the impact prices as the premium of a valuation.
 //!
-//! Derive's pages give the 30-minute window, the 94% to 106% band and an impact
-//! notional of 4000, read on 30 December 2026, but do not say which perp price the
-//! premium uses or whether the notional is quote or contracts. The perp price stays
-//! unresolved here. Everything else is made up.
+//! Derive's public pages, docs.derive.xyz/perpetuals, docs.derive.xyz/perp-funding
+//! and docs.derive.xyz/supported-products, read on 30 December 2026, give the
+//! 30-minute window, the 94% to 106% band and an impact notional of 4000, but do
+//! not say which perp price the premium uses or whether the notional is quote or
+//! contracts. The perp price stays unresolved here. Everything else is made up.
 //!
 //! Run:  cargo run -p helixio-examples --example workflows-reconstruct_perpetual_marks
 
 use helixrs::{
-    BookLevel, ImpactNotional, MarkObservation, MarkProfile, OrderBook, impact_prices,
-    reconcile_marks, reconstruct_mark,
+    BookLevel, ImpactNotional, LedgerBalance, LinearPerpetual, LinearPerpetualTerms,
+    MarkObservation, MarkProfile, OrderBook, PerpetualLedger, PerpetualPrices, impact_prices,
+    reconcile_marks, reconstruct_mark, value_perpetual,
 };
 use jiff::{SignedDuration, Timestamp};
 
@@ -27,6 +29,7 @@ fn at(minutes: i64) -> Timestamp {
     origin() + SignedDuration::from_mins(minutes)
 }
 
+#[allow(clippy::too_many_lines)] // the six steps are written out in order on purpose
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // --- 1. Impact prices ---------------------------------------------------------
     let book = OrderBook {
@@ -57,7 +60,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "3 contracts: impact bid {:.4}, impact ask {:.4}",
         by_contracts.impact_bid, by_contracts.impact_ask
     );
-    let by_quote = impact_prices(&book, ImpactNotional::Quote(300.0))?;
+    let by_quote = impact_prices(
+        &book,
+        ImpactNotional::Quote {
+            amount: 300.0,
+            multiplier: 1.0,
+        },
+    )?;
     println!(
         "300 quote: impact bid {:.4}, impact ask {:.4}",
         by_quote.impact_bid, by_quote.impact_ask
@@ -73,6 +82,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         window: SignedDuration::from_mins(30),
         lower_ratio: 0.94,
         upper_ratio: 1.06,
+        max_gap: None,
     };
     println!(
         "profile: 30 minute window, band 94% to 106% of spot, perp price {}",
@@ -135,5 +145,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             (None, None) => println!("{minute} min: no mark"),
         }
     }
+
+    // --- 6. The impact prices in a valuation --------------------------------------
+    let contract = LinearPerpetual::new(LinearPerpetualTerms {
+        underlying: "BTC".into(),
+        quote: "USDC".into(),
+        settlement: "USDC".into(),
+        multiplier: 1.0,
+        quantity_increment: None,
+    })?;
+    let ledger = PerpetualLedger::new(contract, origin(), LedgerBalance::default())?;
+    let reading = PerpetualPrices {
+        index: Some(99.0),
+        spot: Some(99.0),
+        impact_bid: Some(by_contracts.impact_bid),
+        impact_ask: Some(by_contracts.impact_ask),
+        ..PerpetualPrices::new(origin())
+    };
+    let valued = value_perpetual(&ledger, &reading, 8.0, SignedDuration::ZERO)?;
+    println!(
+        "premium at spot 99: {:.6}",
+        valued.premium.expect("the impact prices give a premium")
+    );
     Ok(())
 }

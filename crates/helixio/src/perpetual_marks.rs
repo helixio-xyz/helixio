@@ -64,6 +64,32 @@ impl PyOrderBook {
             asks: asks.into_iter().map(|level| level.0).collect(),
         })
     }
+
+    /// When the book was observed.
+    #[getter]
+    fn time(&self) -> Timestamp {
+        self.0.time
+    }
+
+    /// The bids, in the order given.
+    #[getter]
+    fn bids(&self) -> Vec<PyBookLevel> {
+        self.0
+            .bids
+            .iter()
+            .map(|level| PyBookLevel(*level))
+            .collect()
+    }
+
+    /// The asks, in the order given.
+    #[getter]
+    fn asks(&self) -> Vec<PyBookLevel> {
+        self.0
+            .asks
+            .iter()
+            .map(|level| PyBookLevel(*level))
+            .collect()
+    }
 }
 
 /// The notional an impact price is averaged over, with its unit: `quote` is an
@@ -81,21 +107,55 @@ pub struct PyImpactNotional(helixrs::ImpactNotional);
 impl PyImpactNotional {
     fn __repr__(&self) -> String {
         match self.0 {
-            helixrs::ImpactNotional::Quote(amount) => format!("ImpactNotional.quote({amount})"),
-            helixrs::ImpactNotional::Contracts(size) => format!("ImpactNotional.contracts({size})"),
+            helixrs::ImpactNotional::Quote { amount, multiplier } => {
+                format!("ImpactNotional.quote({amount}, multiplier={multiplier})")
+            }
+            helixrs::ImpactNotional::Contracts(size) => {
+                format!("ImpactNotional.contracts({size})")
+            }
         }
     }
 
-    /// An amount of the quote asset.
+    /// An amount of the quote asset, where each contract is `multiplier` units of
+    /// the underlying. A level is worth `price × quantity × multiplier` of quote.
     #[staticmethod]
-    fn quote(amount: f64) -> Self {
-        Self(helixrs::ImpactNotional::Quote(amount))
+    #[pyo3(signature = (amount, *, multiplier))]
+    fn quote(amount: f64, multiplier: f64) -> Self {
+        Self(helixrs::ImpactNotional::Quote { amount, multiplier })
     }
 
     /// A size in contracts of the underlying.
     #[staticmethod]
     fn contracts(size: f64) -> Self {
         Self(helixrs::ImpactNotional::Contracts(size))
+    }
+
+    /// The amount, in the quote asset or in contracts.
+    #[getter]
+    fn amount(&self) -> f64 {
+        match self.0 {
+            helixrs::ImpactNotional::Quote { amount, .. }
+            | helixrs::ImpactNotional::Contracts(amount) => amount,
+        }
+    }
+
+    /// `"quote"` or `"contracts"`.
+    #[getter]
+    fn unit(&self) -> &'static str {
+        match self.0 {
+            helixrs::ImpactNotional::Quote { .. } => "quote",
+            helixrs::ImpactNotional::Contracts(_) => "contracts",
+        }
+    }
+
+    /// Units of the underlying per contract, for a quote notional; `None` for
+    /// contracts.
+    #[getter]
+    fn multiplier(&self) -> Option<f64> {
+        match self.0 {
+            helixrs::ImpactNotional::Quote { multiplier, .. } => Some(multiplier),
+            helixrs::ImpactNotional::Contracts(_) => None,
+        }
     }
 }
 
@@ -119,6 +179,12 @@ impl PyImpactPrices {
         self.0.time
     }
 
+    /// The notional averaged over.
+    #[getter]
+    fn notional(&self) -> PyImpactNotional {
+        PyImpactNotional(self.0.notional)
+    }
+
     /// The average price to sell the notional into the bids.
     #[getter]
     fn impact_bid(&self) -> f64 {
@@ -135,9 +201,9 @@ impl PyImpactPrices {
 /// The average prices to sell `notional` into the bids and buy it from the asks
 /// of `book`. A side that holds less than the notional is refused.
 ///
-/// Raises `ValueError` for a price, quantity or notional that is not positive,
-/// a crossed book, or a side short of the notional, naming the side, what it
-/// holds and what was asked.
+/// Raises `ValueError` for a price, quantity, notional or multiplier that is not
+/// positive, a crossed book, or a side short of the notional, naming the side,
+/// what it holds and what was asked.
 #[pyfunction]
 #[pyo3(signature = (book, notional))]
 pub(crate) fn impact_prices(
@@ -152,7 +218,9 @@ pub(crate) fn impact_prices(
 /// How a perpetual's mark is rebuilt: spot plus the time-weighted average of
 /// perp less spot over `window`, held within `lower_ratio` to `upper_ratio` of
 /// spot. `perp_price` names the perp price the observations hold, as the caller
-/// states it; it is reported back and never interpreted.
+/// states it; it is reported back and never interpreted. With `max_gap` set, an
+/// observation that stood longer than that before the next one, or the mark time,
+/// refuses the mark.
 #[pyclass(name = "MarkProfile", module = "helixio.risk", frozen, from_py_object)]
 #[derive(Clone)]
 pub struct PyMarkProfile(helixrs::MarkProfile);
@@ -167,13 +235,20 @@ impl PyMarkProfile {
     }
 
     #[new]
-    #[pyo3(signature = (*, perp_price, window, lower_ratio, upper_ratio))]
-    fn new(perp_price: String, window: SignedDuration, lower_ratio: f64, upper_ratio: f64) -> Self {
+    #[pyo3(signature = (*, perp_price, window, lower_ratio, upper_ratio, max_gap=None))]
+    fn new(
+        perp_price: String,
+        window: SignedDuration,
+        lower_ratio: f64,
+        upper_ratio: f64,
+        max_gap: Option<SignedDuration>,
+    ) -> Self {
         Self(helixrs::MarkProfile {
             perp_price,
             window,
             lower_ratio,
             upper_ratio,
+            max_gap,
         })
     }
 
@@ -181,6 +256,31 @@ impl PyMarkProfile {
     #[getter]
     fn perp_price(&self) -> String {
         self.0.perp_price.clone()
+    }
+
+    /// The length of the window the premium is averaged over.
+    #[getter]
+    fn window(&self) -> SignedDuration {
+        self.0.window
+    }
+
+    /// The lowest mark, as a fraction of spot.
+    #[getter]
+    fn lower_ratio(&self) -> f64 {
+        self.0.lower_ratio
+    }
+
+    /// The highest mark, as a fraction of spot.
+    #[getter]
+    fn upper_ratio(&self) -> f64 {
+        self.0.upper_ratio
+    }
+
+    /// The longest an observation may stand before the next one, or the mark
+    /// time; `None` takes the observations as they are.
+    #[getter]
+    fn max_gap(&self) -> Option<SignedDuration> {
+        self.0.max_gap
     }
 }
 
@@ -207,6 +307,24 @@ impl PyMarkObservation {
     #[new]
     fn new(time: Timestamp, perp: f64, spot: f64) -> Self {
         Self(helixrs::MarkObservation { time, perp, spot })
+    }
+
+    /// When they were observed.
+    #[getter]
+    fn time(&self) -> Timestamp {
+        self.0.time
+    }
+
+    /// The perpetual's price, of the kind the profile names.
+    #[getter]
+    fn perp(&self) -> f64 {
+        self.0.perp
+    }
+
+    /// The underlying's spot price.
+    #[getter]
+    fn spot(&self) -> f64 {
+        self.0.spot
     }
 }
 
@@ -317,8 +435,9 @@ impl PyMarkComparison {
 /// The mark at `at`, from the observations in force over its window.
 ///
 /// Raises `ValueError` for an invalid profile or observation, duplicate
-/// observation times, no observation in force at `at`, or none in force at the
-/// window's start.
+/// observation times, no observation in force at `at`, none in force at the
+/// window's start, or an observation standing longer than the profile's
+/// `max_gap`.
 #[pyfunction]
 #[pyo3(signature = (observations, at, profile))]
 pub(crate) fn reconstruct_mark(

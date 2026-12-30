@@ -1,5 +1,5 @@
 """Impact prices from an order book, and a perpetual's mark rebuilt from its
-observations, in five steps.
+observations, in six steps.
 
 What it is
     The impact bid and ask of a synthetic book over a set notional, and the mark
@@ -8,8 +8,9 @@ What it is
 
 Convention
     Each observation holds from its time until the next one. A window includes its
-    start and excludes its end. A notional is either an amount of the quote asset
-    or a size in contracts, and the notional's unit is part of its type.
+    start and excludes its end. A quote notional states the multiplier, the units
+    of the underlying per contract, so a level is worth price × quantity ×
+    multiplier of the quote asset. A contract notional needs no multiplier.
 
 What it shows
     1. impact prices over a contract size and a quote amount, and a side too
@@ -18,15 +19,17 @@ What it shows
     3. a mark averaged over uneven intervals;
     4. the upper and the lower band edge, each hit and flagged;
     5. rebuilt marks compared with a reference series, where a time with no mark
-       is reported with its reason.
+       is reported with its reason;
+    6. the impact prices as a perpetual's premium in its valuation.
 
 Limitations
-    The books, prices and reference marks are synthetic. Derive's pages give the
-    30-minute window, the 94% to 106% band and an impact notional of 4000, read on
-    30 December 2026, but do not say which perp price the premium uses or whether
-    the notional is quote or contracts. The perp price stays unresolved here, and
-    step 1 shows both notional units side by side, and does not choose one for
-    Derive's notional.
+    The books, prices and reference marks are synthetic. Derive's public pages,
+    docs.derive.xyz/perpetuals, docs.derive.xyz/perp-funding and
+    docs.derive.xyz/supported-products, read on 30 December 2026, give the
+    30-minute window, the 94% to 106% band and an impact notional of 4000, but do
+    not say which perp price the premium uses or whether the notional is quote or
+    contracts. The perp price stays unresolved here, and step 1 shows both notional
+    units side by side without choosing one for Derive's notional.
 
 Run (from examples/python)
     python -m workflows.reconstruct_perpetual_marks
@@ -35,7 +38,7 @@ Run (from examples/python)
 
 import datetime as dt
 
-from helixio import risk
+from helixio import products, risk
 
 T0 = dt.datetime(2026, 12, 30, tzinfo=dt.timezone.utc)
 
@@ -52,7 +55,7 @@ book = risk.OrderBook(
 )
 by_contracts = risk.impact_prices(book, risk.ImpactNotional.contracts(3.0))
 print(f"3 contracts: impact bid {by_contracts.impact_bid:.4f}, impact ask {by_contracts.impact_ask:.4f}")
-by_quote = risk.impact_prices(book, risk.ImpactNotional.quote(300.0))
+by_quote = risk.impact_prices(book, risk.ImpactNotional.quote(300.0, multiplier=1.0))
 print(f"300 quote: impact bid {by_quote.impact_bid:.4f}, impact ask {by_quote.impact_ask:.4f}")
 try:
     risk.impact_prices(book, risk.ImpactNotional.contracts(10.0))
@@ -93,3 +96,15 @@ for (minute, _), row in zip(references, rows):
         print(f"{minute} min: no mark, {row.reason}")
     else:
         print(f"{minute} min: difference {row.difference:.4f}")
+
+# --- 6. The impact prices in a valuation -----------------------------------------
+ledger = risk.PerpetualLedger(products.LinearPerpetual("BTC", quote="USDC", settlement="USDC"), T0)
+reading = risk.PerpetualPrices(
+    T0,
+    index=99.0,
+    spot=99.0,
+    impact_bid=by_contracts.impact_bid,
+    impact_ask=by_contracts.impact_ask,
+)
+valued = risk.value_perpetual(ledger, reading, funding_hours=8.0, max_price_age=dt.timedelta(0))
+print(f"premium at spot 99: {valued.premium:.6f}")

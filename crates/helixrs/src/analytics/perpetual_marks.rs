@@ -70,21 +70,34 @@ pub struct OrderBook {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ImpactNotional {
     /// An amount of the quote asset to sell into the bids or buy from the asks.
-    Quote(f64),
-    /// A size in contracts of the underlying.
+    ///
+    /// Each contract is `multiplier` units of the underlying, as a linear
+    /// perpetual's is, so a level is worth `price × quantity × multiplier` of the
+    /// quote asset. The average price is per unit of the underlying.
+    Quote {
+        /// The amount of the quote asset.
+        amount: f64,
+        /// Units of the underlying per contract.
+        multiplier: f64,
+    },
+    /// A size in contracts of the underlying. The average price is per unit of
+    /// the underlying, so no multiplier is needed.
+    //
+    // Limitation: inverse and quanto contracts, whose quote value does not follow
+    // price × quantity × multiplier, are not covered by either variant.
     Contracts(f64),
 }
 
 impl ImpactNotional {
     fn amount(self) -> f64 {
         match self {
-            Self::Quote(amount) | Self::Contracts(amount) => amount,
+            Self::Quote { amount, .. } | Self::Contracts(amount) => amount,
         }
     }
 
     fn unit(self) -> &'static str {
         match self {
-            Self::Quote(_) => "quote",
+            Self::Quote { .. } => "quote",
             Self::Contracts(_) => "contracts",
         }
     }
@@ -115,6 +128,10 @@ pub struct MarkProfile {
     pub lower_ratio: f64,
     /// The highest mark, as a fraction of spot.
     pub upper_ratio: f64,
+    /// The longest an observation may stand before the next one, or before the
+    /// mark time for the last. `None` takes the observations as they are, which
+    /// suits a series that records changes only.
+    pub max_gap: Option<SignedDuration>,
 }
 
 /// A perp and spot price observed together.
@@ -230,6 +247,16 @@ pub enum MarkError {
         /// The earliest observation given, if there is one.
         earliest: Option<Timestamp>,
     },
+    /// An observation the mark uses stood longer than `max_gap` before the next
+    /// one, or before the mark time for the last.
+    Gap {
+        /// When the observation was made.
+        from: Timestamp,
+        /// When it stopped being the price: the next observation, or the mark time.
+        to: Timestamp,
+        /// The longest gap the profile allows.
+        max_gap: SignedDuration,
+    },
 }
 
 impl fmt::Display for MarkError {
@@ -257,6 +284,10 @@ impl fmt::Display for MarkError {
             Self::NoObservation { at } => {
                 write!(f, "no observation is in force at {at}")
             }
+            Self::Gap { from, to, max_gap } => write!(
+                f,
+                "no observation between {from} and {to}, a gap longer than {max_gap:#} allowed"
+            ),
             Self::InsufficientHistory {
                 window_start,
                 earliest,
@@ -292,13 +323,13 @@ fn average_fill(
     side: BookSide,
 ) -> Result<f64, MarkError> {
     let wanted = notional.amount();
-    let available: f64 = levels
-        .iter()
-        .map(|level| match notional {
-            ImpactNotional::Quote(_) => level.price * level.quantity,
+    // Summed from +0.0: an empty side must read 0, not -0.
+    let available = levels.iter().fold(0.0, |sum, level| {
+        sum + match notional {
+            ImpactNotional::Quote { multiplier, .. } => level.price * level.quantity * multiplier,
             ImpactNotional::Contracts(_) => level.quantity,
-        })
-        .sum();
+        }
+    });
     if available < wanted {
         return Err(MarkError::InsufficientDepth {
             side,
@@ -314,9 +345,9 @@ fn average_fill(
             break;
         }
         let (take_quote, take_contracts) = match notional {
-            ImpactNotional::Quote(_) => {
-                let take = (level.price * level.quantity).min(remaining);
-                (take, take / level.price)
+            ImpactNotional::Quote { multiplier, .. } => {
+                let take = (level.price * level.quantity * multiplier).min(remaining);
+                (take, take / (level.price * multiplier))
             }
             ImpactNotional::Contracts(_) => {
                 let take = level.quantity.min(remaining);
@@ -326,12 +357,12 @@ fn average_fill(
         quote += take_quote;
         contracts += take_contracts;
         remaining -= match notional {
-            ImpactNotional::Quote(_) => take_quote,
+            ImpactNotional::Quote { .. } => take_quote,
             ImpactNotional::Contracts(_) => take_contracts,
         };
     }
     Ok(match notional {
-        ImpactNotional::Quote(_) => wanted / contracts,
+        ImpactNotional::Quote { multiplier, amount } => amount / (contracts * multiplier),
         ImpactNotional::Contracts(_) => quote / wanted,
     })
 }
@@ -347,6 +378,9 @@ pub fn impact_prices(
     notional: ImpactNotional,
 ) -> Result<ImpactPrices, MarkError> {
     positive("notional", notional.amount())?;
+    if let ImpactNotional::Quote { multiplier, .. } = notional {
+        positive("multiplier", multiplier)?;
+    }
     for level in book.bids.iter().chain(&book.asks) {
         positive("price", level.price)?;
         positive("quantity", level.quantity)?;
@@ -381,6 +415,11 @@ impl MarkProfile {
         if !self.window.is_positive() {
             return Err(MarkError::InvalidProfile {
                 reason: "window is not positive",
+            });
+        }
+        if self.max_gap.is_some_and(|gap| !gap.is_positive()) {
+            return Err(MarkError::InvalidProfile {
+                reason: "max_gap is not positive",
             });
         }
         positive("lower_ratio", self.lower_ratio)?;
@@ -419,19 +458,30 @@ fn rebuild(
         .map_err(|_| MarkError::InvalidProfile {
             reason: "the window reaches past the range of timestamps",
         })?;
-    let current = series
+    let current_index = series
         .iter()
-        .rev()
-        .find(|observation| observation.time <= at)
+        .rposition(|observation| observation.time <= at)
         .ok_or(MarkError::NoObservation { at })?;
-    let opening = series
+    let opening_index = series
         .iter()
-        .rev()
-        .find(|observation| observation.time <= start)
+        .rposition(|observation| observation.time <= start)
         .ok_or(MarkError::InsufficientHistory {
             window_start: start,
             earliest: series.first().map(|observation| observation.time),
         })?;
+    let current = series[current_index];
+    let opening = series[opening_index];
+    if let Some(max_gap) = profile.max_gap {
+        // Each observation the mark uses, from the one in force at the window's
+        // start to the current one, must hold no longer than `max_gap`.
+        for index in opening_index..=current_index {
+            let from = series[index].time;
+            let to = series.get(index + 1).map_or(at, |next| next.time.min(at));
+            if to.duration_since(from) > max_gap {
+                return Err(MarkError::Gap { from, to, max_gap });
+            }
+        }
+    }
     let mut held = opening;
     let mut since = start;
     let mut weighted = 0.0;
@@ -440,7 +490,7 @@ fn rebuild(
         .filter(|observation| observation.time > start && observation.time < at)
     {
         weighted += held.premium() * observation.time.duration_since(since).as_secs_f64();
-        held = observation;
+        held = *observation;
         since = observation.time;
     }
     weighted += held.premium() * at.duration_since(since).as_secs_f64();

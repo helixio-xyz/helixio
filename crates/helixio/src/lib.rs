@@ -288,6 +288,17 @@ fn register_listed(m: &Bound<'_, PyModule>) -> PyResult<()> {
         function liquidation::partial_closeout;
         class swap_credit::PySwapCreditAdjustments;
         function swap_credit::swap_credit_adjustments;
+        class perpetual_marks::PyBookLevel;
+        class perpetual_marks::PyOrderBook;
+        class perpetual_marks::PyImpactNotional;
+        class perpetual_marks::PyImpactPrices;
+        function perpetual_marks::impact_prices;
+        class perpetual_marks::PyMarkProfile;
+        class perpetual_marks::PyMarkObservation;
+        class perpetual_marks::PyReconstructedMark;
+        class perpetual_marks::PyMarkComparison;
+        function perpetual_marks::reconstruct_mark;
+        function perpetual_marks::reconcile_marks;
     }
     Ok(())
 }
@@ -450,17 +461,6 @@ fn helixio_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<perpetual_report::PyStatementLine>()?;
     m.add_class::<perpetual_report::PySubaccountReconciliation>()?;
     m.add_function(wrap_pyfunction!(perpetual_report::reconcile_subaccount, m)?)?;
-    m.add_class::<perpetual_marks::PyBookLevel>()?;
-    m.add_class::<perpetual_marks::PyOrderBook>()?;
-    m.add_class::<perpetual_marks::PyImpactNotional>()?;
-    m.add_class::<perpetual_marks::PyImpactPrices>()?;
-    m.add_function(wrap_pyfunction!(perpetual_marks::impact_prices, m)?)?;
-    m.add_class::<perpetual_marks::PyMarkProfile>()?;
-    m.add_class::<perpetual_marks::PyMarkObservation>()?;
-    m.add_class::<perpetual_marks::PyReconstructedMark>()?;
-    m.add_class::<perpetual_marks::PyMarkComparison>()?;
-    m.add_function(wrap_pyfunction!(perpetual_marks::reconstruct_mark, m)?)?;
-    m.add_function(wrap_pyfunction!(perpetual_marks::reconcile_marks, m)?)?;
     m.add_class::<delta_hedge::PyPackageLeg>()?;
     m.add_class::<delta_hedge::PyOptionPackage>()?;
     m.add_class::<delta_hedge::PyLegExecution>()?;
