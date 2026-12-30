@@ -55,6 +55,7 @@ mod named_results;
 mod perpetual_contract;
 mod perpetual_definition;
 mod perpetual_ledger;
+mod perpetual_marks;
 mod perpetual_report;
 mod pickling;
 mod pnl;
@@ -304,6 +305,17 @@ fn register_listed(m: &Bound<'_, PyModule>) -> PyResult<()> {
         function liquidation::partial_closeout;
         class swap_credit::PySwapCreditAdjustments;
         function swap_credit::swap_credit_adjustments;
+        class perpetual_marks::PyBookLevel;
+        class perpetual_marks::PyOrderBook;
+        class perpetual_marks::PyImpactNotional;
+        class perpetual_marks::PyImpactPrices;
+        function perpetual_marks::impact_prices;
+        class perpetual_marks::PyMarkProfile;
+        class perpetual_marks::PyMarkObservation;
+        class perpetual_marks::PyReconstructedMark;
+        class perpetual_marks::PyMarkComparison;
+        function perpetual_marks::reconstruct_mark;
+        function perpetual_marks::reconcile_marks;
     }
     Ok(())
 }
