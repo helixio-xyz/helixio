@@ -237,3 +237,83 @@ fn grid_implicit_local_coefficients_and_instability() {
     );
     assert!(march(1., 8, Scheme::Damped, &[0.7, 0.2], |_, _, _, _| Ok(())).is_err());
 }
+
+#[test]
+fn monthly_barrier_convergence() {
+    let dates: Vec<_> = (11..=12)
+        .map(|m| d(2014, m, 8))
+        .chain((1..=10).map(|m| d(2015, m, 8)))
+        .collect();
+    let o = helixrs::AnyInstrument::from(
+        EquityOption::new(NAME, usd(), OptionKind::Call, 100., d(2015, 10, 8), 1.)
+            .unwrap()
+            .with_barrier(BarrierKind::DownOut, 90., 0.)
+            .unwrap(),
+    );
+    // Backward Gaussian quadrature of discounted continuation on log(S/100).
+    // Split at strike, integrate over [ln(0.9),0] and [0,2] at each date.
+    // Normal increments have mean .03 dt and variance .04 dt, Act/365F.
+    // 80 and 128 Gauss-Legendre nodes per segment agree to eight decimals.
+    let rows = o
+        .grid_prices(
+            &market(0.05, 0.2),
+            &[64, 128, 256, 512, 1024],
+            &[],
+            &dates,
+            Some(9.57233671),
+        )
+        .unwrap();
+    println!("monthly {rows:?}");
+    assert!(rows[1..].iter().all(|r| r.order.unwrap() > 1.6));
+    assert!(rows.iter().all(|r| !r.warning));
+    assert!(rows[4].error.unwrap().abs() < 0.0003);
+    let call = EquityOption::new(NAME, usd(), OptionKind::Call, 100., d(2015, 10, 8), 1.).unwrap();
+    let knock_in = helixrs::AnyInstrument::from(
+        call.clone()
+            .with_barrier(BarrierKind::DownIn, 90., 0.)
+            .unwrap(),
+    );
+    let vanilla = helixrs::AnyInstrument::from(call);
+    let m = market(0.05, 0.2);
+    let plain = vanilla.grid_prices(&m, &[128], &[], &[], None).unwrap();
+    let inside = knock_in.grid_prices(&m, &[128], &[], &dates, None).unwrap();
+    assert!((plain[0].price - inside[0].price - rows[1].price).abs() < 1e-12);
+}
+
+#[test]
+fn adaptive_domain_and_resolution() {
+    for (vol, n) in [(0.05, 32), (0.02, 64)] {
+        let put = helixrs::AnyInstrument::from(
+            EquityOption::new(NAME, usd(), OptionKind::Put, 100., d(2015, 10, 8), 1.).unwrap(),
+        );
+        assert!(
+            put.grid_prices(&market(0.05, vol), &[n], &[], &[], None)
+                .unwrap()[0]
+                .warning
+        );
+    }
+    for (vol, year) in [(0.8, 2015), (1., 2015), (0.4, 2017)] {
+        let m = market(0.05, vol);
+        let call = helixrs::AnyInstrument::from(
+            EquityOption::new(NAME, usd(), OptionKind::Call, 100., d(year, 10, 8), 1.).unwrap(),
+        );
+        let rows = call
+            .grid_prices(&m, &[512, 1024], &[], &[], Some(call.npv(&m).unwrap()))
+            .unwrap();
+        println!("high vol {vol} {rows:?}");
+        assert!(rows[1].order.unwrap() > 1.7);
+        assert!(rows[1].error.unwrap().abs() < 0.002);
+    }
+}
+
+#[test]
+fn stiff_undamped_line_warns_on_reversals() {
+    let mut line = Line::new();
+    let mut v = [0., 1., 0.];
+    for i in 0..3 {
+        let warning = line
+            .advance(&[0., 1., 2.], &mut v, 1., 0.5, [0., 0.], |_| (100., 0., 0.))
+            .unwrap();
+        assert_eq!(warning, i == 2);
+    }
+}

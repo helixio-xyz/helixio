@@ -74,6 +74,8 @@ pub enum Scheme {
     Implicit,
     /// Two implicit half steps after expiry and each event, then trapezoidal.
     Damped,
+    /// Two pairs of implicit half steps for jumps in the value itself.
+    DampedJump,
 }
 
 /// Subdivide each event interval. The callback receives elapsed end time,
@@ -119,11 +121,13 @@ pub fn march(
             let last = event.filter(|_| i == count);
             match scheme {
                 Scheme::Implicit => step(time, dt, 1., last)?,
-                Scheme::Damped if i == 1 => {
-                    step(start + dt * 0.5, dt * 0.5, 1., None)?;
+                Scheme::Damped | Scheme::DampedJump
+                    if i == 1 || (matches!(scheme, Scheme::DampedJump) && i == 2) =>
+                {
+                    step(time - dt * 0.5, dt * 0.5, 1., None)?;
                     step(time, dt * 0.5, 1., last)?;
                 }
-                Scheme::Damped => step(time, dt, 0.5, last)?,
+                Scheme::Damped | Scheme::DampedJump => step(time, dt, 0.5, last)?,
             }
         }
         start = end;
@@ -193,7 +197,7 @@ impl<R: Scalar> Line<R> {
 
     /// Advance a line with endpoint values at the new time and a callback
     /// returning instantaneous (variance, drift, discount rate) at each state.
-    /// Returns a warning for loss of diagonal dominance or alternating increments.
+    /// Returns a warning for a nonpositive 1 + rate × h × theta or alternating increments.
     /// # Errors
     /// Invalid axes, coefficients, time weights or singular steps.
     pub fn advance(
@@ -225,10 +229,11 @@ impl<R: Scalar> Line<R> {
             (self.upper[i], self.rhs[i]) =
                 a.eliminate(w, self.upper[i - 1], self.rhs[i - 1], value)?;
         }
+        let scale = amplitude(v);
         for i in (1..n).rev() {
             self.rhs[i] = self.rhs[i] + self.upper[i] * self.rhs[i + 1];
             let delta = self.rhs[i].value() - v[i].value();
-            warn |= alternating(&mut self.previous[i], delta, v[i].value());
+            warn |= alternating(&mut self.previous[i], delta, scale);
         }
         if self.rhs.iter().any(|z| !z.value().is_finite()) {
             return Err("nonfinite line result");
@@ -247,13 +252,18 @@ impl<R> Default for Line<R> {
     }
 }
 
-fn alternating(history: &mut [f64; 2], delta: f64, value: f64) -> bool {
+fn amplitude<R: Scalar>(v: &[R]) -> f64 {
+    v.iter().map(|p| p.value().abs()).fold(0., f64::max)
+}
+
+// Ignore reversals below one part per million of the solution amplitude.
+fn alternating(history: &mut [f64; 2], delta: f64, scale: f64) -> bool {
     let [older, previous] = *history;
     *history = [previous, delta];
     older * previous < 0.
         && delta * previous < 0.
         && delta.abs() > 0.8 * previous.abs()
-        && delta.abs() > 1e-8 * (1. + value.abs())
+        && delta.abs() > 1e-6 * scale
 }
 
 /// Local generator for two factors. Variances and covariance are per year.
@@ -374,13 +384,14 @@ pub fn advance_plane<R: Scalar>(
         }
     }
     solve(&mut predictor)?;
+    let scale = amplitude(v);
     previous.resize(v.len(), [0.; 2]);
     for (k, &value) in predictor.iter().enumerate() {
         if !value.value().is_finite() {
             return Err("nonfinite plane result");
         }
         let delta = value.value() - v[k].value();
-        warn |= alternating(&mut previous[k], delta, v[k].value());
+        warn |= alternating(&mut previous[k], delta, scale);
     }
     v.copy_from_slice(&predictor);
     Ok(warn)

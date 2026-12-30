@@ -179,6 +179,8 @@ impl<R: Scalar> Contract<'_, R> {
             .iter()
             .map(|&d| (ordinal(d), Event::Observe))
             .collect();
+        events.sort_by_key(|e| e.0);
+        events.dedup_by_key(|e| e.0);
         if let Some(c) = &self.option.carry {
             events.extend(
                 c.dividends
@@ -189,22 +191,31 @@ impl<R: Scalar> Contract<'_, R> {
         }
         events.extend(self.exercise.iter().map(|&d| (ordinal(d), Event::Exercise)));
         events.sort_by_key(|e| std::cmp::Reverse(e.0));
-        let dates: Vec<_> = events
-            .iter()
-            .map(|e| self.t * (f64::from(end - e.0) / f64::from(end - start)))
-            .collect();
+        let time = |e: &(i32, Event)| self.t * (f64::from(end - e.0) / f64::from(end - start));
+        let dates: Vec<_> = events.iter().map(time).collect();
         let n = u32::try_from(n).map_err(|_| "grid too large")?;
-        let solve = |killed, net| self.solve(n, adaptive, killed, net, &events, &dates);
+
         if self
             .option
             .barrier
             .is_some_and(|b| matches!(b.kind, BarrierKind::DownIn | BarrierKind::UpIn))
         {
-            let (plain, a) = solve(false, false)?;
-            let (out, b) = solve(true, true)?;
+            let (out, b) = self.solve(n, adaptive, true, true, &events, &dates)?;
+            // The vanilla leg has no observations. Keep its time grid identical
+            // to a separately priced vanilla, including any cash events.
+            events.retain(|e| !matches!(e.1, Event::Observe));
+            let cash_dates: Vec<_> = events.iter().map(time).collect();
+            let (plain, a) = self.solve(n, adaptive, false, false, &events, &cash_dates)?;
             Ok((plain - out, a || b))
         } else {
-            solve(self.option.barrier.is_some(), false)
+            self.solve(
+                n,
+                adaptive,
+                self.option.barrier.is_some(),
+                false,
+                &events,
+                &dates,
+            )
         }
     }
 
@@ -229,7 +240,17 @@ impl<R: Scalar> Contract<'_, R> {
             },
             |b| b.level,
         );
-        if self.spot.value() <= low || self.spot.value() >= high {
+        // Keep the legacy width near the strike while extending the tail
+        // to four standard deviations under the stock measure.
+        let width = (high - low) / 10.;
+        let high = if adaptive && !up {
+            let sd = self.vol.value() * self.t.sqrt();
+            let carry = self.rate.value() - o.carry.as_ref().map_or(0., |c| c.yield_rate);
+            high.max(self.spot.value() * (carry * self.t + 0.5 * sd * sd + 4. * sd).exp())
+        } else {
+            high
+        };
+        if !self.spot.value().is_finite() || self.spot.value() <= low || self.spot.value() >= high {
             return Err("spot outside live domain");
         }
 
@@ -239,7 +260,7 @@ impl<R: Scalar> Contract<'_, R> {
             } else {
                 self.spot.value()
             };
-            fd::axis(low, high, focus, (high - low) / 10., count)?
+            fd::axis(low, high, focus, width, count)?
         } else {
             (0..=count)
                 .map(|i| low + f64::from(i) * ((high - low) / f64::from(count)))
@@ -280,11 +301,19 @@ impl<R: Scalar> Contract<'_, R> {
             v[n] = hit;
         }
         let mut line = Line::new();
-        let mut warning = false;
+        // Require at least two cells per diffusion standard deviation at spot.
+        let spot = self.spot.value();
+        let j = x.partition_point(|&s| s < spot);
+        let right = *x.get(j).ok_or("spot outside grid")?;
+        let mut warning = 2. * (right - x[j - 1]) > spot * self.vol.value() * self.t.sqrt();
         fd::march(
             self.t,
             count,
-            Scheme::Damped,
+            if !killed || self.monitor.is_empty() {
+                Scheme::Damped
+            } else {
+                Scheme::DampedJump
+            },
             dates,
             |_, h, theta, index| {
                 if h > 0. {
@@ -321,17 +350,9 @@ impl<R: Scalar> Contract<'_, R> {
                             v[n] = hit;
                         }
                     }
-                    Some(Event::Observe) if killed => {
+                    Some(Event::Observe) => {
                         if let Some(b) = barrier {
-                            for (&s, p) in x.iter().zip(&mut v) {
-                                if if b.kind.is_down() {
-                                    s <= b.level
-                                } else {
-                                    s >= b.level
-                                } {
-                                    *p = hit;
-                                }
-                            }
+                            observe(&x, &mut v, b, hit);
                         }
                     }
                     _ => {}
@@ -348,6 +369,33 @@ impl<R: Scalar> Contract<'_, R> {
             },
         )?;
         Ok((interpolate(&x, &v, self.spot)?, warning))
+    }
+}
+
+// Average the knock-out indicator against each piecewise-linear basis
+// function. Integrating the triangular areas on both sides of the barrier
+// avoids rounding the observation level to a node.
+fn observe<R: Scalar>(x: &[f64], v: &mut [R], barrier: crate::Barrier, hit: R) {
+    let b = barrier.level;
+    for (i, p) in v.iter_mut().enumerate() {
+        let s = x[i];
+        let left = if i == 0 { s } else { x[i - 1] };
+        let right = x.get(i + 1).copied().unwrap_or(s);
+        let below = if b <= left {
+            0.
+        } else if b >= right {
+            1.
+        } else if b < s {
+            (b - left).powi(2) / ((s - left) * (right - left))
+        } else {
+            1. - (right - b).powi(2) / ((right - s) * (right - left))
+        };
+        let killed = if barrier.kind.is_down() {
+            below
+        } else {
+            1. - below
+        };
+        *p = *p * (1. - killed) + hit * killed;
     }
 }
 
@@ -379,7 +427,11 @@ fn exchange(
         rate: 0.,
     };
     let mut previous = vec![];
-    let mut warning = false;
+    // The kink diffuses in the log ratio direction, which narrows
+    // as correlation increases.
+    let mid = x.len() / 2;
+    let spread_sd = ((variance[0] + variance[1] - 2. * factors.covariance) * t).sqrt();
+    let mut warning = 2. * (x[mid] - x[mid - 1]) > spread_sd;
     fd::march(t, n, Scheme::Damped, &[], |_, h, theta, _| {
         warning |= fd::advance_plane(
             &x,
