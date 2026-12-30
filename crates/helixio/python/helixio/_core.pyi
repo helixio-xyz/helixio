@@ -2760,6 +2760,16 @@ class Instrument:
         """
     def optionlet_greeks(self, market: MarketContext) -> list[dict[str, float | str]]:
         """Unpaid optionlet price, delta, gamma and vega with ISO fixing, forward, weight and vol."""
+    def grid_prices(
+        self, market: MarketContext, intervals: list[int], *,
+        exercise: list[datetime.date] | None = None, monitor: list[datetime.date] | None = None,
+        reference: float | None = None,
+    ) -> list[dict[str, float | int | bool | None]]:
+        """Equity or exchange option premiums on increasing grids. Each row
+        contains intervals, price, warning, signed error and observed order.
+        Pass Bermudan exercise dates on a European vanilla or discrete monitoring
+        dates on a barrier. Empty monitoring means continuous. Error and order
+        need a signed reference premium. Undefined entries are None."""
     def implied_vol(
         self,
         market: MarketContext,

@@ -191,3 +191,29 @@ fn margrabe_against_independent_box_muller() {
     println!("Margrabe {analytic}, MC {mean}, SE {se}");
     assert!((mean - analytic).abs() < se);
 }
+
+#[test]
+fn grid_exchange_convergence() {
+    for rho in [0., 0.5, 0.9] {
+        let o = option(
+            P::Exchange,
+            0.,
+            vec![asset("A", 1., 0.2), asset("B", 1., 0.25)],
+            rho,
+        )
+        .unwrap();
+        let m = market(100.);
+        let reference = o.npv(&m).unwrap();
+        if rho == 0.9 {
+            assert!(o.grid_prices(&m, &[32], &[], &[], None).unwrap()[0].warning);
+            continue;
+        }
+        let rows = o
+            .grid_prices(&m, &[32, 64, 128], &[], &[], Some(reference))
+            .unwrap();
+        println!("rho {rho} reference {reference} {rows:?}");
+        assert!(rows[1..].iter().all(|r| r.order.unwrap() > 1.7));
+        assert!(rows.iter().all(|r| !r.warning));
+        assert!(rows[2].error.unwrap().abs() < if rho == 0. { 0.008 } else { 0.0015 });
+    }
+}

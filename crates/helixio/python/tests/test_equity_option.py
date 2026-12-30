@@ -125,3 +125,18 @@ def test_an_american_put_is_worth_more_than_the_european() -> None:
             "ACME", "USD", strike=100.0, expiry=EXPIRY, kind="put", exercise="american",
             barrier=80.0, barrier_kind="down_out",
         )
+
+
+def test_grid_prices_and_bermudan_dates():
+    m = market()
+    put = option("put")
+    ref = put.npv(m)
+    rows = put.grid_prices(m, [4, 128, 256], reference=ref)
+    assert rows[0]["warning"] and rows[0]["order"] is None
+    assert rows[-1]["price"] == pytest.approx(ref, abs=0.01)
+    assert rows[-1]["error"] == pytest.approx(rows[-1]["price"] - ref)
+    assert rows[-1]["order"] > 0
+    early = put.grid_prices(m, [256], exercise=[D(2014, 12, 2)])
+    assert early[0]["price"] > rows[-1]["price"]
+    with pytest.raises(hlx.PricingError):
+        put.grid_prices(m, [32, 16])

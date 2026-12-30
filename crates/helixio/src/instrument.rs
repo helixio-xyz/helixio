@@ -618,6 +618,43 @@ impl PyInstrument {
             .collect()
     }
 
+    /// Grid prices for equity and exchange options. Exercise and monitoring
+    /// dates are optional. Reference is a signed premium in the same currency.
+    #[pyo3(signature=(market, intervals, *, exercise=None, monitor=None, reference=None))]
+    pub(crate) fn grid_prices(
+        &self,
+        py: Python<'_>,
+        market: &PyMarket,
+        intervals: Vec<u32>,
+        exercise: Option<Vec<Date>>,
+        monitor: Option<Vec<Date>>,
+        reference: Option<f64>,
+    ) -> PyResult<Vec<Py<pyo3::types::PyDict>>> {
+        let (instrument, core) = (&self.inner, &market.inner);
+        let rows = py
+            .detach(|| {
+                instrument.grid_prices(
+                    core,
+                    &intervals,
+                    exercise.as_deref().unwrap_or_default(),
+                    monitor.as_deref().unwrap_or_default(),
+                    reference,
+                )
+            })
+            .map_err(err)?;
+        rows.into_iter()
+            .map(|r| {
+                let row = pyo3::types::PyDict::new(py);
+                row.set_item("intervals", r.intervals)?;
+                row.set_item("price", r.price)?;
+                row.set_item("warning", r.warning)?;
+                row.set_item("error", r.error)?;
+                row.set_item("order", r.order)?;
+                Ok(row.unbind())
+            })
+            .collect()
+    }
+
     /// The one flat volatility under which this option or straddle, priced at
     /// it, is worth `premium` — or, with none given, its own value against
     /// `market`. A European barrier with selectable solver bounds, an FX option,

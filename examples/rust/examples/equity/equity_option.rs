@@ -181,6 +181,12 @@ fn american(market: &MarketContext, usd: Currency, call: f64, put: f64) -> Resul
         "deep American put at 120: {deep:.2}, intrinsic {:.2}",
         SHARES * (120.0 - SPOT)
     );
+    // Explicit finite differences leave the default American approximation intact.
+    let instrument = AnyInstrument::from(option(usd, OptionKind::Put, SHARES)?.american()?);
+    for row in instrument.grid_prices(market, &[64, 128, 256], &[], &[], None)? {
+        println!("American grid {} price {:.4}", row.intervals, row.price);
+        assert!(row.price > put);
+    }
     assert!(american_put > put);
     assert!((american_call - call).abs() < f64::EPSILON * call);
     assert!((deep - SHARES * (120.0 - SPOT)).abs() < 1e-6);
