@@ -94,7 +94,7 @@ impl PyStandardMarketRules {
     from_py_object
 )]
 #[derive(Clone)]
-pub struct PyCollateralRule(helixrs::CollateralRule);
+pub struct PyCollateralRule(pub(crate) helixrs::CollateralRule);
 
 #[pymethods]
 impl PyCollateralRule {
@@ -247,7 +247,7 @@ impl PyRiskUniverse {
     from_py_object
 )]
 #[derive(Clone)]
-pub struct PyCollateralBalance(helixrs::CollateralBalance);
+pub struct PyCollateralBalance(pub(crate) helixrs::CollateralBalance);
 
 #[pymethods]
 impl PyCollateralBalance {
@@ -311,7 +311,7 @@ impl PyOpenOrder {
     from_py_object
 )]
 #[derive(Clone)]
-pub struct PyStandardMarket(helixrs::StandardMarket);
+pub struct PyStandardMarket(pub(crate) helixrs::StandardMarket);
 
 #[pymethods]
 impl PyStandardMarket {
@@ -402,7 +402,7 @@ impl PyStandardMarginAccount {
 /// The standard margin of an account at one time. Both margin figures are what
 /// is left after a requirement, so they are positive while it is covered.
 #[pyclass(name = "StandardMargin", module = "helixio.risk", frozen)]
-pub struct PyStandardMargin(helixrs::StandardMargin);
+pub struct PyStandardMargin(pub(crate) helixrs::StandardMargin);
 
 #[pymethods]
 impl PyStandardMargin {

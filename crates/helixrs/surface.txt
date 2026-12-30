@@ -149,6 +149,12 @@ collapses_into  PositionMargin                        risk.PortfolioMargin      
 collapses_into  MarginContribution                    risk.PortfolioMargin                                                      # one row of records(), its fields the columns
 collapses_into  StressedPosition                      risk.MarginStress                                                         # one row of records(), its fields the columns
 collapses_into  PortfolioMarginError                  ValueError                                                                # an account, rule or stress refused, named in the message
+collapses_into  AccountContribution                   risk.AccountMargin                                                       # one row of records(), its fields the columns
+collapses_into  AccountStress                         risk.AccountMargin                                                       # its fields are the keywords of stress()
+collapses_into  MarginDetail                          risk.AccountMargin                                                       # the StandardMargin or PortfolioMargin in detail
+collapses_into  MarginMethod                          risk.AccountMargin                                                       # the code in method
+collapses_into  StressEffect                          risk.StressedAccountMargin                                               # one row of records(), its fields the columns
+collapses_into  MarginDifference                      risk.MarginComparison                                                    # one row of records(), its fields the columns
 collapses_into  MarginedAccount                       risk.liquidation_boundary                                                  # the account argument of either class, with universes for a standard one
 collapses_into  MarginFactor                          risk.LiquidationBoundary                                                   # the `factor` column of records()
 collapses_into  NoThreshold                           risk.LiquidationBoundary                                                   # the codes in reasons

@@ -37,7 +37,7 @@ impl Account {
 }
 
 /// The account alone, as the class it came in as.
-fn unwrapped(py: Python<'_>, account: helixrs::MarginedAccount) -> PyResult<Py<PyAny>> {
+pub(crate) fn unwrapped(py: Python<'_>, account: helixrs::MarginedAccount) -> PyResult<Py<PyAny>> {
     match account {
         helixrs::MarginedAccount::Standard { account, .. } => {
             PyStandardMarginAccount(account).into_py_any(py)
@@ -51,7 +51,7 @@ fn unwrapped(py: Python<'_>, account: helixrs::MarginedAccount) -> PyResult<Py<P
 /// searched too.
 #[pyclass(name = "ShockRange", module = "helixio.risk", frozen, from_py_object)]
 #[derive(Clone)]
-pub struct PyShockRange(helixrs::ShockRange);
+pub struct PyShockRange(pub(crate) helixrs::ShockRange);
 
 #[pymethods]
 impl PyShockRange {
@@ -70,7 +70,7 @@ impl PyShockRange {
 /// Where an account's maintenance margin is breached, from
 /// `liquidation_boundary`.
 #[pyclass(name = "LiquidationBoundary", module = "helixio.risk", frozen)]
-pub struct PyLiquidationBoundary(helixrs::LiquidationBoundary);
+pub struct PyLiquidationBoundary(pub(crate) helixrs::LiquidationBoundary);
 
 #[pymethods]
 impl PyLiquidationBoundary {
@@ -136,7 +136,7 @@ impl PyLiquidationBoundary {
 /// at most one.
 #[pyclass(name = "PartialClose", module = "helixio.risk", frozen, from_py_object)]
 #[derive(Clone)]
-pub struct PyPartialClose(helixrs::PartialClose);
+pub struct PyPartialClose(pub(crate) helixrs::PartialClose);
 
 #[pymethods]
 impl PyPartialClose {
@@ -160,7 +160,7 @@ impl PyPartialClose {
 
 /// An account before and after a partial closeout, from `partial_closeout`.
 #[pyclass(name = "PartialCloseout", module = "helixio.risk", frozen)]
-pub struct PyPartialCloseout(helixrs::PartialCloseout);
+pub struct PyPartialCloseout(pub(crate) helixrs::PartialCloseout);
 
 #[pymethods]
 impl PyPartialCloseout {
