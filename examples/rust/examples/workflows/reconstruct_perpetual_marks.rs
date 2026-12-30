@@ -9,8 +9,9 @@
 //! Derive's public pages, docs.derive.xyz/perpetuals, docs.derive.xyz/perp-funding
 //! and docs.derive.xyz/supported-products, read on 30 December 2026, give the
 //! 30-minute window, the 94% to 106% band and an impact notional of 4000, but do
-//! not say which perp price the premium uses or whether the notional is quote or
-//! contracts. The perp price stays unresolved here. Everything else is made up.
+//! not say which perp price the premium uses, whether the notional is quote or
+//! contracts, or whether the clamp is against index or spot. The perp price stays
+//! unresolved here. Everything else is made up.
 //!
 //! Run:  cargo run -p helixio-examples --example workflows-reconstruct_perpetual_marks
 

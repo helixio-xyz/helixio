@@ -17,9 +17,11 @@
 //! premium, perp less spot, over a window, held within a band around spot.
 //! Each observation holds from its time until the next one, and the last holds
 //! until the time the mark is read. The window starts at `at - window` and
-//! excludes `at`, as the other windows of this crate do. An observation holds
-//! across a gap, so a window is refused only when no observation is in force at
-//! its start.
+//! excludes `at`, as the other windows of this crate do. Without `max_gap` an
+//! observation holds across a gap, and a window is refused only when no
+//! observation is in force at its start. With `max_gap` set, an observation that
+//! stood longer than that before the next one, or before the mark time, is
+//! refused too.
 //!
 //! The profile names the perp price its observations hold. The library does not
 //! choose one, because the venue's documentation decides it.
@@ -521,8 +523,9 @@ fn rebuild(
 /// # Errors
 ///
 /// [`MarkError`] for an invalid profile or observation, duplicate observation
-/// times, no observation in force at `at`, or none in force at the window's
-/// start.
+/// times, no observation in force at `at`, none in force at the window's
+/// start, or an observation that stood longer than `max_gap` before the next
+/// one or before `at`.
 pub fn reconstruct_mark(
     observations: &[MarkObservation],
     at: Timestamp,
