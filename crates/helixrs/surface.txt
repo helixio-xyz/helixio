@@ -146,6 +146,18 @@ collapses_into  PositionMargin                        risk.PortfolioMargin      
 collapses_into  MarginContribution                    risk.PortfolioMargin                                                      # one row of records(), its fields the columns
 collapses_into  StressedPosition                      risk.MarginStress                                                         # one row of records(), its fields the columns
 collapses_into  PortfolioMarginError                  ValueError                                                                # an account, rule or stress refused, named in the message
+collapses_into  MarginedAccount                       risk.liquidation_boundary                                                  # the account argument of either class, with universes for a standard one
+collapses_into  MarginFactor                          risk.LiquidationBoundary                                                   # the `factor` column of records()
+collapses_into  NoThreshold                           risk.LiquidationBoundary                                                   # the codes in reasons
+collapses_into  FactorBreach                          risk.LiquidationBoundary                                                   # one row of factor_records()
+collapses_into  BreachCrossing                        risk.LiquidationBoundary                                                   # one row of records()
+collapses_into  SurfacePoint                          risk.LiquidationBoundary                                                   # the rows of surface_records() at one move of volatility and collateral
+collapses_into  MarginShock                           risk.shock_margin_account                                                  # its fields are the verb's keywords
+collapses_into  ShockScope                            risk.shock_margin_account                                                  # the underlying and tracking keywords
+collapses_into  ShockRanges                           risk.liquidation_boundary                                                  # its fields are the verb's keywords
+collapses_into  CloseoutTerms                         risk.partial_closeout                                                      # its fields are the verb's keywords
+collapses_into  ClosedPosition                        risk.PartialCloseout                                                       # one row of records(), its fields the columns
+collapses_into  CloseoutOutcome                       risk.PartialCloseout                                                       # the code outcome() gives
 collapses_into  StandardContribution                  risk.StandardMargin                                                       # one row of records(), its fields the columns
 collapses_into  OrderReserve                          risk.StandardMargin                                                       # one row of order_records(), its fields the columns
 collapses_into  PerpetualCapacity                     risk.StandardMargin                                                       # one row of capacity_records(), its fields the columns

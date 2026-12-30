@@ -574,6 +574,18 @@ pub enum PortfolioMarginError {
         /// The most that can be.
         limit: usize,
     },
+    /// A close names no position of its underlying, or more than one.
+    UnknownPosition {
+        /// The name given.
+        label: String,
+        /// The underlying.
+        underlying: String,
+    },
+    /// An underlying is closed out with no slippage stated for it.
+    NoCloseoutAssumption {
+        /// The underlying.
+        underlying: String,
+    },
     /// A stress names an underlying the account does not hold.
     UnknownUnderlying {
         /// The underlying named.
@@ -620,6 +632,13 @@ impl fmt::Display for PortfolioMarginError {
                 f,
                 "more than {limit} open orders on options expiring {expiry}"
             ),
+            Self::UnknownPosition { label, underlying } => write!(
+                f,
+                "{label} is not the name of exactly one option or perpetual on {underlying}"
+            ),
+            Self::NoCloseoutAssumption { underlying } => {
+                write!(f, "no closeout assumption is given for {underlying}")
+            }
             Self::UnknownUnderlying { underlying } => {
                 write!(f, "the account holds nothing on {underlying}")
             }
@@ -735,7 +754,7 @@ impl MarginOption {
         self.quantity * self.contract.terms().multiplier
     }
 
-    fn value(&self, forward: f64, vol: f64, years: f64) -> f64 {
+    pub(super) fn value(&self, forward: f64, vol: f64, years: f64) -> f64 {
         self.size() * self.discount * self.contract.undiscounted(forward, vol, years)
     }
 
@@ -1493,6 +1512,36 @@ pub fn stress_margin_account(
     })
 }
 
+impl CloseoutAssumption {
+    pub(super) fn check(&self) -> Outcome<()> {
+        not_negative("price_spread", self.price_spread)?;
+        not_negative("vol_spread", self.vol_spread)?;
+        positive("linear_depth", self.linear_depth)?;
+        positive("option_depth", self.option_depth)
+    }
+
+    /// The P&L of trading out of an option, zero or negative.
+    pub(super) fn option_cost(&self, o: &MarginOption, as_of: Timestamp) -> f64 {
+        let years = o.contract.expiry_years(as_of);
+        let vol = if o.quantity > 0.0 {
+            (o.vol - self.vol_spread).max(0.0)
+        } else {
+            o.vol + self.vol_spread
+        };
+        let cost = o.value(o.forward, vol, years) - o.value(o.forward, o.vol, years);
+        cost * (o.size().abs() / self.option_depth).max(1.0)
+    }
+
+    /// The P&L of trading out of a perpetual, zero or negative.
+    pub(super) fn perpetual_cost(&self, p: &MarginPerpetual) -> f64 {
+        self.linear_cost(p.size() * p.price, p.size())
+    }
+
+    fn linear_cost(&self, value: f64, size: f64) -> f64 {
+        -value.abs() * self.price_spread * (size.abs() / self.linear_depth).max(1.0)
+    }
+}
+
 /// The cost of trading out of every position in the buckets named, at today's
 /// prices, as a negative P&L.
 ///
@@ -1522,37 +1571,26 @@ pub fn closeout_cost(
             bucket.is_some(),
             assumptions.iter().map(|a| &a.underlying),
         )?;
-        not_negative("price_spread", a.price_spread)?;
-        not_negative("vol_spread", a.vol_spread)?;
-        positive("linear_depth", a.linear_depth)?;
-        positive("option_depth", a.option_depth)?;
-        let mut push = |label: &str, cost: f64, size: f64, depth: f64| {
+        a.check()?;
+        let mut push = |label: &str, pnl: f64| {
             positions.push(StressedPosition {
                 underlying: Some(a.underlying.clone()),
                 label: label.to_owned(),
-                pnl: cost * (size.abs() / depth).max(1.0),
+                pnl,
             });
         };
         if let Some(bucket) = bucket {
             for o in &bucket.options {
-                let years = o.contract.expiry_years(as_of);
-                let vol = if o.quantity > 0.0 {
-                    (o.vol - a.vol_spread).max(0.0)
-                } else {
-                    o.vol + a.vol_spread
-                };
-                let cost = o.value(o.forward, vol, years) - o.value(o.forward, o.vol, years);
-                push(&o.label, cost, o.size(), a.option_depth);
+                push(&o.label, a.option_cost(o, as_of));
             }
             for p in &bucket.perpetuals {
-                let cost = -(p.size() * p.price).abs() * a.price_spread;
-                push(&p.label, cost, p.size(), a.linear_depth);
+                push(&p.label, a.perpetual_cost(p));
             }
             for c in &bucket.collateral {
-                let cost = -c.value().abs() * a.price_spread;
                 // A token's own units differ from the underlying's, so its size
                 // is its value in units of the underlying.
-                push(&c.asset, cost, c.value() / bucket.spot, a.linear_depth);
+                let size = c.value() / bucket.spot;
+                push(&c.asset, a.linear_cost(c.value(), size));
             }
         }
     }
@@ -1563,7 +1601,11 @@ pub fn closeout_cost(
     })
 }
 
-fn check_named<'a>(name: &str, known: bool, all: impl Iterator<Item = &'a String>) -> Outcome<()> {
+pub(super) fn check_named<'a>(
+    name: &str,
+    known: bool,
+    all: impl Iterator<Item = &'a String>,
+) -> Outcome<()> {
     if !known {
         return Err(PortfolioMarginError::UnknownUnderlying {
             underlying: name.to_owned(),

@@ -18,6 +18,7 @@ pub mod funding;
 /// Discretely monitored currency option analytics.
 pub mod fx_paths;
 pub mod intraday;
+pub mod liquidation;
 pub mod listed_vol;
 pub mod option_move;
 pub mod perpetual_attribution;

@@ -578,7 +578,7 @@ fn held(collateral: Option<Vec<PyMarginCollateral>>) -> Vec<helixrs::MarginColla
     from_py_object
 )]
 #[derive(Clone)]
-pub struct PyMarginAccount(helixrs::MarginAccount);
+pub struct PyMarginAccount(pub(crate) helixrs::MarginAccount);
 
 #[pymethods]
 impl PyMarginAccount {
@@ -735,7 +735,7 @@ impl PyUnderlyingStress {
     from_py_object
 )]
 #[derive(Clone)]
-pub struct PyCloseoutAssumption(helixrs::CloseoutAssumption);
+pub struct PyCloseoutAssumption(pub(crate) helixrs::CloseoutAssumption);
 
 #[pymethods]
 impl PyCloseoutAssumption {
