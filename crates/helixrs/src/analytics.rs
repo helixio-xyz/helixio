@@ -24,6 +24,7 @@ pub mod option_move;
 pub mod perpetual_attribution;
 pub mod perpetual_definition;
 pub mod perpetual_ledger;
+pub mod perpetual_marks;
 pub mod perpetual_valuation;
 pub mod pnl;
 pub mod portfolio_margin;

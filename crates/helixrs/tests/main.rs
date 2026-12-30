@@ -153,6 +153,7 @@ mod payoff_smile_risk;
 mod perpetual_contracts;
 mod perpetual_ledger;
 mod perpetual_lifecycle;
+mod perpetual_marks;
 mod perpetual_settlement;
 mod pnl_explain;
 mod portfolio;

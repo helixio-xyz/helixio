@@ -126,6 +126,7 @@ example = [
     { name = "workflows-predict_and_reconcile_pnl", path = "examples/workflows/predict_and_reconcile_pnl.rs" },
     { name = "workflows-qad_cash_flow", path = "examples/workflows/qad_cash_flow.rs" },
     { name = "workflows-reconcile_perpetual_subaccount", path = "examples/workflows/reconcile_perpetual_subaccount.rs" },
+    { name = "workflows-reconstruct_perpetual_marks", path = "examples/workflows/reconstruct_perpetual_marks.rs" },
     { name = "workflows-refresh_a_moved_market", path = "examples/workflows/refresh_a_moved_market.rs" },
     { name = "workflows-replay_intraday_fixings", path = "examples/workflows/replay_intraday_fixings.rs" },
     { name = "workflows-replay_perpetual_ledger", path = "examples/workflows/replay_perpetual_ledger.rs" },

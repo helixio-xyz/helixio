@@ -183,6 +183,11 @@ pub use crate::analytics::perpetual_definition::{
 pub use crate::analytics::perpetual_ledger::{
     LedgerBalance, LedgerEntry, LedgerError, LedgerEvent, LedgerEventKind, PerpetualLedger,
 };
+pub use crate::analytics::perpetual_marks::{
+    BookLevel, BookSide, ClampBound, ImpactNotional, ImpactPrices, MarkComparison, MarkError,
+    MarkObservation, MarkProfile, OrderBook, ReconstructedMark, impact_prices, reconcile_marks,
+    reconstruct_mark,
+};
 pub use crate::analytics::perpetual_valuation::{
     PerpetualPrices, PerpetualValuation, PerpetualValuationError, value_perpetual,
 };

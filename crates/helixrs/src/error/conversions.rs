@@ -159,6 +159,7 @@ grouped! {
     crate::analytics::perpetual_definition::DefinitionError,
     crate::analytics::perpetual_ledger::LedgerError,
     crate::analytics::perpetual_valuation::PerpetualValuationError,
+    crate::analytics::perpetual_marks::MarkError,
     crate::analytics::pnl::PnlError,
     crate::analytics::portfolio_margin::PortfolioMarginError,
     crate::fpml::Refusal,
