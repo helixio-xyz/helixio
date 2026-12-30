@@ -207,7 +207,7 @@ impl PyListedVolSlice {
     from_py_object
 )]
 #[derive(Clone)]
-pub struct PyListedVolSurface(helixrs::ListedVolSurface);
+pub struct PyListedVolSurface(pub(crate) helixrs::ListedVolSurface);
 
 fn delta_quote(quote: &str) -> PyResult<DeltaQuote> {
     quote.parse().map_err(value_err)

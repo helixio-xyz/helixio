@@ -85,7 +85,7 @@ impl PyIntradayFixing {
 
 /// Immutable history of one series and source. Fixings precede fills at the same instant, then option settlement.
 #[pyclass(name = "IntradayFixings", module = "helixio", frozen)]
-pub struct PyIntradayFixings(helixrs::IntradayFixings);
+pub struct PyIntradayFixings(pub(crate) helixrs::IntradayFixings);
 
 #[pymethods]
 impl PyIntradayFixings {

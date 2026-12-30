@@ -112,6 +112,7 @@ example = [
     { name = "rates-zero_coupon_swap", path = "examples/rates/zero_coupon_swap.rs" },
     { name = "workflows-accrue_perpetual_funding", path = "examples/workflows/accrue_perpetual_funding.rs" },
     { name = "workflows-book_crypto_option", path = "examples/workflows/book_crypto_option.rs" },
+    { name = "workflows-price_settlement_window", path = "examples/workflows/price_settlement_window.rs" },
     { name = "workflows-book_trades_from_fpml", path = "examples/workflows/book_trades_from_fpml.rs" },
     { name = "workflows-book_with_a_csa_counterparty", path = "examples/workflows/book_with_a_csa_counterparty.rs" },
     { name = "workflows-explain_intraday_option_pnl", path = "examples/workflows/explain_intraday_option_pnl.rs" },

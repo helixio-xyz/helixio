@@ -164,3 +164,130 @@ impl PyCryptoOptionLedger {
         records::PyRecords::new(self.0.records())
     }
 }
+
+/// Spot averaging profile. Defaults to the 08:00 UTC Derive crypto expiry.
+#[pyclass(name = "SettlementWindow", module = "helixio.risk", frozen)]
+pub struct PySettlementWindow(helixrs::SettlementWindow);
+
+#[pymethods]
+impl PySettlementWindow {
+    #[new]
+    #[pyo3(signature=(*,expiry_hour=8,minutes=30))]
+    fn new(expiry_hour: u8, minutes: u32) -> PyResult<Self> {
+        if expiry_hour >= 24 || minutes == 0 {
+            return Err(value_err("invalid expiry hour or minutes"));
+        }
+        Ok(Self(helixrs::SettlementWindow {
+            expiry_hour,
+            minutes,
+        }))
+    }
+    fn __repr__(&self) -> String {
+        format!(
+            "SettlementWindow(expiry_hour={}, minutes={})",
+            self.0.expiry_hour, self.0.minutes
+        )
+    }
+    /// Value per coin. Supply a surface before expiry and an official history to reconcile settlement.
+    #[pyo3(signature=(option,at,spot,*,max_age,surface=None,official=None))]
+    fn value(
+        &self,
+        option: &PyCryptoOption,
+        at: Timestamp,
+        spot: &crate::intraday_fixings::PyIntradayFixings,
+        max_age: jiff::SignedDuration,
+        surface: Option<&crate::listed_vol::PyListedVolSurface>,
+        official: Option<&crate::intraday_fixings::PyIntradayFixings>,
+    ) -> PyResult<PyWindowValue> {
+        self.0
+            .value(
+                &option.0,
+                at,
+                &spot.0,
+                max_age,
+                surface.map(|s| &s.0),
+                official.map(|s| &s.0),
+            )
+            .map(PyWindowValue)
+            .map_err(value_err)
+    }
+}
+
+/// Venue and independent USD values per coin, with sticky-strike forward Greeks.
+#[pyclass(name = "WindowValue", module = "helixio.risk", frozen)]
+pub struct PyWindowValue(helixrs::WindowValue);
+
+#[pymethods]
+impl PyWindowValue {
+    fn __repr__(&self) -> String {
+        format!(
+            "WindowValue(venue_mark={}, fair_value={})",
+            self.0.venue_mark, self.0.fair_value
+        )
+    }
+    /// Reference index of the contract.
+    #[getter]
+    fn index(&self) -> &str {
+        &self.0.index
+    }
+    /// Observed fraction of the window.
+    #[getter]
+    fn elapsed_weight(&self) -> f64 {
+        self.0.elapsed_weight
+    }
+    /// Unobserved fraction of the window.
+    #[getter]
+    fn remaining_weight(&self) -> f64 {
+        self.0.remaining_weight
+    }
+    /// Observed spot TWAP, absent until time has elapsed.
+    #[getter]
+    fn running_average(&self) -> Option<f64> {
+        self.0.running_average
+    }
+    /// Blended index level.
+    #[getter]
+    fn venue_reference(&self) -> f64 {
+        self.0.venue_reference
+    }
+    /// Black premium on the blended level.
+    #[getter]
+    fn venue_mark(&self) -> f64 {
+        self.0.venue_mark
+    }
+    /// Conditional average option premium.
+    #[getter]
+    fn fair_value(&self) -> f64 {
+        self.0.fair_value
+    }
+    /// Change per unit forward move.
+    #[getter]
+    fn delta(&self) -> f64 {
+        self.0.delta
+    }
+    /// Delta change per unit forward move.
+    #[getter]
+    fn gamma(&self) -> f64 {
+        self.0.gamma
+    }
+    /// Change per unit annual volatility.
+    #[getter]
+    fn vega(&self) -> f64 {
+        self.0.vega
+    }
+    /// Change per day rolling new observations at the forward.
+    #[getter]
+    fn theta(&self) -> f64 {
+        self.0.theta
+    }
+    /// Published expiry index for ledger settlement.
+    #[getter]
+    fn official(&self) -> Option<f64> {
+        self.0.official
+    }
+    /// Official minus reconstructed index.
+    #[getter]
+    fn difference(&self) -> Option<f64> {
+        self.0.difference
+    }
+}
