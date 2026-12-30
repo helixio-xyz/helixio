@@ -395,6 +395,8 @@ fn helixio_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<intraday::PyLinearPerpetual>()?;
     m.add_class::<intraday::PySpotPair>()?;
     m.add_class::<crypto_option::PyCryptoOption>()?;
+    m.add_class::<crypto_option::PyWindowValue>()?;
+    m.add_class::<crypto_option::PySettlementWindow>()?;
     m.add_class::<crypto_option::PyCryptoOptionLedger>()?;
     m.add_class::<intraday::PyListedOption>()?;
     m.add_class::<intraday::PyOptionMarket>()?;

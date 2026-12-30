@@ -608,6 +608,8 @@ pub use crate::instruments::contingent::{
 #[rustfmt::skip]
 pub use crate::{
     analytics::fx_paths::FxPathError,
+    analytics::settlement_window::SettlementWindow,
+    analytics::settlement_window::WindowValue,
     analytics::swap_credit::CreditAdjustmentError,
     analytics::swap_credit::CreditAdjustmentRequest,
     analytics::swap_credit::CreditInterval,
