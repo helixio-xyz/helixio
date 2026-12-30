@@ -591,6 +591,53 @@ pub enum PortfolioMarginError {
         /// The underlying named.
         underlying: String,
     },
+    /// Nothing of its kind has taken effect by the time asked for.
+    NotInForce {
+        /// What was looked for.
+        what: String,
+        /// The time.
+        at: Timestamp,
+    },
+    /// Two of a kind take effect at one time.
+    SameEffective {
+        /// What is given twice.
+        what: String,
+        /// When both take effect.
+        effective: Timestamp,
+    },
+    /// A manager has neither standard nor portfolio rules, or more than one set.
+    ManagerRules {
+        /// The manager.
+        manager: String,
+    },
+    /// An open order under a manager that margins by portfolio.
+    OrdersNotReserved {
+        /// The manager.
+        manager: String,
+        /// The market of the order.
+        underlying: String,
+    },
+    /// Collateral tracks an underlying the account has no market for.
+    NoMarket {
+        /// The collateral.
+        asset: String,
+        /// The underlying it tracks.
+        underlying: String,
+    },
+    /// Two margins that are not of the same thing.
+    NotComparable {
+        /// What differs.
+        what: &'static str,
+        /// Of the first.
+        base: String,
+        /// Of the second.
+        other: String,
+    },
+    /// Two figures of a snapshot that cover the same position.
+    OverlappingFigures {
+        /// The item.
+        item: String,
+    },
 }
 
 impl fmt::Display for PortfolioMarginError {
@@ -641,6 +688,33 @@ impl fmt::Display for PortfolioMarginError {
             }
             Self::UnknownUnderlying { underlying } => {
                 write!(f, "the account holds nothing on {underlying}")
+            }
+            Self::NotInForce { what, at } => write!(f, "no {what} is in force at {at}"),
+            Self::SameEffective { what, effective } => {
+                write!(f, "more than one {what} takes effect at {effective}")
+            }
+            Self::ManagerRules { manager } => write!(
+                f,
+                "manager {manager} needs either standard or portfolio margin rules, once"
+            ),
+            Self::OrdersNotReserved {
+                manager,
+                underlying,
+            } => write!(
+                f,
+                "manager {manager} margins by portfolio, which reserves nothing for the open \
+                 orders on {underlying}: leave them out"
+            ),
+            Self::NoMarket { asset, underlying } => write!(
+                f,
+                "{asset} is margined with {underlying}: add a market for {underlying}, which can \
+                 be empty"
+            ),
+            Self::NotComparable { what, base, other } => {
+                write!(f, "{what} is {base} on one side and {other} on the other")
+            }
+            Self::OverlappingFigures { item } => {
+                write!(f, "two snapshot figures cover the same {item}")
             }
         }
     }

@@ -294,7 +294,7 @@ impl PyOptionDiscountRules {
     from_py_object
 )]
 #[derive(Clone)]
-pub struct PyUnderlyingMarginRules(helixrs::UnderlyingMarginRules);
+pub struct PyUnderlyingMarginRules(pub(crate) helixrs::UnderlyingMarginRules);
 
 #[pymethods]
 impl PyUnderlyingMarginRules {
@@ -616,7 +616,7 @@ impl PyMarginAccount {
 /// The margin of an account at one time. Both margin figures are the account's
 /// value less a requirement, so they are positive while it is covered.
 #[pyclass(name = "PortfolioMargin", module = "helixio.risk", frozen)]
-pub struct PyPortfolioMargin(helixrs::PortfolioMargin);
+pub struct PyPortfolioMargin(pub(crate) helixrs::PortfolioMargin);
 
 #[pymethods]
 impl PyPortfolioMargin {
