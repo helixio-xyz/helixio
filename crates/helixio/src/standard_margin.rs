@@ -201,7 +201,7 @@ impl PyMarginManager {
 /// is its cash asset.
 #[pyclass(name = "RiskUniverse", module = "helixio.risk", frozen, from_py_object)]
 #[derive(Clone)]
-pub struct PyRiskUniverse(helixrs::RiskUniverse);
+pub struct PyRiskUniverse(pub(crate) helixrs::RiskUniverse);
 
 #[pymethods]
 impl PyRiskUniverse {
@@ -364,7 +364,7 @@ impl PyStandardMarket {
     from_py_object
 )]
 #[derive(Clone)]
-pub struct PyStandardMarginAccount(helixrs::StandardMarginAccount);
+pub struct PyStandardMarginAccount(pub(crate) helixrs::StandardMarginAccount);
 
 #[pymethods]
 impl PyStandardMarginAccount {

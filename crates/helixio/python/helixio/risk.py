@@ -36,6 +36,11 @@ caller's own beside it, and are no part of the margin.
 account's ``MarginManager`` in its ``RiskUniverse``. It reserves for open orders
 and gives the funds, leverage and perpetual sizes left.
 
+``liquidation_boundary`` finds where either margin's maintenance figure is
+breached as spot, volatility and collateral move: one threshold where that means
+something, and a surface where it does not. ``partial_closeout`` closes part of
+the positions with slippage and fees and says whether coverage is restored.
+
 ``swap_credit_adjustments`` gives the CVA and DVA of one uncollateralised swap,
 from swaptions on what is left of it at each fixed-leg boundary.
 
@@ -145,6 +150,13 @@ from helixio._core import (
     QuantityKind,
     AssetClass,
     CarryRollLeg,
+    ShockRange,
+    LiquidationBoundary,
+    PartialClose,
+    PartialCloseout,
+    shock_margin_account,
+    liquidation_boundary,
+    partial_closeout,
     SwapCreditAdjustments,
     swap_credit_adjustments,
 )
@@ -261,6 +273,13 @@ __all__ = [
     "QuantityKind",
     "AssetClass",
     "CarryRollLeg",
+    "ShockRange",
+    "LiquidationBoundary",
+    "PartialClose",
+    "PartialCloseout",
+    "shock_margin_account",
+    "liquidation_boundary",
+    "partial_closeout",
     "SwapCreditAdjustments",
     "swap_credit_adjustments",
 ]

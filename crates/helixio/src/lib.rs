@@ -42,6 +42,7 @@ mod indices;
 mod instrument;
 mod intraday;
 mod intraday_fixings;
+mod liquidation;
 mod swap_credit;
 mod legs;
 mod listed_vol;
@@ -277,6 +278,13 @@ fn register_listed(m: &Bound<'_, PyModule>) -> PyResult<()> {
     bindings! { m;
         class intraday_fixings::PyIntradayFixing;
         class intraday_fixings::PyIntradayFixings;
+        class liquidation::PyShockRange;
+        class liquidation::PyLiquidationBoundary;
+        class liquidation::PyPartialClose;
+        class liquidation::PyPartialCloseout;
+        function liquidation::shock_margin_account;
+        function liquidation::liquidation_boundary;
+        function liquidation::partial_closeout;
         class swap_credit::PySwapCreditAdjustments;
         function swap_credit::swap_credit_adjustments;
     }
