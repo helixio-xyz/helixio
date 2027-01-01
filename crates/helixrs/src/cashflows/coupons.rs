@@ -1081,7 +1081,7 @@ impl OvernightCoupon {
         // everything after it is shared.
         let rate = match self.accumulation {
             AccrualCompounding::Compounded => {
-                (compounded_growth(self, fwd, fixings, as_of)? - 1.0) / total_tau
+                return Ok(self.rate_of_growth(compounded_growth(self, fwd, fixings, as_of)?));
             }
             AccrualCompounding::Simple => averaged_sum(self, fwd, fixings, as_of)? / total_tau,
             // The constructor refuses it, so no coupon built through it
@@ -1096,6 +1096,38 @@ impl OvernightCoupon {
             }
         };
         Ok(rate.affine(self.gearing, self.simple_spread()))
+    }
+
+    /// The coupon's rate from its compounded growth, geared and spread.
+    #[inline]
+    fn rate_of_growth<R: Scalar>(&self, growth: R) -> R {
+        ((growth - 1.0) / self.total_tau).affine(self.gearing, self.simple_spread())
+    }
+
+    /// The run of days a plain compounded coupon wholly after `as_of` projects
+    /// as one discount-factor ratio; `None` for any coupon
+    /// [`rate`](Self::rate) has to work out another way, or refuse.
+    #[inline]
+    pub(crate) fn projected_run(&self, as_of: Date) -> Option<(Date, Date)> {
+        let plain = self.contiguous
+            && self.payoff.is_none()
+            && self.accumulation == AccrualCompounding::Compounded
+            && self.total_tau > 0.0
+            && telescopes(self)
+            && self
+                .spread_compounding
+                .validate(self.accumulation, self.spread, self.rounding_precision)
+                .is_ok();
+        self.whole.filter(|(start, _)| plain && *start > as_of)
+    }
+
+    /// What a coupon with a [`projected_run`](Self::projected_run) pays, from
+    /// the discount factors at the run's two ends: the payment
+    /// [`AnyCoupon::project_with`] makes of it, operation for operation.
+    #[inline]
+    pub(crate) fn projected_amount<R: Scalar>(&self, df_start: R, df_end: R) -> R {
+        let growth = R::multiplicative_identity() * (df_start / df_end);
+        self.settled(self.rate_of_growth(growth)) * (self.notional * self.accrual)
     }
 
     pub(crate) fn simple_spread(&self) -> f64 {
@@ -3061,9 +3093,11 @@ fn compounded_growth<R: Scalar>(
         let Some((start, end)) = run else {
             return Ok(growth);
         };
-        let curve = fwd.ok_or(CashflowError::Curve(CurveError::Malformed(
-            "an unfixed overnight coupon needs a forward curve to project",
-        )))?;
+        let Some(curve) = fwd else {
+            return Err(CashflowError::Curve(CurveError::Malformed(
+                "an unfixed overnight coupon needs a forward curve to project",
+            )));
+        };
         Ok(growth * (curve.discount(start)? / curve.discount(end)?))
     };
 

@@ -790,7 +790,8 @@ impl PiecewiseDiscount {
 
     /// Year fraction from this curve's reference date.
     fn tau(&self, date: Date) -> Result<f64, CurveError> {
-        year_fraction(self.reference_date, date)
+        // The reference's day number is stored, so only `date` is decoded.
+        self.tau_at_ordinal(crate::dates::ordinal(date))
     }
 
     /// Year fraction from this curve's reference date, by day ordinal.

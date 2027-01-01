@@ -1267,6 +1267,26 @@ impl Leg {
                 // times notional by accrual — without the dispatch through
                 // `rate_with` and `rate` that finds the rate is a field.
                 AnyCoupon::Fixed(f) => R::from(f.fixed_rate) * (f.notional * f.accrual),
+                // A plain compounded coupon still to come, one ratio over its
+                // whole run of days. The carry is spent only where a repeated
+                // read is the same number in every respect: a recording mode
+                // records each read, and sharing one would add its adjoints in
+                // another order and move their last bits.
+                AnyCoupon::Overnight(o)
+                    if let Some(curve) = fwd
+                        && let Some((start, end)) = o.projected_run(as_of) =>
+                {
+                    let same_as_carried = carry_curve.is_some_and(|p| std::ptr::addr_eq(p, curve));
+                    let df_start = match carry {
+                        Some((date, df)) if same_as_carried && date == start => df,
+                        _ => curve.discount(start)?,
+                    };
+                    let df_end = curve.discount(end)?;
+                    if R::DOT_FOLDS {
+                        end_df = Some((end, df_end));
+                    }
+                    o.projected_amount(df_start, df_end)
+                }
                 _ => c.project_with::<R, C>(curves, fixings, as_of)?.amount,
             };
             let df = match end_df {
@@ -3761,6 +3781,176 @@ mod tests {
         let tau_accrual = DC.year_fraction(s, e);
         let expected = 1_000_000.0 * rate * tau_accrual * v.discount(e).expect("prices");
         assert!((npv - expected).abs() < 1e-9, "{npv} vs {expected}");
+    }
+
+    /// The walk's short path for a plain compounded coupon, which carries one
+    /// coupon's end factor to the next, pays what
+    /// [`AnyCoupon::project_with`] pays, bit for bit: in value, in forward
+    /// tangents and in adjoints, with the forward curve its own or the
+    /// discount curve, and for the coupons that do not take the path.
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    fn the_overnight_walk_is_each_coupon_projected_alone_bit_for_bit() {
+        use super::ObservationConventions;
+        use crate::statics::conventions::OvernightSpreadCompounding;
+
+        type Price =
+            fn(&Leg, &dyn YieldCurve<Adjoint<f64>>, &dyn YieldCurve<Adjoint<f64>>) -> Adjoint<f64>;
+
+        // `sum(amount · df)` with every coupon projected on its own.
+        fn alone<R: crate::Scalar>(
+            leg: &Leg,
+            disc: &dyn YieldCurve<R>,
+            fwd: &dyn YieldCurve<R>,
+        ) -> R {
+            let fixings = FixingStore::new();
+            let (mut amounts, mut dfs) = (Vec::new(), Vec::new());
+            for coupon in leg.coupons() {
+                let flow = coupon
+                    .project_with::<R, _>(&OneCurve(fwd), &fixings.view(), r())
+                    .expect("projects");
+                amounts.push(flow.amount);
+                dfs.push(disc.discount(coupon.payment_date()).expect("discounts"));
+            }
+            R::inner_product(&amounts, &dfs) * leg.direction().sign()
+        }
+        fn walked<R: crate::Scalar>(
+            leg: &Leg,
+            disc: &dyn YieldCurve<R>,
+            fwd: &dyn YieldCurve<R>,
+        ) -> R {
+            let fixings = FixingStore::new();
+            leg.npv(disc, &OneCurve(fwd), &fixings.view())
+                .expect("prices")
+        }
+        let leg = |accumulation, conventions: &ObservationConventions, lag| {
+            super::overnight_leg_with(
+                &annual(6),
+                &terms(1_234_567.0, Direction::Pay, lag),
+                IDX,
+                1.1,
+                0.0013,
+                center("USNY").as_ref(),
+                DC,
+                accumulation,
+                conventions,
+            )
+        };
+        let edited = |edit: fn(&mut OvernightCoupon)| {
+            let mut leg = leg(
+                AccrualCompounding::Compounded,
+                &ObservationConventions::default(),
+                PaymentRule::none(),
+            );
+            for coupon in &mut leg.coupons {
+                if let AnyCoupon::Overnight(coupon) = coupon {
+                    edit(coupon);
+                }
+            }
+            leg
+        };
+        let plain = ObservationConventions::default();
+        let mut gap = leg(AccrualCompounding::Compounded, &plain, PaymentRule::none());
+        gap.coupons.remove(2);
+        // Its first rates would be fixings from before the curve.
+        let mut lookback = leg(
+            AccrualCompounding::Compounded,
+            &ObservationConventions {
+                lookback: 2,
+                ..plain
+            },
+            PaymentRule::none(),
+        );
+        lookback.coupons.remove(0);
+        let lagged = PaymentRule::business_days(2, center("USNY"));
+        let legs = [
+            edited(|_| {}),
+            leg(AccrualCompounding::Compounded, &plain, lagged),
+            gap,
+            edited(|c| c.rounding_precision = Some(5)),
+            edited(|c| c.spread_compounding = OvernightSpreadCompounding::Daily),
+            leg(AccrualCompounding::Simple, &plain, PaymentRule::none()),
+            lookback,
+        ];
+        let taken = |leg: &Leg| {
+            leg.coupons()
+                .iter()
+                .filter(|c| matches!(c, AnyCoupon::Overnight(o) if o.projected_run(r()).is_some()))
+                .count()
+        };
+        assert_eq!(legs.each_ref().map(taken), [6, 6, 5, 6, 0, 0, 0]);
+
+        let c = curve();
+        let other = Curve::Piecewise(
+            PiecewiseDiscount::from_discount_factors(
+                r(),
+                &[(d(2028, 1, 1), 0.9300), (d(2036, 1, 1), 0.6600)],
+            )
+            .expect("well formed"),
+        );
+        for (i, leg) in legs.iter().enumerate() {
+            for projection in [&c, &other] {
+                let (disc, fwd) = (c.view::<f64>(), projection.view::<f64>());
+                let value = walked(leg, &disc, &fwd);
+                assert_eq!(
+                    value.to_bits(),
+                    alone(leg, &disc, &fwd).to_bits(),
+                    "leg {i}"
+                );
+                // One curve in both roles, as a self-discounted swap has it.
+                assert_eq!(
+                    walked(leg, &disc, &disc).to_bits(),
+                    alone(leg, &disc, &disc).to_bits(),
+                    "leg {i}"
+                );
+                for pillar in 0..projection.parameters().len() {
+                    let disc = c.view::<FirstOrderForward<f64>>();
+                    let fwd = projection
+                        .view_seeded::<FirstOrderForward<f64>>(pillar)
+                        .expect("pillar");
+                    let (a, b) = (walked(leg, &disc, &fwd), alone(leg, &disc, &fwd));
+                    assert_eq!(a.value().to_bits(), value.to_bits(), "leg {i}");
+                    assert_eq!(
+                        a.first_derivative().to_bits(),
+                        b.first_derivative().to_bits(),
+                        "leg {i} pillar {pillar}"
+                    );
+                }
+                let risk = |price: Price| {
+                    let mut tape = Tape::<f64>::empty();
+                    let _recording = tape.record();
+                    let mut inputs: Vec<_> = (c.parameters().iter())
+                        .chain(projection.parameters())
+                        .copied()
+                        .map(Adjoint::from)
+                        .collect();
+                    Adjoint::ensure_recorded_all(&mut inputs, &mut tape);
+                    let (own, forward) = inputs.split_at(c.parameters().len());
+                    let disc = c.view_with(own).expect("pillars");
+                    let fwd = projection.view_with(forward).expect("pillars");
+                    let pv = price(leg, &disc, &fwd);
+                    pv.set_adjoint(&mut tape, 1.0);
+                    tape.sweep();
+                    let bars = inputs.iter().map(|x| x.adjoint(&tape).to_bits());
+                    (pv.value().to_bits(), bars.collect::<Vec<_>>())
+                };
+                let (pv, bars) = risk(walked);
+                assert_eq!(pv, value.to_bits(), "leg {i}");
+                assert_eq!((pv, bars), risk(alone), "leg {i}");
+            }
+        }
+
+        // What the path leaves alone it also refuses alike.
+        let v = c.view::<f64>();
+        let fixings = empty_fixings().view();
+        let coupon = &legs[0].coupons()[0];
+        assert_eq!(
+            format!("{:?}", legs[0].npv(&v, &NoCurve, &fixings).err()),
+            format!(
+                "{:?}",
+                coupon.project_with::<f64, _>(&NoCurve, &fixings, r()).err()
+            ),
+        );
     }
 
     /// Each convention on a March 2027
