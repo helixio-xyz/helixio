@@ -447,6 +447,8 @@ fn helixio_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<listed_vol::PyOptionChain>()?;
     m.add_class::<listed_vol::PyListedVolFit>()?;
     m.add_function(wrap_pyfunction!(listed_vol::calibrate_listed_vols, m)?)?;
+    m.add_function(wrap_pyfunction!(listed_vol::local_vol, m)?)?;
+    m.add_function(wrap_pyfunction!(listed_vol::local_vol_regions, m)?)?;
     m.add_class::<intraday::PyMarkPrice>()?;
     m.add_class::<intraday::PyPositionTransfer>()?;
     m.add_class::<intraday::PyPositionFill>()?;

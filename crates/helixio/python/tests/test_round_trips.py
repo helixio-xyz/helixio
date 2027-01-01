@@ -1418,6 +1418,7 @@ CLASSIFICATION: dict[str, tuple[str, str, object]] = _classify([
         for dynamics in (hlx.vols.SmileDynamics.StickyStrike, hlx.vols.SmileDynamics.StickyStrike.code())))),
     ("ListedVolSurface.term_structure", (OPEN, "times as RFC 3339 text", None)),
     ("ListedVolSurface.arbitrage_records", (OPEN, "the condition that fails, and times as RFC 3339 text", None)),
+    ("local_vol_regions", (OPEN, "the issue, and times as RFC 3339 text", None)),
     ("ListedVolFit.arbitrage_records", (OPEN, "the surface and condition that fail, and times as RFC 3339 text", None)),
     ("ListedVolFit.parameters", (OPEN, "the surface, a true/false flag, and times as RFC 3339 text", None)),
     ("ListedVolFit.residual_records", (OPEN, "the quote's kind, and times as RFC 3339 text", None)),

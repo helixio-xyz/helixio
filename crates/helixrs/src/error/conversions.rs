@@ -129,6 +129,7 @@ grouped! {
     crate::marketdata::fx::CurrencyPairParseError,
     crate::marketdata::fx_vol::FxVolError,
     crate::marketdata::listed_vol::ListedVolError,
+    crate::analytics::local_vol::LocalVolError,
     crate::marketdata::rate_vol::RateVolError,
 }
 

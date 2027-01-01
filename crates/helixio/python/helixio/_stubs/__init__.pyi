@@ -7,6 +7,7 @@ merges this list line by line (``.gitattributes``)."""
 from helixio._stubs.intraday_fixings import *
 from helixio._stubs.account_margin import *
 from helixio._stubs.liquidation import *
+from helixio._stubs.local_vol import *
 from helixio._stubs.swap_credit import *
 from helixio._stubs.perpetual_marks import *
 from helixio._stubs.settlement_window import *
