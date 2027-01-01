@@ -22,12 +22,12 @@ Python 3.12+ is required. Helixio has no required Python dependencies.
 Install the pinned release from PyPI:
 
 ```sh
-pip install helixio==0.2.3
-pip install "helixio[polars]==0.2.3"
+pip install helixio==0.3.0
+pip install "helixio[polars]==0.3.0"
 ```
 
 On a platform without a wheel, install the source
-archive from the [GitHub release](https://github.com/helixio-xyz/helixio/releases/tag/v0.2.3)
+archive from the [GitHub release](https://github.com/helixio-xyz/helixio/releases/tag/v0.3.0)
 with a Rust toolchain (1.100 or later) on the path.
 
 Install the `polars` or `pandas` extra to use `Records.to_polars()` or
@@ -36,8 +36,8 @@ Install the `polars` or `pandas` extra to use `Records.to_polars()` or
 ## Saved state
 
 Python pickles of markets and books and Rust saved state require both the
-same helixrs version and the same serialization format. Version 0.2.3 uses
-format 26, which stores convertible spread schedules and exercise terms. Rebuild older
+same helixrs version and the same serialization format. Version 0.3.0 uses
+format 27. Rebuild older
 snapshots from the original inputs. The reader rejects a mismatch and reports both identifiers.
 
 Use the same build on every worker. Keep the original trades, market inputs
