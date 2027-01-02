@@ -68,6 +68,7 @@ pub(crate) use survival::{calibrate_survival, calibrate_survival_density};
 pub use tranches::{CalibratedBaseCorrelation, calibrate_base_correlation};
 
 pub mod listed_vol;
+pub mod option_quotes;
 pub mod sabr;
 
 mod bootstrap;

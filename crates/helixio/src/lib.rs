@@ -47,6 +47,8 @@ mod liquidation;
 mod swap_credit;
 mod legs;
 mod listed_vol;
+mod option_quotes;
+mod price_distribution;
 mod market;
 mod market_bond;
 mod measures;
@@ -316,6 +318,13 @@ fn register_listed(m: &Bound<'_, PyModule>) -> PyResult<()> {
         class perpetual_marks::PyMarkComparison;
         function perpetual_marks::reconstruct_mark;
         function perpetual_marks::reconcile_marks;
+        class price_distribution::PyPriceDistribution;
+        class price_distribution::PyPriceMoments;
+        class option_quotes::PyQuoteWeighting;
+        class option_quotes::PyImpliedForward;
+        class option_quotes::PyPreparedOptionChain;
+        function option_quotes::implied_forward;
+        function option_quotes::prepare_option_chain;
     }
     Ok(())
 }

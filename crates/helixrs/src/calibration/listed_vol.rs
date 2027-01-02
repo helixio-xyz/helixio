@@ -5,6 +5,7 @@
 //!
 //! - **Raw SVI**, each expiry on its own. The wings stay inside Lee's bound,
 //!   but butterfly and calendar arbitrage are possible, and are reported.
+//!   [`ListedVolSpec::butterfly_free`] rules out the first.
 //! - **SSVI**, all expiries together (Gatheral and Jacquier, 2014):
 //!   `w(k, θ) = θ/2·[1 + ρφk + √((φk + ρ)² + 1 − ρ²)]` with
 //!   `φ(θ) = η·θ^−γ·(1 + θ)^(γ−1)`. The fit holds `η(1 + |ρ|) < 2`,
@@ -16,6 +17,9 @@
 //! Both minimise squared volatility errors by Levenberg-Marquardt over smooth
 //! bijections that hold the bounds, from a fixed set of starts, so a fit is
 //! repeatable. Each expiry carries the same total weight.
+//!
+//! Raw venue quotes, with a bid, an ask and no forward, go through
+//! [`prepare_option_chain`](super::option_quotes::prepare_option_chain) first.
 
 use std::fmt;
 
@@ -30,7 +34,7 @@ use crate::market::frame::{Column, Records};
 use crate::marketdata::fx_vol::DeltaConvention;
 use crate::marketdata::listed_vol::{
     ArbitrageKind, ListedVolArbitrage, ListedVolError, ListedVolSlice, ListedVolSurface,
-    OptionQuoteConvention, SviParameters, years_between,
+    OptionQuoteConvention, SviParameters, butterfly, years_between,
 };
 use crate::models::analytic::{OptionKind, black76, black76_implied_vol};
 use crate::qad::{MultiDirectionForward, Real};
@@ -45,6 +49,22 @@ const POLISHED: usize = 4;
 /// with no vega still holds its slope.
 const WEIGHT_FLOOR: f64 = 1e-3;
 
+/// Points each side of a centre on the grid that holds a density positive.
+const GRID_REACH: i32 = 40;
+
+/// A grid point of `g` above this is not searched around for a floor.
+const DIP: f64 = 0.1;
+
+/// How far above zero the penalty holds Gatheral's `g`, so the
+/// answer rests just inside the bound.
+const BUTTERFLY_ROOM: f64 = 1e-4;
+
+/// How hard each round of a butterfly-free fit pushes a low density up.
+const BUTTERFLY_PENALTIES: [f64; 3] = [0.1, 1.0, 10.0];
+
+/// A number with its slopes against the solver's five unknowns.
+type Five = MultiDirectionForward<f64, 5>;
+
 /// One quote on an option chain.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OptionQuote {
@@ -54,6 +74,9 @@ pub struct OptionQuote {
     pub kind: OptionKind,
     /// The volatility or premium, as the chain's convention says.
     pub value: f64,
+    /// How much the quote counts against the others at its expiry: 1 where all
+    /// count the same.
+    pub weight: f64,
 }
 
 /// One expiry's quotes and the market they were observed in.
@@ -81,6 +104,10 @@ pub struct ListedVolSpec {
     /// An expiry is accepted when its RMS volatility error is at most this
     /// fraction of its mean quoted volatility.
     pub accept: f64,
+    /// Keep each raw SVI smile free of butterfly arbitrage, so its density is
+    /// nowhere negative. A smile that is free already does not change; another
+    /// fits the quotes a little less closely.
+    pub butterfly_free: bool,
 }
 
 impl Default for ListedVolSpec {
@@ -89,6 +116,7 @@ impl Default for ListedVolSpec {
         Self {
             vega_weighted: true,
             accept: 0.01,
+            butterfly_free: false,
         }
     }
 }
@@ -171,8 +199,22 @@ pub enum RejectionReason {
     /// No volatility up to 500% gives the premium: it is at or below intrinsic
     /// value, or too high.
     NoImpliedVol,
-    /// The out-of-the-money quote at the same strike was used.
+    /// In the money, where the out-of-the-money quote says more.
     InTheMoney,
+    /// The weight is not positive and finite.
+    InvalidWeight,
+    /// No bid, ask or last price to read.
+    NoPrice,
+    /// The bid is zero, so the ask alone says little.
+    NoBid,
+    /// The ask is below the bid.
+    Crossed,
+    /// The spread is wider than the rules allow.
+    WideSpread,
+    /// The quote is older than the rules allow.
+    Stale,
+    /// The volume is below what the rules require.
+    LowVolume,
 }
 
 impl fmt::Display for RejectionReason {
@@ -182,7 +224,14 @@ impl fmt::Display for RejectionReason {
             Self::InvalidValue => "value is not positive and finite",
             Self::Duplicate => "duplicate of an earlier quote",
             Self::NoImpliedVol => "no implied volatility",
-            Self::InTheMoney => "out-of-the-money quote used instead",
+            Self::InTheMoney => "in the money",
+            Self::InvalidWeight => "weight is not positive and finite",
+            Self::NoPrice => "no price",
+            Self::NoBid => "no bid",
+            Self::Crossed => "ask below bid",
+            Self::WideSpread => "spread too wide",
+            Self::Stale => "too old",
+            Self::LowVolume => "too little volume",
         })
     }
 }
@@ -336,7 +385,7 @@ pub fn calibrate_listed_vols(
         smiles.push(smile);
     }
 
-    let raw = smiles
+    let mut raw = smiles
         .iter()
         .map(|smile| {
             smile.fit_svi().ok_or(ListedVolFitError::NoFit {
@@ -346,6 +395,11 @@ pub fn calibrate_listed_vols(
         .collect::<Result<Vec<_>, _>>()?;
     let (ssvi_parameters, joint) =
         fit_ssvi(&smiles, &raw, time).ok_or(ListedVolFitError::NoFit { expiry: None })?;
+    if spec.butterfly_free {
+        for ((smile, svi), sound) in smiles.iter().zip(&mut raw).zip(&joint) {
+            *svi = smile.without_butterfly(*svi, *sound);
+        }
+    }
     let build = |svis: &[SviParameters]| {
         surface(
             smiles
@@ -405,6 +459,10 @@ impl<'a> Smile<'a> {
                 reject(quote, RejectionReason::InvalidValue);
                 continue;
             }
+            if !positive(quote.weight) {
+                reject(quote, RejectionReason::InvalidWeight);
+                continue;
+            }
             if seen.contains(&(quote.strike, quote.kind)) {
                 reject(quote, RejectionReason::Duplicate);
                 continue;
@@ -422,7 +480,7 @@ impl<'a> Smile<'a> {
                 quote: *quote,
                 k: (quote.strike / chain.forward).ln(),
                 vol,
-                weight: 1.0,
+                weight: quote.weight,
             });
         }
         // Out of the money first at each strike, so the pair's other is dropped.
@@ -448,7 +506,7 @@ impl<'a> Smile<'a> {
             // Relative vega. The forward and √τ are common to the expiry.
             for p in &mut kept {
                 let deviation = p.vol * years.sqrt();
-                p.weight = (0.5 * deviation - p.k / deviation).normal_density();
+                p.weight *= (0.5 * deviation - p.k / deviation).normal_density();
             }
             let most = kept.iter().fold(0.0_f64, |m, p| m.max(p.weight));
             for p in &mut kept {
@@ -481,6 +539,7 @@ impl<'a> Smile<'a> {
             strike,
             kind,
             value,
+            ..
         } = point.quote;
         let price = |vol: f64| {
             let undiscounted = black76(self.chain.forward, strike, vol, self.years, kind);
@@ -553,14 +612,121 @@ impl<'a> Smile<'a> {
         })
     }
 
-    /// The raw SVI smile closest to the quotes.
-    fn fit_svi(&self) -> Option<SviParameters> {
+    /// The level of total variance and the width of log-moneyness that the
+    /// solver's vector is scaled by.
+    fn scales(&self) -> (f64, f64) {
         let width = self.points.iter().fold(0.0_f64, |m, p| m.max(p.k.abs()));
         let level = self
             .points
             .iter()
             .map(|p| p.weight * p.vol * p.vol * self.years)
             .sum::<f64>();
+        (level, width)
+    }
+
+    /// Each quote's weighted volatility error, and its slope against the
+    /// solver's vector.
+    fn errors(&self, svi: &[Five; 5]) -> (Vec<f64>, Vec<[f64; 5]>) {
+        self.points
+            .iter()
+            .map(|p| {
+                let vol = (svi_variance(svi, p.k) / self.years).sqrt();
+                let scale = p.weight.sqrt();
+                (
+                    scale * (vol.value() - p.vol),
+                    vol.first_derivatives().map(|d| scale * d),
+                )
+            })
+            .unzip()
+    }
+
+    /// The smile near `svi` that fits the quotes best with no butterfly
+    /// arbitrage. `sound` is a smile that has none.
+    ///
+    /// Each round minimises the errors plus a penalty for a low density, then
+    /// steps from the best smile that is free towards the answer, as far as
+    /// smiles stay free. So the result is free whatever the penalty.
+    fn without_butterfly(&self, svi: SviParameters, sound: SviParameters) -> SviParameters {
+        if butterfly_sound(&svi) {
+            return svi;
+        }
+        let (level, width) = self.scales();
+        let error = |svi: &SviParameters| -> f64 {
+            let miss = |p: &Point| self.model_vol(svi, p.k) - p.vol;
+            self.points.iter().map(|p| p.weight * miss(p).powi(2)).sum()
+        };
+        let mut best = (error(&sound), sound);
+        let mut advance = |target: [f64; 5]| {
+            let from = natural_of(&best.1);
+            let along = |share: f64| {
+                from_natural(std::array::from_fn(|i| {
+                    from[i] + share * (target[i] - from[i])
+                }))
+                .filter(butterfly_sound)
+            };
+            let (mut free, mut broken) = (0.0, 2.0);
+            // The far end first.
+            for _ in 0..16 {
+                let share = f64::midpoint(free, broken);
+                if let Some(found) = along(share) {
+                    free = share;
+                    let error = error(&found);
+                    if error < best.0 {
+                        best = (error, found);
+                    }
+                    if share == 1.0 {
+                        break;
+                    }
+                } else {
+                    broken = share;
+                }
+            }
+            natural_of(&best.1)
+        };
+        let mut from = advance(natural_of(&svi));
+        for penalty in BUTTERFLY_PENALTIES {
+            let [least, left, right, m, sigma] = from;
+            let start = [
+                (least / level).ln(),
+                logit(0.5 * left),
+                logit(0.5 * right),
+                m / width,
+                (sigma / width).ln(),
+            ];
+            let wall = penalty * (level / self.years).sqrt();
+            let mut found = None;
+            minimise(&start, &mut found, |x| {
+                let x = std::array::from_fn(|i| Five::variable(x[i], i));
+                let svi = natural(x, level, width);
+                let (mut residuals, mut jacobian) = self.errors(&svi);
+                // The floors too, which the grid can step over. Always two, so
+                // the solver sees as many residuals each time.
+                let floors = from_natural(svi.map(|v| v.value()))
+                    .map_or([0.0; 2], |s| butterfly_floors(&s).map(|(_, k)| k));
+                let grid = butterfly_grid(svi[3].value(), svi[4].value())
+                    .chain(butterfly_grid(0.0, level.sqrt()));
+                for k in grid.chain(floors) {
+                    let low = butterfly(k, svi_jet(&svi, k)) - BUTTERFLY_ROOM;
+                    if low.value() < 0.0 {
+                        residuals.push(wall * low.value());
+                        jacobian.push(low.first_derivatives().map(|d| wall * d));
+                    } else {
+                        residuals.push(0.0);
+                        jacobian.push([0.0; 5]);
+                    }
+                }
+                (residuals, jacobian)
+            });
+            if let Some((_, x)) = found {
+                from = advance(natural([x[0], x[1], x[2], x[3], x[4]], level, width));
+            }
+        }
+        best.1
+    }
+
+    /// The raw SVI smile closest to the quotes.
+    fn fit_svi(&self) -> Option<SviParameters> {
+        let (level, width) = self.scales();
         let mut starts: Vec<(f64, [f64; 5])> = Vec::new();
         for centre in [-0.8, -0.4, -0.1, 0.1, 0.4, 0.8] {
             for bend in [0.05, 0.15, 0.5, 1.5] {
@@ -571,32 +737,12 @@ impl<'a> Smile<'a> {
         let mut best: Option<(f64, Vec<f64>)> = None;
         for (_, start) in starts.iter().take(POLISHED) {
             minimise(start, &mut best, |x| {
-                let x = std::array::from_fn(|i| MultiDirectionForward::<f64, 5>::variable(x[i], i));
-                let svi = natural(x, level, width);
-                self.points
-                    .iter()
-                    .map(|p| {
-                        let vol = (svi_variance(&svi, p.k) / self.years).sqrt();
-                        let scale = p.weight.sqrt();
-                        (
-                            scale * (vol.value() - p.vol),
-                            vol.first_derivatives().map(|d| scale * d),
-                        )
-                    })
-                    .unzip()
+                let x = std::array::from_fn(|i| Five::variable(x[i], i));
+                self.errors(&natural(x, level, width))
             });
         }
         let (_, x) = best?;
-        let [least, left, right, m, sigma] = natural([x[0], x[1], x[2], x[3], x[4]], level, width);
-        let b = f64::midpoint(left, right);
-        SviParameters::new(
-            least - sigma * (left * right).sqrt(),
-            b,
-            tilt(left, right),
-            m,
-            sigma,
-        )
-        .ok()
+        from_natural(natural([x[0], x[1], x[2], x[3], x[4]], level, width))
     }
 
     /// With the centre and bend fixed, SVI is linear in its other parameters:
@@ -695,6 +841,92 @@ fn natural<R: Scalar>(x: [R; 5], level: f64, width: f64) -> [R; 5] {
         logistic(x[2]) * 2.0,
         x[3] * width,
         x[4].exponential() * width,
+    ]
+}
+
+/// The smile [`natural`] parameters describe.
+fn from_natural([least, left, right, m, sigma]: [f64; 5]) -> Option<SviParameters> {
+    SviParameters::new(
+        least - sigma * (left * right).sqrt(),
+        f64::midpoint(left, right),
+        tilt(left, right),
+        m,
+        sigma,
+    )
+    .ok()
+}
+
+/// The [`natural`] parameters of a smile.
+fn natural_of(svi: &SviParameters) -> [f64; 5] {
+    [
+        svi.least_variance(),
+        svi.b * (1.0 - svi.rho),
+        svi.b * (1.0 + svi.rho),
+        svi.m,
+        svi.sigma,
+    ]
+}
+
+/// Log-moneyness where a smile's density is checked: close together around a
+/// `centre`, and spreading out to a hundred times `width`.
+fn butterfly_grid(centre: f64, width: f64) -> impl Iterator<Item = f64> {
+    (-GRID_REACH..=GRID_REACH).map(move |i| {
+        // sinh(5.3) is 100.
+        centre + width * (5.3 * f64::from(i) / f64::from(GRID_REACH)).sinh()
+    })
+}
+
+/// The least value of Gatheral's `g` near a smile's bend and near the money,
+/// and where each is. A dip between grid points is followed to its floor.
+fn butterfly_floors(svi: &SviParameters) -> [(f64, f64); 2] {
+    let g = |k: f64| svi.butterfly(k);
+    let centres = [(svi.m, svi.sigma), (0.0, svi.total_variance(0.0).sqrt())];
+    centres.map(|(centre, width)| {
+        let grid: Vec<(f64, f64)> = butterfly_grid(centre, width).map(|k| (g(k), k)).collect();
+        let mut least = (f64::INFINITY, centre);
+        for three in grid.windows(3) {
+            let [(x, low), (y, _), (z, high)] = [three[0], three[1], three[2]];
+            if y > x || y > z || y > DIP {
+                continue;
+            }
+            // Thirds, as `g` falls to one floor between neighbours.
+            let (mut low, mut high) = (low, high);
+            for _ in 0..40 {
+                let third = (high - low) / 3.0;
+                if g(low + third) < g(high - third) {
+                    high -= third;
+                } else {
+                    low += third;
+                }
+            }
+            let k = f64::midpoint(low, high);
+            least = [(y, three[1].1), (g(k), k)]
+                .into_iter()
+                .fold(least, |m, p| if p.0 < m.0 { p } else { m });
+        }
+        // Far out `g` tends to a positive limit, so the ends need no search.
+        [grid[0], grid[grid.len() - 1]]
+            .into_iter()
+            .fold(least, |m, p| if p.0 < m.0 { p } else { m })
+    })
+}
+
+/// Whether a smile's density is nowhere negative.
+fn butterfly_sound(svi: &SviParameters) -> bool {
+    butterfly_floors(svi).iter().all(|(least, _)| *least >= 0.0)
+}
+
+/// Total variance from [`natural`] parameters, and its first two derivatives
+/// in `k`.
+fn svi_jet<R: Scalar>(svi: &[R; 5], k: f64) -> [R; 3] {
+    let [_, left, right, m, sigma] = svi;
+    let x = -(*m - k);
+    let root = (x * x + *sigma * *sigma).sqrt();
+    let b = (*left + *right) * 0.5;
+    [
+        svi_variance(svi, k),
+        (*right - *left) * 0.5 + b * x / root,
+        b * *sigma * *sigma / (root * root * root),
     ]
 }
 
@@ -840,6 +1072,42 @@ fn fit_ssvi(
     Some((SsviParameters { rho, eta, gamma }, fitted))
 }
 
+impl OptionChain {
+    /// One row per quote, in the chain's order.
+    #[must_use]
+    pub fn records(&self) -> Records {
+        let number =
+            |read: fn(&OptionQuote) -> f64| Column::Number(self.quotes.iter().map(read).collect());
+        Records::new(vec![
+            ("strike", number(|q| q.strike)),
+            (
+                "kind",
+                Column::Text(self.quotes.iter().map(|q| q.kind.to_string()).collect()),
+            ),
+            ("value", number(|q| q.value)),
+            ("weight", number(|q| q.weight)),
+        ])
+    }
+}
+
+/// One row per quote set aside, and why.
+pub(crate) fn rejected_table(rows: &[RejectedQuote]) -> Records {
+    let number = |read: fn(&RejectedQuote) -> f64| Column::Number(rows.iter().map(read).collect());
+    Records::new(vec![
+        ("expiry", times(rows.iter().map(|r| Some(r.expiry)))),
+        ("strike", number(|r| r.strike)),
+        (
+            "kind",
+            Column::Text(rows.iter().map(|r| r.kind.to_string()).collect()),
+        ),
+        ("value", number(|r| r.value)),
+        (
+            "reason",
+            Column::Text(rows.iter().map(|r| r.reason.to_string()).collect()),
+        ),
+    ])
+}
+
 impl ListedVolFit {
     /// One row per surface (`svi` or `ssvi`) and expiry: the market the smile
     /// keeps, its SVI parameters and its errors. Times are RFC 3339 text in
@@ -918,26 +1186,7 @@ impl ListedVolFit {
     /// One row per quote set aside, and why.
     #[must_use]
     pub fn rejected_records(&self) -> Records {
-        let rows = &self.rejected;
-        Records::new(vec![
-            ("expiry", times(rows.iter().map(|r| Some(r.expiry)))),
-            (
-                "strike",
-                Column::Number(rows.iter().map(|r| r.strike).collect()),
-            ),
-            (
-                "kind",
-                Column::Text(rows.iter().map(|r| r.kind.to_string()).collect()),
-            ),
-            (
-                "value",
-                Column::Number(rows.iter().map(|r| r.value).collect()),
-            ),
-            (
-                "reason",
-                Column::Text(rows.iter().map(|r| r.reason.to_string()).collect()),
-            ),
-        ])
+        rejected_table(&self.rejected)
     }
 
     /// Every no-arbitrage condition that fails, with a `source` of `quotes`,

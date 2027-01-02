@@ -112,8 +112,13 @@ collapses_into  PositionPnl                           risk.IntradayPnl          
 collapses_into  OptionMove                            risk.IntradayPnl                                                            # one row of option_records(), its fields the columns
 collapses_into  ListedVolError                        ValueError                                                                 # terms, a market or a query the surface refuses: a caller input
 collapses_into  ListedVolFitError                     ValueError                                                                 # a chain that cannot be fitted, naming the expiry and its rejected quotes
-collapses_into  ListedVolSpec                         vols.calibrate_listed_vols                                                 # its fields are the vega_weighted and accept keywords
+collapses_into  ListedVolSpec                         vols.calibrate_listed_vols                                                 # its fields are the vega_weighted, accept and butterfly_free keywords
 collapses_into  OptionQuote                           vols.OptionChain                                                           # one (strike, kind, value) row of the quotes argument
+collapses_into  MarketOptionQuote                     vols.prepare_option_chain                                                  # one row across the columns it takes
+collapses_into  QuoteRules                            vols.prepare_option_chain                                                  # its fields are the keywords from weighting on
+collapses_into  OptionQuotesError                     ValueError                                                                 # quotes or a market no chain can be made from: a caller input
+collapses_into  PriceDistributionError                ValueError                                                                 # a probability or a table size the distribution refuses: a caller input
+collapses_into  PriceQuantilesError                   ValueError                                                                 # an expiry or a probability quantile_records refuses: a caller input
 collapses_into  ArbitrageKind                         vols.ListedVolSurface                                                      # the kind column of arbitrage_records()
 collapses_into  ListedVolArbitrage                    vols.ListedVolSurface                                                      # one row of arbitrage_records(), its fields the columns
 collapses_into  ListedVolResidual                     vols.ListedVolFit                                                          # one row of residual_records(), its fields the columns

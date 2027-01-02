@@ -90,6 +90,7 @@ fn chain(slice: &ListedVolSlice, convention: OptionQuoteConvention) -> OptionCha
                 strike,
                 kind,
                 value,
+                weight: 1.0,
             }
         })
         .collect();
@@ -120,6 +121,7 @@ fn a_dated_premium_chain_reprices_and_lists_what_it_rejected() {
         strike,
         kind,
         value,
+        weight: 1.0,
     };
     let repeated = chains[0].quotes[12];
     let atm = chains[0].quotes[10];
@@ -250,6 +252,7 @@ fn a_butterfly_violation_is_flagged() {
                 strike: 100.0 * k.exp(),
                 kind: OptionKind::Call,
                 value: vogt.total_variance(k).sqrt(),
+                weight: 1.0,
             }
         })
         .collect();
