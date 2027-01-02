@@ -85,6 +85,7 @@ use helixrs::statics::indices::price::IndexInterpolation;
 
 use helixrs::statics::meetings::TurnPeriod;
 
+use helixrs::QuoteWeighting;
 use helixrs::marketdata::listed_vol::{OptionQuoteConvention, SmileDynamics};
 use helixrs::marketdata::sabr::{SabrParameter, SabrRegistry};
 use helixrs::models::sabr::SabrFormula;
@@ -233,6 +234,7 @@ fn first_vocabularies() -> Vec<Vocabulary> {
         probe!(QuoteUnits),
         probe!(RiskAxis),
         probe!(OptionQuoteConvention),
+        probe!(QuoteWeighting),
         probe!(SmileDynamics),
         probe!(SabrFormula),
         probe!(SabrParameter),

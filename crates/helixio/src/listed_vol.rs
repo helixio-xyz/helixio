@@ -7,6 +7,7 @@ use pyo3::prelude::*;
 
 use crate::exceptions::value_err;
 use crate::intraday::{PyListedOption, PyOptionMarket};
+use crate::price_distribution::PyPriceDistribution;
 use crate::records::PyRecords;
 use crate::stores::PyDeltaConvention;
 use crate::vocab::Named;
@@ -317,6 +318,51 @@ impl PyListedVolSurface {
         self.0.butterfly(delta, expiry).map_err(value_err)
     }
 
+    /// The distribution of the underlying's price at `expiry`, listed or not, as
+    /// the surface's option prices imply it. It carries a risk premium and is
+    /// not a forecast.
+    fn distribution(&self, expiry: Timestamp) -> PyResult<PyPriceDistribution> {
+        self.0
+            .distribution(expiry)
+            .map(PyPriceDistribution)
+            .map_err(value_err)
+    }
+
+    /// One row per expiry and strike, listed or not, with the `vol` there: the lines
+    /// of a smile chart or the grid of a surface chart. With no `strikes`, each
+    /// expiry gets its own, two and a half standard deviations either side of its
+    /// `forward`. With no `expiries`, the listed ones.
+    #[pyo3(signature = (strikes = None, expiries = None))]
+    fn vol_records(
+        &self,
+        strikes: Option<Vec<f64>>,
+        expiries: Option<Vec<Timestamp>>,
+    ) -> PyResult<PyRecords> {
+        let expiries =
+            expiries.unwrap_or_else(|| self.0.slices().iter().map(|s| s.expiry).collect());
+        self.0
+            .vol_records(strikes.as_deref(), &expiries)
+            .map(PyRecords::new)
+            .map_err(value_err)
+    }
+
+    /// One row per expiry and probability, with the `price` that has
+    /// `probability` below it: the lines of a fan chart. With no `expiries`, the
+    /// listed ones.
+    #[pyo3(signature = (probabilities, expiries = None))]
+    fn quantile_records(
+        &self,
+        probabilities: Vec<f64>,
+        expiries: Option<Vec<Timestamp>>,
+    ) -> PyResult<PyRecords> {
+        let expiries =
+            expiries.unwrap_or_else(|| self.0.slices().iter().map(|s| s.expiry).collect());
+        self.0
+            .quantile_records(&probabilities, &expiries)
+            .map(PyRecords::new)
+            .map_err(value_err)
+    }
+
     /// One row per listed expiry, at the strike equal to the forward.
     /// `forward_vol` covers the time since the expiry before, and is `nan`
     /// where total variance falls.
@@ -382,8 +428,8 @@ impl PyListedOptionGreeks {
     fn __repr__(&self) -> String {
         let g = &self.0;
         format!(
-            "ListedOptionGreeks(price={}, delta={}, gamma={}, vega={}, theta={})",
-            g.price, g.delta, g.gamma, g.vega, g.theta
+            "ListedOptionGreeks(price={}, delta={}, gamma={}, vega={}, theta={}, rho={})",
+            g.price, g.delta, g.gamma, g.vega, g.theta, g.rho
         )
     }
 
@@ -441,6 +487,13 @@ impl PyListedOptionGreeks {
     fn theta(&self) -> f64 {
         self.0.theta
     }
+
+    /// The change in value per unit of the zero rate to expiry, with the forward
+    /// held: divide by 10,000 for a basis point.
+    #[getter]
+    fn rho(&self) -> f64 {
+        self.0.rho
+    }
 }
 
 /// One expiry's quotes and the market they were observed in.
@@ -448,10 +501,11 @@ impl PyListedOptionGreeks {
 /// `quotes` holds `(strike, kind, value)` rows in any order, with `kind` `call`
 /// or `put` and `value` a volatility or a premium as `quote_convention` says.
 /// `forward` is the underlying's forward price for the expiry and `discount`
-/// the factor from `time` to the payment. Both times need a time zone.
+/// the factor from `time` to the payment. Both times need a time zone. Build one
+/// from bids and asks with `prepare_option_chain`.
 #[pyclass(name = "OptionChain", module = "helixio.vols", frozen, from_py_object)]
 #[derive(Clone)]
-pub struct PyOptionChain(helixrs::OptionChain);
+pub struct PyOptionChain(pub(crate) helixrs::OptionChain);
 
 #[pymethods]
 impl PyOptionChain {
@@ -478,9 +532,22 @@ impl PyOptionChain {
                     strike,
                     kind: kind.value(),
                     value,
+                    weight: 1.0,
                 })
                 .collect(),
         })
+    }
+
+    /// The forward price for the expiry.
+    #[getter]
+    fn forward(&self) -> f64 {
+        self.0.forward
+    }
+
+    /// One row per quote, in the order given: `strike`, `kind`, `value` and the
+    /// `weight` it counts with.
+    fn records(&self) -> PyRecords {
+        PyRecords::new(self.0.records())
     }
 
     fn __repr__(&self) -> String {
@@ -567,9 +634,14 @@ impl PyListedVolFit {
 /// five usable strikes. `vega_weighted` weights quotes by vega and not equally.
 /// An expiry is accepted when its RMS volatility error is at most `accept`
 /// times its mean volatility; a poor fit is returned, not refused.
+/// `butterfly_free` keeps each raw SVI smile's density from going negative. It
+/// changes only a smile that has butterfly arbitrage, which then fits a little
+/// less closely.
 #[pyfunction]
 #[pyo3(signature = (underlying, chains, *, quote,
-    delta_convention = Named(DeltaConvention::Fwd), vega_weighted = true, accept = 0.01))]
+    delta_convention = Named(DeltaConvention::Fwd), vega_weighted = true, accept = 0.01,
+    butterfly_free = false))]
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn calibrate_listed_vols(
     py: Python<'_>,
     underlying: &str,
@@ -578,11 +650,13 @@ pub(crate) fn calibrate_listed_vols(
     delta_convention: Named<DeltaConvention>,
     vega_weighted: bool,
     accept: f64,
+    butterfly_free: bool,
 ) -> PyResult<PyListedVolFit> {
     let chains: Vec<_> = chains.into_iter().map(|c| c.0).collect();
     let spec = helixrs::ListedVolSpec {
         vega_weighted,
         accept,
+        butterfly_free,
     };
     py.detach(|| {
         helixrs::calibrate_listed_vols(underlying, quote, delta_convention.value(), &chains, &spec)

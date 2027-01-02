@@ -52,6 +52,7 @@ fn chains(now: Timestamp, [day, week, month]: [Timestamp; 3]) -> [OptionChain; 3
                     strike,
                     kind,
                     value,
+                    weight: 1.0,
                 }
             })
             .collect(),

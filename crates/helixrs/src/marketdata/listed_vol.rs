@@ -200,13 +200,18 @@ impl SviParameters {
     /// Gatheral's `g(k)`: the implied density is negative where it is.
     #[must_use]
     pub fn butterfly(&self, k: f64) -> f64 {
+        butterfly(k, self.variance_jet(k))
+    }
+
+    /// Total variance at `k` and its first two derivatives in `k`.
+    pub(crate) fn variance_jet(&self, k: f64) -> [f64; 3] {
         let x = k - self.m;
         let root = x.hypot(self.sigma);
-        let w = self.total_variance(k);
-        let slope = self.b * (self.rho + x / root);
-        let bend = self.b * self.sigma * self.sigma / (root * root * root);
-        let lead = 1.0 - 0.5 * k * slope / w;
-        lead * lead - 0.25 * slope * slope * (1.0 / w + 0.25) + 0.5 * bend
+        [
+            self.total_variance(k),
+            self.b * (self.rho + x / root),
+            self.b * self.sigma * self.sigma / (root * root * root),
+        ]
     }
 
     /// The same smile with its total variance multiplied by `ratio`.
@@ -223,6 +228,13 @@ impl SviParameters {
     fn reach(&self) -> f64 {
         (8.0 * self.total_variance(0.0).sqrt()).max(self.m.abs() + 5.0 * self.sigma)
     }
+}
+
+/// Gatheral's `g` at log-moneyness `k`, from total variance and its first two
+/// derivatives there.
+pub(crate) fn butterfly<R: Scalar>(k: f64, [w, slope, bend]: [R; 3]) -> R {
+    let lead = -(slope * (0.5 * k) / w - 1.0);
+    lead * lead - slope * slope * (R::multiplicative_identity() / w + 0.25) * 0.25 + bend * 0.5
 }
 
 /// One expiry's smile and the market it was read from.
@@ -344,7 +356,11 @@ impl fmt::Display for ListedVolError {
 impl std::error::Error for ListedVolError {}
 
 /// `Ok` when `valid` and finite.
-fn positive_finite(input: &'static str, value: f64, valid: bool) -> Result<(), ListedVolError> {
+pub(crate) fn positive_finite(
+    input: &'static str,
+    value: f64,
+    valid: bool,
+) -> Result<(), ListedVolError> {
     if valid && value.is_finite() {
         Ok(())
     } else {
@@ -481,6 +497,24 @@ impl ListedVolSurface {
     /// What restates `slice`'s variance from its own time to the surface's.
     pub(crate) fn rolled(&self, slice: &ListedVolSlice) -> f64 {
         years_between(self.time, slice.expiry) / slice.years()
+    }
+
+    /// Years of 365 days from the surface's time to `expiry`.
+    pub(crate) fn years_to(&self, expiry: Timestamp) -> f64 {
+        years_between(self.time, expiry)
+    }
+
+    /// The smiles whose weighted sum is total variance from the surface's time
+    /// to `expiry`. The second has no weight where one is enough.
+    pub(crate) fn smiles_at(
+        &self,
+        expiry: Timestamp,
+    ) -> Result<[(SviParameters, f64); 2], ListedVolError> {
+        let mut read = self
+            .accrual(expiry)?
+            .map(|(slice, weight)| (slice.svi, self.rolled(slice) * weight));
+        let near = read.next().ok_or(ListedVolError::Empty)?;
+        Ok([near, read.next().unwrap_or((near.0, 0.0))])
     }
 
     /// The forward price for `expiry`.

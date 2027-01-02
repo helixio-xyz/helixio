@@ -7,7 +7,8 @@ use crate::core::scalar::Scalar;
 use crate::instruments::listed_option::{ListedOption, OptionMarket};
 use crate::market::frame::{Column, Records};
 use crate::marketdata::listed_vol::{
-    ListedVolArbitrage, ListedVolError, ListedVolSurface, SmileDynamics, years_between,
+    ListedVolArbitrage, ListedVolError, ListedVolSurface, SmileDynamics, positive_finite,
+    years_between,
 };
 use crate::qad::{FirstOrderForward, SecondOrderForward};
 
@@ -37,6 +38,9 @@ pub struct ListedOptionGreeks {
     /// volatility and zero rate held. Within the last day it can exceed the
     /// value left.
     pub theta: f64,
+    /// The change in value per unit of the zero rate to expiry, with the
+    /// forward held: divide by 10,000 for a basis point.
+    pub rho: f64,
 }
 
 impl ListedVolSurface {
@@ -114,6 +118,7 @@ impl ListedVolSurface {
                 gamma: 0.0,
                 vega: 0.0,
                 theta: 0.0,
+                rho: 0.0,
             });
         }
         let forward = SecondOrderForward::variable(market.forward);
@@ -141,6 +146,7 @@ impl ListedVolSurface {
             gamma: market.discount * moved.second_derivative(),
             vega: market.discount * by_vol.first_derivative(),
             theta: -by_time.first_derivative() / YEAR_DAYS,
+            rho: -years * market.discount * moved.value(),
         })
     }
 
@@ -186,6 +192,66 @@ impl ListedVolSurface {
                 ),
             ),
         ])
+    }
+
+    /// One row per expiry and strike, listed or not: the lines of a smile chart
+    /// or the grid of a surface chart. With no `strikes`, each expiry gets 101
+    /// of its own, evenly spaced in log-moneyness over two and a half standard
+    /// deviations either side of the forward. `expiry` is RFC 3339 text in UTC
+    /// and `expiry_years` counts from the surface's time.
+    ///
+    /// # Errors
+    ///
+    /// [`ListedVolError`] for a strike that is not positive and finite, or an
+    /// expiry not after the surface's time.
+    pub fn vol_records(
+        &self,
+        strikes: Option<&[f64]>,
+        expiries: &[Timestamp],
+    ) -> Result<Records, ListedVolError> {
+        if let Some(strikes) = strikes {
+            for &strike in strikes {
+                positive_finite("strike", strike, strike > 0.0)?;
+            }
+        }
+        let rows = expiries.len() * strikes.map_or(101, <[f64]>::len);
+        let mut when = Vec::with_capacity(rows);
+        let mut columns: [Vec<f64>; 5] = std::array::from_fn(|_| Vec::with_capacity(rows));
+        for &expiry in expiries {
+            let (years, forward) = (self.years_to(expiry), self.forward(expiry)?);
+            let smiles = self.smiles_at(expiry)?;
+            let variance = |k: f64| -> f64 {
+                let parts = smiles.iter().map(|(svi, x)| svi.total_variance(k) * x);
+                parts.sum()
+            };
+            let mut add = |strike: f64, k: f64| {
+                when.push(Some(expiry));
+                let row = [years, forward, strike, k, (variance(k) / years).sqrt()];
+                for (column, value) in columns.iter_mut().zip(row) {
+                    column.push(value);
+                }
+            };
+            if let Some(strikes) = strikes {
+                for &strike in strikes {
+                    add(strike, (strike / forward).ln());
+                }
+            } else {
+                let step = variance(0.0).sqrt() / 20.0;
+                for i in -50..=50 {
+                    let k = step * f64::from(i);
+                    add(forward * k.exp(), k);
+                }
+            }
+        }
+        let [years, forwards, at, k, vols] = columns;
+        Ok(Records::new(vec![
+            ("expiry", times(when.into_iter())),
+            ("expiry_years", Column::Number(years)),
+            ("forward", Column::Number(forwards)),
+            ("strike", Column::Number(at)),
+            ("log_moneyness", Column::Number(k)),
+            ("vol", Column::Number(vols)),
+        ]))
     }
 
     /// [`arbitrage`](Self::arbitrage) as a table, times as RFC 3339 text in

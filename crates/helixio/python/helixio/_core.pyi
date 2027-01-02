@@ -6308,6 +6308,27 @@ class ListedVolSurface:
     def butterfly(self, delta: float, expiry: datetime.datetime) -> float:
         """The average of the call and put volatilities at the unsigned `delta`,
         less the delta-neutral volatility."""
+    def distribution(self, expiry: datetime.datetime) -> PriceDistribution:
+        """The distribution of the underlying's price at `expiry`, listed or not,
+        as the surface's option prices imply it. It carries a risk premium and is
+        not a forecast."""
+    def vol_records(
+        self,
+        strikes: list[float] | None = None,
+        expiries: list[datetime.datetime] | None = None,
+    ) -> Records:
+        """One row per expiry and strike, listed or not, with the `vol` there: the lines
+        of a smile chart or the grid of a surface chart. With no `strikes`, each
+        expiry gets its own, two and a half standard deviations either side of its
+        `forward`. With no `expiries`, the listed ones."""
+    def quantile_records(
+        self,
+        probabilities: list[float],
+        expiries: list[datetime.datetime] | None = None,
+    ) -> Records:
+        """One row per expiry and probability, with the `price` that has
+        `probability` below it: the lines of a fan chart. With no `expiries`, the
+        listed ones."""
     def term_structure(self) -> Records:
         """One row per listed expiry, at the strike equal to the forward.
         `forward_vol` covers the time since the expiry before, and is `nan`
@@ -6361,6 +6382,10 @@ class ListedOptionGreeks:
     def theta(self) -> float:
         """The rate the value changes as time passes, per day. Within the last day
         it can exceed the value left."""
+    @property
+    def rho(self) -> float:
+        """The change in value per unit of the zero rate to expiry, with the
+        forward held: divide by 10,000 for a basis point."""
 
 class OptionChain:
     """One expiry's quotes and the market they were observed in.
@@ -6368,7 +6393,8 @@ class OptionChain:
     `quotes` holds `(strike, kind, value)` rows in any order, with `kind` `call`
     or `put` and `value` a volatility or a premium as `quote_convention` says.
     `forward` is the underlying's forward price for the expiry and `discount`
-    the factor from `time` to the payment. Both times need a time zone."""
+    the factor from `time` to the payment. Both times need a time zone. Build one
+    from bids and asks with `prepare_option_chain`."""
 
     def __init__(
         self,
@@ -6380,6 +6406,12 @@ class OptionChain:
         discount: float = 1.0,
         quote_convention: OptionQuoteConvention | str = "vol",
     ) -> None: ...
+    @property
+    def forward(self) -> float:
+        """The forward price for the expiry."""
+    def records(self) -> Records:
+        """One row per quote, in the order given: `strike`, `kind`, `value` and
+        the `weight` it counts with."""
 
 class ListedVolFit:
     """Raw SVI and constrained SSVI surfaces fitted to the same quotes.
@@ -10132,6 +10164,7 @@ def calibrate_listed_vols(
     delta_convention: DeltaConvention | str = "forward",
     vega_weighted: bool = True,
     accept: float = 0.01,
+    butterfly_free: bool = False,
 ) -> ListedVolFit:
     """Fits raw SVI and SSVI to `chains`, one per expiry, of options on
     `underlying` quoted in `quote`.
@@ -10139,7 +10172,10 @@ def calibrate_listed_vols(
     Quotes that cannot be used are set aside with a reason; each expiry needs
     five usable strikes. `vega_weighted` weights quotes by vega and not equally.
     An expiry is accepted when its RMS volatility error is at most `accept`
-    times its mean volatility; a poor fit is returned, not refused."""
+    times its mean volatility; a poor fit is returned, not refused.
+    `butterfly_free` keeps each raw SVI smile's density from going negative. It
+    changes only a smile that has butterfly arbitrage, which then fits a little
+    less closely."""
 def sabr_implied_vol(
     formula: SabrFormula | str,
     forward: float,

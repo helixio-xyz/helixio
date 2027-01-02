@@ -671,6 +671,18 @@ pub use crate::{
     analytics::swap_credit::swap_credit_adjustments,
     market::pricers::Refinancing,
     market::pricers::mortgage::MortgageModelError,
+    analytics::price_distribution::PriceDistribution,
+    analytics::price_distribution::PriceDistributionError,
+    analytics::price_distribution::PriceMoments,
+    analytics::price_distribution::PriceQuantilesError,
+    calibration::option_quotes::ImpliedForward,
+    calibration::option_quotes::MarketOptionQuote,
+    calibration::option_quotes::OptionQuotesError,
+    calibration::option_quotes::PreparedOptionChain,
+    calibration::option_quotes::QuoteRules,
+    calibration::option_quotes::QuoteWeighting,
+    calibration::option_quotes::implied_forward,
+    calibration::option_quotes::prepare_option_chain,
 };
 
 /// The version of this crate, as declared in `Cargo.toml`.

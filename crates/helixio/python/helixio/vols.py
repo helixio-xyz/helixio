@@ -44,6 +44,13 @@ from helixio._core import (
     SabrRegistry,
     AtmConvention,
     ButterflyForm,
+    ImpliedForward,
+    PreparedOptionChain,
+    PriceDistribution,
+    PriceMoments,
+    QuoteWeighting,
+    implied_forward,
+    prepare_option_chain,
 )
 
 __all__ = [
@@ -85,4 +92,11 @@ __all__ = [
     "SabrRegistry",
     "AtmConvention",
     "ButterflyForm",
+    "ImpliedForward",
+    "PreparedOptionChain",
+    "PriceDistribution",
+    "PriceMoments",
+    "QuoteWeighting",
+    "implied_forward",
+    "prepare_option_chain",
 ]
