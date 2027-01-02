@@ -121,6 +121,7 @@ example = [
     { name = "workflows-explain_account_margin", path = "examples/workflows/explain_account_margin.rs" },
     { name = "workflows-fit_listed_vols", path = "examples/workflows/fit_listed_vols.rs" },
     { name = "workflows-read_price_probabilities", path = "examples/workflows/read_price_probabilities.rs" },
+    { name = "workflows-export_vol_chart_data", path = "examples/workflows/export_vol_chart_data.rs" },
     { name = "workflows-hedge_option_package", path = "examples/workflows/hedge_option_package.rs" },
     { name = "workflows-margin_an_account_with_open_orders", path = "examples/workflows/margin_an_account_with_open_orders.rs" },
     { name = "workflows-map_liquidation_and_close_part", path = "examples/workflows/map_liquidation_and_close_part.rs" },
